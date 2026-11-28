@@ -320,7 +320,7 @@ CREATE TRIGGER sync_school_material_name_trigger
 -- 8. Storage — 새 버킷을 만들지 않는다
 -- ---------------------------------------------
 -- `exam-problem-bank` 버킷을 그대로 쓴다(정책이 버킷 단위이고 MIME 화이트리스트에
--- application/pdf·image/jpeg 가 이미 있다). 새 경로 가족만 추가된다:
+-- application/pdf·image/jpeg 가 이미 있다 — 2026-11-26 부터 image/svg+xml 도, sql/115). 새 경로 가족만 추가된다:
 --   print-scans/{scan_id}/original.pdf
 --   print-scans/{scan_id}/pages/{n}.jpg
 -- 업로드는 여기서도 **upsert:false** 다(UPDATE 정책이 없다 — sql/17 주석 참고).

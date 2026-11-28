@@ -272,6 +272,11 @@ node /Users/ara/Projects/Ara-system/scripts/post-update.js "<HTML>"
 - [2026-11-07] **배포 뒤 '안 고쳐졌다' 는 제보는 먼저 그 탭의 코드를 의심할 것.** 문제 은행·문제지 조합은 머무는 동안 Next 서버를 안 불러 옛 코드가 그대로 돈다. 0.9.73 전에 연 탭은 감시 코드도 없으니 한 번은 손으로 새로 고쳐야 한다
 
 ## Architecture Decisions
+- [2026-11-28 · 0.9.98] **문제 은행의 스캔 도형 그림을 SVG 로 다시 그려 갈아 끼운다**([sql/115](sql/115_figure_svg_mime.sql)·[116](sql/116_figure_swaps.sql), 저장소 밖 `~/.claude/tools/exam-specs/figure-redraw/`). 원장님: "도형으로 이루어진 표? 도표.. 같은 것들이 … 너가 그려서 깔끔하게 올릴 수 없을까?". 1차 138장(내신). 되돌리지 말아야 할 판단들:
+  - **앱 코드는 그대로** — 새 열쇠(`…-r{해시}.svg`)에 올리고 `figure_paths` 만 CAS 로 바꾼다. 옛 JPG 는 지우지 않는다(문제지 스냅샷). 되돌리기·점검은 `apply.cjs --revert` / `--audit`, 기록은 `exam.figure_swaps`
+  - `…-r….svg`·`…-o….jpg` 열쇠는 제한(RESTRICTIVE) 정책으로 서비스 역할만 만들고 지운다(sql/115) — 버킷 허용 형식의 정식 정의도 sql/115
+  - 그림 밑에 옮겨 적은 글은 아직 지우지 않았다(원장님은 지우길 원함) — 선지 머리글·화살표 같은 진짜 본문을 지울 위험이 리뷰에서 계속 나와 2026-11-28 에 이 작업에서 뗐다
+  - 원본이 비례하지 않는 원그래프는 원본의 조각 크기대로 그려 글자를 안에 넣는다(원장님 "걍 글자 안에넣어줘")
 - [2026-11-23 · 0.9.97] **오류 신고 종류 둘 더 — '태그 오류 (작품·단원·영역)' · '출처·번호 오류'**([sql/114](sql/114_problem_report_tag_source_categories.sql), [types.ts](src/lib/problem-report/types.ts) 의 `REPORT_CATEGORIES`·`reportNotePlaceholder`, [display.ts](src/lib/problem-report/display.ts)). 원장님: "오류 신고에 태그잘못? 이런거 넣어주라". 되돌리지 말아야 할 판단들:
   - ⚠️⚠️ **신고 종류 CHECK 와 `exam.report_problem` 의 정식 정의는 이제 sql/114** 다(본문은 sql/113 판에서 종류 목록과 `tags` 굳히기만 다르다 — 적용 전 운영 정의 = sql/113 파일임을 대조했다). sql/113 은 `tags` 칸이 있는 DB(= sql/114 적용)에서 옛 report_problem 정의를 **건너뛴다**(`DO` + `EXECUTE`, 2R) — 다시 돌려도 새 RPC 가 되돌아가지 않는다(운영에서 113 재실행 · 칸 이름을 잠시 바꾼 되돌림 트랜잭션으로 두 갈래를 다 봤다). types.test 가 sql/114 의 표 CHECK·RPC 목록 둘을 앱 목록과 대조한다
   - '출처·번호' 를 함께 더한 까닭: 0.9.95 부터 교사용에 출처 + 원래 번호가 늘 찍혀 선생님이 원본과 맞춰 보는 자리다('이런거' 의 짝). '기타' 는 늘 맨 끝, 내용 필수는 여전히 '기타' 만이다

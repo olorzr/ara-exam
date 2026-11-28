@@ -547,8 +547,9 @@ GRANT EXECUTE ON FUNCTION exam.create_problem_paper(TEXT, UUID[], JSONB) TO auth
 -- 경로 규약: sources/{source_id}/original.pdf, sources/{source_id}/pages/{n}.jpg,
 --           problems/{problem_id}/region.jpg, passages/{passage_id}/region.jpg
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+-- ⚠️ [2026-11-26] image/svg+xml 은 다시 그린 도표·흐름도 — 허용 형식의 정식 정의는 sql/115 다
 VALUES ('exam-problem-bank', 'exam-problem-bank', false, 50 * 1024 * 1024,
-        ARRAY['application/pdf', 'image/jpeg'])
+        ARRAY['application/pdf', 'image/jpeg', 'image/svg+xml'])
 ON CONFLICT (id) DO UPDATE SET
   public             = EXCLUDED.public,
   file_size_limit    = EXCLUDED.file_size_limit,
