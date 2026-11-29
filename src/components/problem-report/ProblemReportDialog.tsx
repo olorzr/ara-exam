@@ -76,7 +76,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   // 문항이 미리 정해진 대상인가 — 문제 은행 문항 · 저장된 문제지 항목(고치기 화면). 아니면 문제지에서 번호를 고른다
   const fixed = target.kind !== 'paper';
   // 열 때 판 견주기 — 저장 항목의 문제지가 그사이 고쳐졌으면 막고(RPC 가 반드시 거절한다), 문항이 고쳐졌으면 알린다
-  const { value: freshness, recheck, changedAt } = useReportFreshness(target);
+  const { value: freshness, recheck, changedAt, unverified } = useReportFreshness(target);
   const itemStale = freshness === 'stale';
   const problemGone = freshness === 'gone';
   const problemId = target.kind === 'paper' ? picked?.problem_id ?? null : target.problemId;
@@ -214,7 +214,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
                     </p>
                   )}
                   {/* 못 읽었거나 기한을 넘겼으면 막지 않되 말없이 넘어가지 않는다(Stop 게이트) */}
-                  {freshness === 'unknown' && (
+                  {(freshness === 'unknown' || unverified) && (
                     <p className="rounded-md bg-gray-50 px-3 py-2 text-xs text-gray-600">
                       {target.kind === 'paperItem'
                         ? '이 문제지가 그사이 바뀌었는지 확인하지 못했어요. 신고에는 문제지에 담긴 모습이 남고, 다른 곳에서 바뀌었으면 신고가 거절돼요.'

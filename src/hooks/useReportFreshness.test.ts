@@ -83,7 +83,9 @@ describe('useReportFreshness', () => {
     m.problem.mockRejectedValueOnce(new Error('x'));
     await act(async () => { outcome = await hook.result.current.recheck(); });
     expect(outcome).toBe('unverified');
-    expect(hook.result.current.value).toBe('unknown');
+    // 확인된 바뀜은 그대로 두고(머리 줄이 옛 값으로 돌아가지 않게) '확인 못 함' 만 덧붙인다(21R)
+    expect(hook.result.current.value).toBe('changed');
+    expect(hook.result.current.unverified).toBe(true);
     m.problem.mockRejectedValueOnce(new Error('x'));
     await act(async () => { outcome = await hook.result.current.recheck(); });
     expect(outcome).toBe('ok');
@@ -167,6 +169,27 @@ describe('useReportFreshness', () => {
         outcome = await pending;
       });
       expect(outcome).toBe('moved');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('두 읽기가 엇갈리면(늦게 온 열 때 확인이 다른 바뀜) 이번 읽기로 덮지 않고 멈춘다', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveOpen: (v: unknown) => void = () => {};
+      m.problem.mockImplementationOnce(() => new Promise((r) => { resolveOpen = r; }));
+      const hook = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'cross', label: '', seen: { problem: 'u0' } }));
+      act(() => { vi.advanceTimersByTime(FRESHNESS_TIMEOUT_MS); });
+      let resolveRe: (v: unknown) => void = () => {};
+      m.problem.mockImplementationOnce(() => new Promise((r) => { resolveRe = r; }));
+      let pending: Promise<string> = Promise.resolve('ok');
+      act(() => { pending = hook.result.current.recheck(); });
+      await act(async () => { resolveOpen({ problem: 'u1' }); });
+      let outcome = '';
+      await act(async () => { resolveRe({ problem: 'u0' }); outcome = await pending; });
+      expect(outcome).toBe('moved');
+      expect(hook.result.current.value).toBe('changed');
     } finally {
       vi.useRealTimers();
     }

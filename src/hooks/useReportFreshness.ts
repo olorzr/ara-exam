@@ -68,6 +68,8 @@ export interface ReportFreshnessView {
   recheck: () => Promise<RecheckOutcome>;
   /** 바뀜을 보여 주는 동안 그 지금 판(아니면 '') — 미리보기 같은 것을 새로 읽을 열쇠로 쓴다 */
   changedAt: string;
+  /** 보내기 직전 확인을 못 읽었다 — 확인된 상태(바뀜 등)는 그대로 두고 따로 알린다(21R) */
+  unverified: boolean;
 }
 
 /** 기한 안에 안 끝나면 거절 */
@@ -83,6 +85,8 @@ interface FreshnessResult {
   value: ReportFreshness;
   /** 마지막으로 읽은 지금 판(못 읽었으면 undefined) — 보내기 직전 확인이 '새 바뀜' 인지 가른다 */
   now?: string | null;
+  /** 보내기 직전 확인을 못 읽어 그 사실을 보이는 중 */
+  unverified?: boolean;
 }
 
 /**
@@ -125,24 +129,36 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
   const recheck = useCallback(async () => {
     const current = probeOf(target);
     if (!current) return 'ok' as const;
-    // 누른 순간 화면에 보이던 판 — 기다리는 사이 늦게 온 안내를 '이미 본 것' 으로 치지 않게 await 전에 잡는다(코덱스 15R)
+    // 누른 순간 화면에 보이던 판과 그때까지 도착한 읽기 — 기다리는 사이 도착한 것과 가르려고 await 전에 잡는다(15·21R)
     const prev = resultRef.current?.key === current.key ? resultRef.current : null;
+    const arrivedAtClick = arrivedRef.current;
+    /** 기다리는 사이 도착한, 보여 준 적 없는 바뀜(늦게 온 열 때 확인) */
+    const lateChange = (exceptNow?: string | null) => {
+      const late = arrivedRef.current;
+      if (!late || late === arrivedAtClick || late.key !== current.key || late.value === 'fresh') return null;
+      if (late.now === undefined || late.now === prev?.now || late.now === exceptNow) return null;
+      return late;
+    };
     let now: string | null;
     try {
       now = await withDeadline(current.load());
     } catch {
-      // 다시 확인은 못 읽었어도, 기다리는 사이 열 때 확인이 늦게 바뀜을 내놨으면 그것은 새 바뀜이다(코덱스 16R)
-      const latest = arrivedRef.current?.key === current.key ? arrivedRef.current : null;
-      if (latest && latest.value !== 'fresh' && latest.now !== undefined && latest.now !== prev?.now) return 'moved' as const;
-      // 처음 확인하지 못했으면 '확인하지 못했어요' 를 보이고 한 번 멈춘다 — 이미 보이는 중이면 그대로 보낸다(18R)
-      if (prev?.value === 'unknown') return 'ok' as const;
-      setResult({ key: current.key, value: 'unknown', now: prev?.now });
+      // 다시 확인은 못 읽었어도 기다리는 사이 늦게 바뀜이 왔으면 새 바뀜이다(16·20R)
+      if (lateChange()) return 'moved' as const;
+      // 이미 '확인 못 함' 을 보이는 중이면 그대로 보낸다
+      if (prev?.value === 'unknown' || prev?.unverified) return 'ok' as const;
+      // 확인된 상태(바뀜·머리 줄)는 그대로 두고 '확인 못 함' 만 덧붙여 한 번 멈춘다(18·21R)
+      setResult(prev ? { ...prev, unverified: true } : { key: current.key, value: 'unknown' });
       return 'unverified' as const;
     }
     const value = judge(current, now);
+    // 두 읽기가 엇갈렸다 — 늦게 온 열 때 확인이 다른 바뀜을 봤으면 이번 읽기로 덮지 말고 멈춘다(어느 쪽이 새것인지 모른다, 21R)
+    const late = lateChange(now);
+    if (late) return 'moved' as const;
     recheckedRef.current = true;
-    arrivedRef.current = { key: current.key, value, now };
-    setResult({ key: current.key, value, now });
+    const next = { key: current.key, value, now };
+    arrivedRef.current = next;
+    setResult(next);
     // 이미 보여 준 바뀜(같은 지금 판)이면 그대로 보낸다 — 선생님이 안내를 보고 다시 누른 것이다
     return value !== 'fresh' && (prev?.now === undefined || prev.now !== now) ? 'moved' as const : 'ok' as const;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -150,5 +166,6 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
 
   const value: ReportFreshness = !key ? 'fresh' : result?.key === key ? result.value : 'checking';
   const changedAt = value === 'changed' && result?.now ? result.now : '';
-  return { value, recheck, changedAt };
+  const unverified = Boolean(key && result?.key === key && result.unverified);
+  return { value, recheck, changedAt, unverified };
 }
