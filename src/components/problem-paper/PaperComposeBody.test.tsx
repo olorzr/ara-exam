@@ -100,7 +100,7 @@ describe('PaperComposeBody 오류 신고', () => {
     expect(detailProps.problemId).toBeNull();
   });
 
-  it('담은 문항 — 새로 담은 문항은 원본 행, 저장 항목은 원본 문항 id, 원본이 지워진 항목은 대상 없음', () => {
+  it('담은 문항 — 새로 담은 문항은 원본 문항, 저장 항목은 그 항목 + 고치기 화면이 읽은 판(원본이 지워진 항목도)', () => {
     const snapshot = { number: 4, source };
     paper = {
       ...basePaper,
@@ -110,11 +110,26 @@ describe('PaperComposeBody 오류 신고', () => {
         ['i2', { id: 'i2', orderIndex: 1, problemId: null, snapshot }],
       ]),
     } as never;
-    draw(false);
-    const targetFor = canvasProps.reportTargetFor as (item: unknown) => { problemId: string } | null;
-    expect(targetFor({ problemId: 'n1', passageId: null })?.problemId).toBe('n1');
-    expect(targetFor({ problemId: 's1', passageId: null, itemId: 'i1' })?.problemId).toBe('s1');
-    expect(targetFor({ problemId: 'item:i2', passageId: null, itemId: 'i2' })).toBeNull();
+    render(
+      <PaperComposeBody
+        withWorkbook={false} paper={paper} header={<h1>머리</h1>} saving={false} onSave={vi.fn()} reportRevision="rev-1"
+      />,
+    );
+    const targetFor = canvasProps.reportTargetFor as (item: unknown) => Record<string, unknown> | null;
+    expect(targetFor({ problemId: 'n1', passageId: null })).toMatchObject({ kind: 'problem', problemId: 'n1' });
+    expect(targetFor({ problemId: 's1', passageId: null, itemId: 'i1' }))
+      .toMatchObject({ kind: 'paperItem', itemId: 'i1', revision: 'rev-1', problemId: 's1' });
+    expect(targetFor({ problemId: 'item:i2', passageId: null, itemId: 'i2' }))
+      .toMatchObject({ kind: 'paperItem', itemId: 'i2', problemId: null });
+    // '최신 지문으로' 바꿔 항목 id 를 뗀 자리도 화면은 저장 스냅샷을 그리므로 그 항목으로
+    expect(targetFor({ problemId: 's1', passageId: 'P' })).toMatchObject({ kind: 'paperItem', itemId: 'i1' });
     expect(targetFor({ problemId: 'zz', passageId: null })).toBeNull();
+  });
+
+  it('판을 모르면(만들기 화면) 저장 항목을 신고하지 않는다', () => {
+    paper = { ...basePaper, stored: new Map([['i1', { id: 'i1', orderIndex: 0, problemId: 's1', snapshot: { number: 1, source } }]]) } as never;
+    draw(false);
+    const targetFor = canvasProps.reportTargetFor as (item: unknown) => unknown;
+    expect(targetFor({ problemId: 's1', passageId: null, itemId: 'i1' })).toBeNull();
   });
 });

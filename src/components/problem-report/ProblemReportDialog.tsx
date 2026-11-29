@@ -70,9 +70,11 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
 
   const picked = items?.find((i) => i.id === itemId) ?? null;
   const pickedNo = picked && items ? items.indexOf(picked) + 1 : 0;
-  const problemId = target.kind === 'problem' ? target.problemId : picked?.problem_id ?? null;
+  // 문항이 미리 정해진 대상인가 — 문제 은행 문항 · 저장된 문제지 항목(고치기 화면). 아니면 문제지에서 번호를 고른다
+  const fixed = target.kind !== 'paper';
+  const problemId = target.kind === 'paper' ? picked?.problem_id ?? null : target.problemId;
   // 원본을 보여 줄 문항이 정해졌나 — 문제지는 번호를 골라야 한다(원본이 지워진 항목이면 problemId 가 null 이라 그 사실을 알린다)
-  const originChosen = target.kind === 'problem' || picked !== null;
+  const originChosen = fixed || picked !== null;
   useEffect(() => {
     if (!problemId) return;
     let alive = true;
@@ -83,7 +85,9 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   // 태그·출처 신고는 굳힐 값을 보여 주고 그 지문을 실어 보낸다 — 굳힐 값과 다르면 RPC 가 거절한다(sql/114, 코덱스 4·5R).
   // 문제지는 항목 기준이다(출처·번호가 문제지를 만들 때의 스냅샷 — 신고가 굳히는 값). 원본이 지워진 항목도 출처·번호는 읽는다
   const showsState = categoryShowsState(category);
-  const stateSubject = target.kind === 'problem' ? { problemId: target.problemId } : picked ? { paperItemId: picked.id } : null;
+  const stateSubject = target.kind === 'problem' ? { problemId: target.problemId }
+    : target.kind === 'paperItem' ? { paperItemId: target.itemId }
+      : picked ? { paperItemId: picked.id } : null;
   const stateView = useReportState(stateSubject, showsState ? category : null);
   // 문제지에서 고른 항목의 원본 출처 — 스냅샷 출처를 신고 지문과 같은 정규화로 읽는다
   const pickedSource = picked ? reportSourceInput(picked.snapshot.source) : null;
@@ -92,12 +96,12 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
     : '';
   // 머리 줄도 확인한 상태를 따른다 — 다시 읽어 번호가 바뀌었는데 머리만 옛 번호면 그 번호로 믿고 신고한다(코덱스 10R)
   const confirmedSource = stateView.state ? reportSourceInput(stateView.state.source) : null;
-  const headerLabel = target.kind === 'problem' && stateView.state && confirmedSource
+  const headerLabel = fixed && stateView.state && confirmedSource
     ? sourceLabelWithNumber(confirmedSource, stateView.state.number)
-    : target.kind === 'problem' ? target.label : '';
+    : target.kind !== 'paper' ? target.label : '';
 
   // 지금 상태를 읽는 동안은 기다린다 — 보여 준 값과 실어 보낼 지문이 짝이어야 한다(못 읽었으면 지문 없이 보낸다)
-  const ready = category !== '' && !stale && (target.kind === 'problem' || picked !== null)
+  const ready = category !== '' && !stale && (fixed || picked !== null)
     && (category !== 'other' || note.trim() !== '') && !stateView.loading;
 
   const submit = async () => {
@@ -106,9 +110,9 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
     try {
       const id = await submitProblemReport({
         category, note: note.trim(),
-        ...(target.kind === 'problem'
-          ? { problemId: target.problemId }
-          : { paperItemId: itemId, paperRevision: target.revision }),
+        ...(target.kind === 'problem' ? { problemId: target.problemId }
+          : target.kind === 'paperItem' ? { paperItemId: target.itemId, paperRevision: target.revision }
+            : { paperItemId: itemId, paperRevision: target.revision }),
         ...(showsState && stateView.state ? { stateToken: stateView.state.token } : {}),
       });
       const notified = await notifyProblemReport(id);
@@ -180,7 +184,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
 
           <div className="min-w-0 sm:col-start-2 sm:row-span-2 sm:row-start-1">
             {originChosen ? (
-              <ReportOriginalPage key={problemId ?? `gone:${itemId}`} problemId={problemId} />
+              <ReportOriginalPage key={problemId ?? `gone:${target.kind === 'paperItem' ? target.itemId : itemId}`} problemId={problemId} />
             ) : (
               <p className="rounded-md bg-gray-50 px-3 py-6 text-center text-xs text-gray-500">
                 번호를 고르면 원본 시험지 쪽이 여기 보여요.

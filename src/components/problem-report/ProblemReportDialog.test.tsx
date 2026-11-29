@@ -227,6 +227,26 @@ describe('ProblemReportDialog', () => {
     expect(screen.getByTestId('origin').textContent).toBe('원본:p9');
   });
 
+  it('저장된 문제지 항목(고치기 화면)은 번호 없이 그 항목 + 화면이 읽은 판으로 신고하고, 굳힐 상태도 그 항목 기준이다', async () => {
+    const onClose = vi.fn();
+    render(
+      <ProblemReportDialog
+        open onClose={onClose}
+        target={{ kind: 'paperItem', itemId: 'i7', revision: 'rev-1', problemId: null, label: '2025 압구정중 5번' }}
+      />,
+    );
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(screen.getByText('2025 압구정중 5번')).toBeTruthy();
+    expect(screen.getByTestId('origin').textContent).toBe('원본:없음');
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'tag' } });
+    await waitFor(() => expect(m.state).toHaveBeenCalledWith({ paperItemId: 'i7' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false));
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(m.submit).toHaveBeenCalledWith(expect.objectContaining({ paperItemId: 'i7', paperRevision: 'rev-1' }));
+    expect(m.submit.mock.calls[0][0]).not.toHaveProperty('problemId');
+  });
+
   it('원본 문항이 지워진 문제지 항목은 원본 칸이 그 사실을 알린다(번호는 고를 수 있다)', async () => {
     render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'paper', paperId: 'paper1', revision: 'rev-now' }} />);
     await screen.findByRole('radiogroup', { name: '신고할 문항 번호' });

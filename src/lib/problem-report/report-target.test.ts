@@ -25,18 +25,18 @@ describe('reportTargetOf', () => {
 });
 
 describe('reportTargetOfStored', () => {
-  it('저장 항목은 원본 문항 id 로 신고하고 머리 줄은 스냅샷의 출처 + 원래 번호', () => {
-    const target = reportTargetOfStored(stored('p9'));
-    expect(target?.problemId).toBe('p9');
-    expect(target?.label).toBe(reportTargetOf({ id: 'p9', number: 17 }, source).label);
+  it('저장 항목은 그 항목 + 화면이 읽은 판으로 신고한다(스냅샷이 굳는다) — 머리 줄은 스냅샷의 출처 + 원래 번호', () => {
+    const target = reportTargetOfStored(stored('p9'), 'rev-1');
+    expect(target).toMatchObject({ kind: 'paperItem', itemId: 'i1', revision: 'rev-1', problemId: 'p9' });
+    expect(target.label).toBe(reportTargetOf({ id: 'p9', number: 17 }, source).label);
   });
 
-  it('원본이 지워졌으면 신고할 문항이 없다', () => {
-    expect(reportTargetOfStored(stored(null))).toBeNull();
+  it('원본이 지워진 항목도 스냅샷으로 신고할 수 있다(원본 쪽만 없다)', () => {
+    expect(reportTargetOfStored(stored(null), 'rev-1')).toMatchObject({ kind: 'paperItem', itemId: 'i1', problemId: null });
   });
 
   it('스냅샷 출처를 못 읽으면 원래 번호만', () => {
-    expect(reportTargetOfStored(stored('p9', { source: null as never }))?.label).toBe('17번');
-    expect(reportTargetOfStored(stored('p9', { source: null as never, number: null }))?.label).toBe('');
+    expect(reportTargetOfStored(stored('p9', { source: null as never }), 'r').label).toBe('17번');
+    expect(reportTargetOfStored(stored('p9', { source: null as never, number: null }), 'r').label).toBe('');
   });
 });

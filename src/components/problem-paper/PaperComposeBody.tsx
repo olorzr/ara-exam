@@ -45,6 +45,8 @@ interface PaperComposeBodyProps {
   edit?: PaperToolbarEditMode;
   /** 고치기 화면이면 그 문제지 id — 빼기 고르기에서 자신을 숨긴다 */
   hidePaperId?: string;
+  /** 고치기 화면이 읽은 문제지 판(`updated_at`, 글자 그대로) — 저장된 항목을 그 항목으로 신고할 때 싣는다 */
+  reportRevision?: string;
 }
 
 /**
@@ -57,7 +59,7 @@ interface PaperComposeBodyProps {
  * @returns 조합 화면
  */
 export default function PaperComposeBody({
-  withWorkbook, paper, header, saving, onSave, edit, hidePaperId,
+  withWorkbook, paper, header, saving, onSave, edit, hidePaperId, reportRevision,
 }: PaperComposeBodyProps) {
   const archive = useProblemArchive(withWorkbook ? WITH_WORKBOOK_FILTERS : COMPOSE_FILTERS);
   const bulk = usePaperBulkAdd(archive, paper);
@@ -132,13 +134,15 @@ export default function PaperComposeBody({
   };
 
   /**
-   * 담은 문항의 신고 대상 — 늘 **문제 은행 원본 문항**으로 신고한다(캔버스는 저장 전 차례라 문제지 판·인쇄 번호에 묶을 수 없다).
-   * 원본이 지워진 저장 항목은 신고할 문항이 없다(null)
+   * 담은 문항의 신고 대상 — 새로 담은 문항은 **문제 은행 원본 문항**, 저장된 항목(고치기 화면)은 **그 항목**이다(화면이 그린
+   * 스냅샷이 신고에 굳는다 — 원본으로 신고하면 그사이 고쳐진 원본이 굳어 오류의 증거가 사라진다, Stop 게이트). 항목 신고는
+   * 이 화면이 읽은 문제지 판과 묶인다. 판을 모르면(만들기 화면에는 저장 항목이 없다) 신고하지 않는다
    */
   const reportTargetFor = (item: PaperItem) => {
     const origin = originOf(item);
     if (!origin) return null;
-    return origin.kind === 'row' ? reportTargetOf(origin.row, origin.row.source) : reportTargetOfStored(origin.stored);
+    if (origin.kind === 'row') return reportTargetOf(origin.row, origin.row.source);
+    return reportRevision ? reportTargetOfStored(origin.stored, reportRevision) : null;
   };
 
   return (

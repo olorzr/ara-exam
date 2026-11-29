@@ -81,6 +81,7 @@ export default function PaperEditWorkspace({ data, state, withWorkbook, doneHref
       onSave={handleSave}
       edit={{ dirty, onReset: paper.reset }}
       hidePaperId={data.paper.id}
+      reportRevision={data.paper.updated_at}
     />
   );
 }
