@@ -31,7 +31,8 @@ const RPC_REJECTION_CODES = new Set(['40001', '23514', 'P0002']);
  */
 export async function announceReport(id: string, earlier = false): Promise<void> {
   const notified = await notifyProblemReport(id);
-  const head = earlier ? '앞에서 보낸 신고가 저장돼 있었어요(그 뒤 고친 내용은 저장되지 않았어요). ' : '신고했어요. ';
+  // 다시 보낸 것이 이미 들어가 있던 것을 찾았는지 이번에 처음 들어갔는지는 모른다 — 앞 내용이 저장됐다는 것만 말한다(52R)
+  const head = earlier ? '앞에서 보낸 신고 내용이 저장됐어요(그 뒤 고친 내용은 저장되지 않았어요). ' : '신고했어요. ';
   if (notified === 'reached') toast.success(`${head}원장님께 알렸어요.`);
   else toast.warning(`${earlier ? head : '신고는 저장됐어요. '}원장님께 알림은 못 보냈어요(오류 신고 목록에 남아 있어요).`);
 }

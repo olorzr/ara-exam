@@ -8,11 +8,11 @@ import { REPORT_CATEGORY_LABELS } from '@/lib/problem-report/types';
  * @param props - 남은 저장의 내용
  * @returns 안내 줄
  */
-export default function PendingReportNotice({ input }: { input: ReportInput }) {
+export default function PendingReportNotice({ input, label }: { input: ReportInput; label?: string }) {
   return (
     <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-xs break-keep [overflow-wrap:anywhere] text-amber-900 sm:col-span-2">
       앞에서 보낸 신고가 저장됐는지 모르는 채 연결이 끊겼어요. 아래 단추는 그때 보낸 내용
-      ({REPORT_CATEGORY_LABELS[input.category]}{input.note ? <> · <bdi>{input.note}</bdi></> : null})을 그대로 다시 보내요.
+      ({label ? <><bdi>{label}</bdi> · </> : null}{REPORT_CATEGORY_LABELS[input.category]}{input.note ? <> · <bdi>{input.note}</bdi></> : null})을 그대로 다시 보내요.
       이미 저장돼 있었으면 새로 저장하지 않아요.
     </p>
   );

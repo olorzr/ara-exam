@@ -123,7 +123,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
     && (category !== 'other' || note.trim() !== '') && !(showsState && stateView.loading);
 
   /** 결과를 모르는 채 남은 저장 — 다음 누름이 판 확인보다 먼저 그대로 다시 보낸다(같은 요청 번호라 서버가 처음 신고를 돌려준다, 38R) */
-  const { pending, remember, settle: settlePending, confirmDiscard } = usePendingReport(onClose, { userId: user?.id ?? null, targetKey: reportTargetKey(target) });
+  const { pending, pendingLabel, remember, settle: settlePending, confirmDiscard } = usePendingReport(onClose, { userId: user?.id ?? null, targetKey: reportTargetKey(target) });
 
   // 거절 뒤처리(처음 보내기·다시 보내기 공용, 44R) — 태그·출처·판이 바뀌었으면 다시 띄우고, 판을 실어 보냈다 판 충돌(40001)로 거절되면
   // 판을 제대로 읽기 전엔 다시 안 보낸다(24·31R). 자동 다시 읽기는 띄우기만 한다(확인한 판은 선생님이 누를 때, 43R)
@@ -190,7 +190,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
     } catch (e) {
       toast.error(e instanceof Error ? e.message : '신고하지 못했어요.');
       // 저장됐는지 모른다 — 보낸 내용을 그대로 남겨 다음 누름이 먼저 확정한다(고친 내용을 같은 번호로 보내지 않게, 38R)
-      if (sent && isUnknownOutcome(e)) remember(sent, sentBy);
+      if (sent && isUnknownOutcome(e)) remember(sent, sentBy, target.kind === 'paper' ? `${pickedNo}번` : headerLabel);
       afterRejection(e, sentSeen);
     } finally {
       setBusy(false);
@@ -283,7 +283,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
               />
             </label>
           </div>
-          {pending && <PendingReportNotice input={pending} />}
+          {pending && <PendingReportNotice input={pending} label={pendingLabel} />}
           <DialogFooter className="sm:col-span-2">
             <Button type="button" variant="outline" onClick={() => { if (confirmDiscard()) onClose(); }} disabled={busy}>취소</Button>
             <Button type="submit" disabled={busy || (!ready && !pending)}>

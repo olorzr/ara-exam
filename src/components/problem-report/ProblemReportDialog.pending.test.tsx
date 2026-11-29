@@ -74,7 +74,7 @@ describe('ProblemReportDialog 결과를 모르는 저장', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(m.submit).toHaveBeenCalledTimes(2);
     expect(m.submit.mock.calls[1][0]).toEqual(m.submit.mock.calls[0][0]);
-    expect(m.toast.success).toHaveBeenCalledWith(expect.stringContaining('앞에서 보낸 신고가 저장돼 있었어요'));
+    expect(m.toast.success).toHaveBeenCalledWith(expect.stringContaining('앞에서 보낸 신고 내용이 저장됐어요'));
   });
 
   it('그사이 문항이 지워져 판 확인이 막아도, 남은 저장은 확정하러 보낼 수 있다', async () => {
@@ -123,6 +123,8 @@ describe('ProblemReportDialog 결과를 모르는 저장', () => {
     fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
     await waitFor(() => expect(screen.getByRole('button', { name: '앞의 신고 다시 보내기' })).toHaveProperty('disabled', false));
     expect(screen.getByRole('radio', { name: '1번' })).toHaveProperty('disabled', true);
+    // 다시 보낼 내용에 처음 고른 번호가 적힌다(다시 열어 번호판이 비어도 무엇을 보내는지 보이게, 52R)
+    expect(screen.getByRole('status').textContent).toContain('2번');
   });
 
   it('앞의 신고 다시 보내기가 판 충돌로 거절되면 처음 보내기와 똑같이 판을 다시 읽는다', async () => {
