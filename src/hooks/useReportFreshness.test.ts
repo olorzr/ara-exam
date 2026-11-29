@@ -126,4 +126,21 @@ describe('useReportFreshness', () => {
       vi.useRealTimers();
     }
   });
+
+  it('보내기 직전 확인이 읽은 뒤에 도착한 열 때 확인은 버린다(확인된 지워짐을 덮지 않는다)', async () => {
+    let resolveOpen: (v: unknown) => void = () => {};
+    m.problem.mockImplementationOnce(() => new Promise((r) => { resolveOpen = r; }));
+    const hook = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'race', label: '', seen: { problem: 'u0' } }));
+    m.problem.mockResolvedValueOnce(null);
+    await act(async () => { await hook.result.current.recheck(); });
+    expect(hook.result.current.value).toBe('gone');
+    await act(async () => { resolveOpen({ problem: 'u0' }); });
+    expect(hook.result.current.value).toBe('gone');
+  });
+
+  it('바뀜을 보여 주는 동안 changedAt 은 그 지금 판', async () => {
+    m.problem.mockResolvedValueOnce({ problem: 'u9' });
+    const hook = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'ch', label: '', seen: { problem: 'u0' } }));
+    await waitFor(() => expect(hook.result.current.changedAt).toBe(JSON.stringify(['u9'])));
+  });
 });

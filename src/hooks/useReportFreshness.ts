@@ -62,6 +62,8 @@ export interface ReportFreshnessView {
    * @returns 창이 아직 보여 주지 않은 새 바뀜이 있으면 true — 부르는 쪽은 보내지 말고 안내를 보게 한다(못 읽으면 false)
    */
   recheck: () => Promise<boolean>;
+  /** 바뀜을 보여 주는 동안 그 지금 판(아니면 '') — 미리보기 같은 것을 새로 읽을 열쇠로 쓴다 */
+  changedAt: string;
 }
 
 /** 기한 안에 안 끝나면 거절 */
@@ -90,6 +92,8 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
   const [result, setResult] = useState<FreshnessResult | null>(null);
   const resultRef = useRef<FreshnessResult | null>(null);
   resultRef.current = result;
+  /** 보내기 직전 확인이 한 번이라도 읽었으면 그 뒤 도착한 열 때 확인은 버린다 — 더 옛 읽기가 확인된 막힘을 덮지 않게(코덱스 17R) */
+  const recheckedRef = useRef(false);
   useEffect(() => {
     const current = probeOf(target);
     if (!current) return;
@@ -99,7 +103,7 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
       if (alive) setResult((prev) => (prev?.key === current.key ? prev : { key: current.key, value: 'unknown' }));
     }, FRESHNESS_TIMEOUT_MS);
     current.load()
-      .then((now) => { if (alive) setResult({ key: current.key, value: judge(current, now), now }); })
+      .then((now) => { if (alive && !recheckedRef.current) setResult({ key: current.key, value: judge(current, now), now }); })
       .catch(() => { if (alive) setResult((prev) => (prev?.key === current.key ? prev : { key: current.key, value: 'unknown' })); })
       .finally(() => window.clearTimeout(timer));
     return () => { alive = false; window.clearTimeout(timer); };
@@ -121,6 +125,7 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
       return Boolean(latest && latest.value !== 'fresh' && latest.now !== undefined && latest.now !== prev?.now);
     }
     const value = judge(current, now);
+    recheckedRef.current = true;
     setResult({ key: current.key, value, now });
     // 이미 보여 준 바뀜(같은 지금 판)이면 그대로 보낸다 — 선생님이 안내를 보고 다시 누른 것이다
     return value !== 'fresh' && (prev?.now === undefined || prev.now !== now);
@@ -128,5 +133,6 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
   }, [key]);
 
   const value: ReportFreshness = !key ? 'fresh' : result?.key === key ? result.value : 'checking';
-  return { value, recheck };
+  const changedAt = value === 'changed' && result?.now ? result.now : '';
+  return { value, recheck, changedAt };
 }
