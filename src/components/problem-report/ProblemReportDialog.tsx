@@ -17,6 +17,7 @@ import {
   REPORT_CATEGORIES, REPORT_NOTE_MAX, isReportCategory, reportExcerpt, reportNotePlaceholder, type ReportCategory,
 } from '@/lib/problem-report/types';
 import ReportCurrentState from './ReportCurrentState';
+import ReportFreshnessNotices from './ReportFreshnessNotices';
 import ReportNumberGrid from './ReportNumberGrid';
 import ReportOriginalPage from './ReportOriginalPage';
 import { VisibleText } from './ReportValueParts';
@@ -225,44 +226,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
                     </span>
                   )}
                 </p>
-                {/* 판 견주기는 창을 연 뒤에 끝난다 — 안내 구역을 늘 붙여 두어 초점을 옮기지 않고 읽히게(코덱스 6R) */}
-                <div aria-live="polite" className="space-y-2">
-                  {itemStale && (
-                    <p role="alert" className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                      이 문제지가 다른 곳에서 바뀌었어요. 화면을 새로 고친 뒤 다시 신고해 주세요.
-                    </p>
-                  )}
-                  {problemGone && (
-                    <p role="alert" className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                      화면을 띄운 뒤 이 문항이 지워졌어요(다시 올라왔을 수 있어요). 화면을 새로 고친 뒤 다시 찾아 신고해 주세요.
-                    </p>
-                  )}
-                  {/* 못 읽었거나 기한을 넘겼으면 막지 않되 말없이 넘어가지 않는다(Stop 게이트) */}
-                  {(freshness === 'unknown' || unverified) && (
-                    <p className="rounded-md bg-gray-50 px-3 py-2 text-xs text-gray-600">
-                      {target.kind === 'paperItem'
-                        ? '이 문제지가 그사이 바뀌었는지 확인하지 못했어요. 신고에는 문제지에 담긴 모습이 남고, 다른 곳에서 바뀌었으면 신고가 거절돼요.'
-                        : '그사이 문항이 바뀌었는지 확인하지 못했어요. 신고에는 지금 내용이 남아요 — 원본 쪽과 함께 한 번 확인해 주세요.'}
-                    </p>
-                  )}
-                  {freshness === 'changed' && (
-                    <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                      화면을 띄운 뒤 이 문항(출처·지문 포함)이 고쳐졌어요. 신고에는 지금 내용이 남아요 — 오류가 아직 있는지 확인해 주세요.
-                      {target.kind === 'problem' && (
-                        <>
-                          {' '}
-                          {/* 새 탭 — 이 창을 닫지 않아 쓰던 글이 남는다(25R) */}
-                          <a
-                            href={`/problems/edit/${target.problemId}`} target="_blank" rel="noopener noreferrer"
-                            className="font-semibold underline underline-offset-2"
-                          >
-                            지금 문항 보기(새 탭)
-                          </a>
-                        </>
-                      )}
-                    </p>
-                  )}
-                </div>
+                <ReportFreshnessNotices target={target} freshness={freshness} unverified={unverified} />
               </>
             )}
             {shownCount > 0 && (

@@ -7,7 +7,7 @@ export type ReportTarget =
   /** `revision` = 화면이 보고 있는 문제지 판(`updated_at`) — 다른 곳에서 순서를 바꿨으면 번호가 어긋나 신고를 막는다 */
   | { kind: 'paper'; paperId: string; revision: string }
   /** `seen` = 화면이 띄운 때의 판들 — 창이 열 때 견줘 그사이 고쳐졌으면 알린다(신고는 지금 문항·지문·출처를 굳힌다) */
-  | { kind: 'problem'; problemId: string; label: string; seen?: ProblemSeen }
+  | { kind: 'problem'; problemId: string; label: string; seen?: ProblemSeen; sourceId?: string }
   /**
    * 저장된 문제지 항목 하나(고치기 화면) — 번호를 고르지 않고 그 항목 스냅샷을 굳힌다(선생님이 본 모습이 증거로 남는다).
    * `revision` 은 그 화면이 읽은 문제지 판, `problemId` 는 원본 쪽을 보여 줄 문항(지워졌으면 null)
@@ -60,10 +60,14 @@ export type ProblemReportTarget = Extract<ReportTarget, { kind: 'problem' }>;
  */
 export function reportTargetOf(
   problem: { id: string; number: number | null; updated_at?: string },
-  source: SourceLabelInput & { updated_at?: string },
+  source: SourceLabelInput & { id?: string; updated_at?: string },
   passage?: { updated_at: string } | null,
 ): ProblemReportTarget {
-  const target: ProblemReportTarget = { kind: 'problem', problemId: problem.id, label: sourceLabelWithNumber(source, problem.number) };
+  const target: ProblemReportTarget = {
+    kind: 'problem', problemId: problem.id, label: sourceLabelWithNumber(source, problem.number),
+    // 출처 id — 바뀜 안내가 지문 본문까지 보이는 원본 대조 화면으로 잇는다(26R)
+    ...(source.id ? { sourceId: source.id } : {}),
+  };
   if (!problem.updated_at) return target;
   const seen: ProblemSeen = { problem: problem.updated_at };
   if (source.updated_at) seen.source = source.updated_at;

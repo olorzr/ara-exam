@@ -235,8 +235,14 @@ describe('ProblemReportDialog 판 견주기', () => {
 
   it('바뀜 안내에 지금 문항을 새 탭으로 여는 링크가 있다(쓰던 글을 잃지 않게)', async () => {
     render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-changed', label: '3번', seen: { problem: 'u-old' } }} />);
-    const link = await screen.findByRole('link', { name: '지금 문항 보기(새 탭)' });
+    const link = await screen.findByRole('link', { name: '지금 문항·지문 보기(새 탭)' });
     expect(link.getAttribute('href')).toBe('/problems/edit/p-changed');
     expect(link.getAttribute('target')).toBe('_blank');
+  });
+
+  it('출처를 알면 지문 본문까지 보이는 원본 대조 화면으로 잇는다', async () => {
+    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-changed', label: '3번', seen: { problem: 'u-old' }, sourceId: 's9' }} />);
+    const link = await screen.findByRole('link', { name: '지금 문항·지문 보기(새 탭)' });
+    expect(link.getAttribute('href')).toBe('/problems/sources/s9?item=p-changed');
   });
 });

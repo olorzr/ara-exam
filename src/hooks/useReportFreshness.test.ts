@@ -261,8 +261,10 @@ describe('useReportFreshness', () => {
     let outcome = '';
     for (let i = 0; i < 2; i += 1) {
       m.problem.mockRejectedValueOnce(new Error('x'));
-      await act(async () => { outcome = (await hook.result.current.recheck()).outcome; });
+      let needsRead: boolean | undefined;
+      await act(async () => { const r = await hook.result.current.recheck(); outcome = r.outcome; needsRead = r.needsRead; });
       expect(outcome).toBe('unverified');
+      expect(needsRead).toBe(true);
     }
     m.problem.mockResolvedValueOnce({ problem: 'u0' });
     await act(async () => { outcome = (await hook.result.current.recheck()).outcome; });
