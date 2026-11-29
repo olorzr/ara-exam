@@ -179,4 +179,26 @@ describe('ProblemReportDialog 판 견주기', () => {
     expect(m.submit).toHaveBeenCalledTimes(1);
     revisions.impl = null;
   });
+
+  it('태그를 고른 채 열 때 확인이 늦게 바뀜을 잡으면 태그·출처를 새로 읽는다', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    revisions.impl = async () => { await gate; return { problem: 'u-new', source: 's1', passage: null }; };
+    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-slow', label: '3번', seen: { problem: 'u-old' } }} />);
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'tag' } });
+    await waitFor(() => expect(m.state).toHaveBeenCalled());
+    const reads = m.state.mock.calls.length;
+    release();
+    expect(await screen.findByText(/고쳐졌어요/)).toBeTruthy();
+    await waitFor(() => expect(m.state.mock.calls.length).toBeGreaterThan(reads));
+    revisions.impl = null;
+  });
+
+  it('정답 신고는 머리 줄 새로 읽기가 멈춰도 막지 않는다', async () => {
+    m.state.mockImplementationOnce(() => new Promise(() => {}));
+    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-changed', label: '3번', seen: { problem: 'u-old' } }} />);
+    expect(await screen.findByText(/고쳐졌어요/)).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
+    expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false);
+  });
 });

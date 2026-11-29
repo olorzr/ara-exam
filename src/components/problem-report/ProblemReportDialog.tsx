@@ -97,7 +97,9 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
       : picked ? { paperItemId: picked.id } : null;
   // 바뀜을 보여 주는 동안은 종류와 상관없이 지금 출처·번호를 읽어 머리 줄을 바꾼다 — 신고는 지금 값을 굳힌다(코덱스 18R).
   // 지문(stateToken)은 여전히 태그·출처 종류에만 싣는다
-  const stateMode = showsState ? category : target.kind === 'problem' && freshness === 'changed' ? 'source' : null;
+  // 요청 열쇠에 잡은 바뀜의 판(`changedAt`)도 넣는다 — 열 때 확인이 늦게 바뀜을 잡으면 태그·출처를 새로 읽어 안내와 값이 함께 온다(19R)
+  const baseMode = showsState ? category : target.kind === 'problem' && freshness === 'changed' ? 'source' : null;
+  const stateMode = baseMode ? `${baseMode}|${changedAt}` : null;
   const stateView = useReportState(stateSubject, stateMode);
   // 문제지에서 고른 항목의 원본 출처 — 스냅샷 출처를 신고 지문과 같은 정규화로 읽는다
   const pickedSource = picked ? reportSourceInput(picked.snapshot.source) : null;
@@ -110,9 +112,10 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
     ? sourceLabelWithNumber(confirmedSource, stateView.state.number)
     : target.kind !== 'paper' ? target.label : '';
 
-  // 지금 상태를 읽는 동안은 기다린다 — 보여 준 값과 실어 보낼 지문이 짝이어야 한다(못 읽었으면 지문 없이 보낸다)
+  // 태그·출처 신고는 지금 상태를 읽는 동안 기다린다 — 보여 준 값과 실어 보낼 지문이 짝이어야 한다(못 읽었으면 지문 없이 보낸다).
+  // 다른 종류는 머리 줄 새로 읽기를 기다리지 않는다 — 그 조회가 멈춰도 신고는 막지 않는다(19R)
   const ready = category !== '' && !stale && !itemStale && !problemGone && freshness !== 'checking' && (fixed || picked !== null)
-    && (category !== 'other' || note.trim() !== '') && !stateView.loading;
+    && (category !== 'other' || note.trim() !== '') && !(showsState && stateView.loading);
 
   const submit = async () => {
     if (!ready || busy) return;
