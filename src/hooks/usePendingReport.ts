@@ -90,7 +90,8 @@ export function usePendingReport(onClose: () => void, scope?: PendingScope): Pen
   const release = useCallback((done: PendingEntry) => {
     const own = scopeOf(done.userId);
     if (own) clearPending(own, done.input.requestId);
-    if (own === activeRef.current) setEntry((prev) => (prev?.input.requestId === done.input.requestId ? null : prev));
+    // 같은 범위에 남은 다음 저장(다른 탭이 남긴 것)을 불러온다 — 비우면 새로 보내기가 열려 그 저장과 겹칠 수 있다(57R)
+    if (own === activeRef.current) setEntry((prev) => (prev?.input.requestId === done.input.requestId ? (own ? loadPending(own) : null) : prev));
   }, [scopeOf]);
   const settle = useCallback(async (): Promise<SettleResult> => {
     if (!entry) return { outcome: 'unknown' };

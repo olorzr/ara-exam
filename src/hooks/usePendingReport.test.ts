@@ -130,4 +130,27 @@ describe('usePendingReport', () => {
     act(() => { result.current.remember(input, 'u-a'); });
     expect(result.current.pending).toBeNull();
   });
+
+  it('확정한 뒤 같은 범위에 남은 다음 저장(다른 탭)을 불러온다', async () => {
+    const original = Object.getOwnPropertyDescriptor(window, 'localStorage');
+    const mem = new Map<string, string>();
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: {
+        get length() { return mem.size; }, key: (i: number) => [...mem.keys()][i] ?? null,
+        getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v); }, removeItem: (k: string) => { mem.delete(k); },
+      },
+    });
+    const scope = { userId: 'u-me', targetKey: 'p:two' };
+    const a = renderHook(() => usePendingReport(vi.fn(), scope));
+    act(() => { a.result.current.remember({ ...input, requestId: 'r-a' }, 'u-me'); });
+    const b = renderHook(() => usePendingReport(vi.fn(), scope));
+    act(() => { b.result.current.stage({ ...input, requestId: 'r-b' }, 'u-me'); });
+    const reopened = renderHook(() => usePendingReport(vi.fn(), scope));
+    expect(reopened.result.current.pending?.requestId).toBe('r-a');
+    m.submit.mockRejectedValueOnce(new FakeSubmitError('거절', '40001'));
+    await act(async () => { await reopened.result.current.settle(); });
+    expect(reopened.result.current.pending?.requestId).toBe('r-b');
+    if (original) Object.defineProperty(window, 'localStorage', original);
+  });
 });

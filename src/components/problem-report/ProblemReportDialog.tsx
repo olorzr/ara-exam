@@ -105,20 +105,17 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   const baseMode = showsState ? category : target.kind === 'problem' && freshness === 'changed' ? 'header' : null;
   const stateMode = baseMode ? `${baseMode}|${changedAt}` : null;
   const stateView = useReportState(stateSubject, stateMode);
-  // 문제지에서 고른 항목의 원본 출처 — 스냅샷 출처를 신고 지문과 같은 정규화로 읽는다
   const pickedSource = picked ? reportSourceInput(picked.snapshot.source) : null;
   const pickedOriginLabel = picked
     ? sourceLabelWithNumber(pickedSource ?? picked.snapshot.source, picked.snapshot.number)
     : '';
-  // 머리 줄도 확인한 상태를 따른다 — 다시 읽어 번호가 바뀌었는데 머리만 옛 번호면 그 번호로 믿고 신고한다(코덱스 10R)
   const confirmedSource = stateView.state ? reportSourceInput(stateView.state.source) : null;
   const headerLabel = fixed && stateView.state && confirmedSource
     ? sourceLabelWithNumber(confirmedSource, stateView.state.number)
     : target.kind !== 'paper' ? target.label : '';
   const headerStale = target.kind === 'problem' && freshness === 'changed' && !(stateView.state && confirmedSource);
 
-  // 태그·출처 신고는 지금 상태를 읽는 동안 기다린다 — 보여 준 값과 실어 보낼 지문이 짝이어야 한다(못 읽었으면 지문 없이 보낸다).
-  // 다른 종류는 머리 줄 새로 읽기를 기다리지 않는다 — 그 조회가 멈춰도 신고는 막지 않는다(19R)
+  // 태그·출처 신고만 지금 상태를 읽는 동안 기다린다(보여 준 값 = 실을 지문, 못 읽으면 지문 없이). 다른 종류는 안 기다린다(19R)
   const ready = category !== '' && !stale && !itemStale && !problemGone && freshness !== 'checking' && (fixed || picked !== null)
     && (category !== 'other' || note.trim() !== '') && !(showsState && stateView.loading);
 
@@ -147,7 +144,10 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
         if (settled.outcome === 'notSaved') {
           setRequestId(crypto.randomUUID());
           if (category === '') setCategory(pending.category); // 되살린 종류·내용을 빈 칸에만 되돌린다(56R)
-          if (!note.trim()) setNote(pending.note);
+          // 문제지 번호는 원래 항목이 지금 문제지에 있을 때만 다시 고른다 — 없으면 원래 대상을 글에 남겨 새로 고르게 한다(57R)
+          const sameItem = items?.some((i) => i.id === pending.paperItemId) ? pending.paperItemId : undefined;
+          if (sameItem && !itemId) setItemId(sameItem);
+          if (!note.trim()) setNote(target.kind === 'paper' && !sameItem && pendingLabel ? `(앞 신고: ${pendingLabel}) ${pending.note}` : pending.note);
           toast.warning('앞에서 보낸 신고는 저장되지 않았어요. 지금 내용으로 보내려면 신고하기를 눌러 주세요.');
           afterRejection(settled.error, pending.seen); // 판 충돌이면 처음 보내기와 똑같이(44R)
         }
