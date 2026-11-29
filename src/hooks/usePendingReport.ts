@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { announceReport, provesNotSaved } from '@/components/problem-report/report-submit';
 import { currentUserId, submitProblemReport, type ReportInput } from '@/lib/problem-report/queries';
@@ -27,8 +27,8 @@ export interface PendingReportView {
   pendingLabel: string;
   /** 보내기 전에 보관만 한다(54R) */
   stage: (input: ReportInput, userId: string | null, label?: string) => void;
-  /** 결과가 확정된 보내기의 보관분을 지운다 */
-  unstage: (input: ReportInput) => void;
+  /** 결과가 확정된 보내기의 보관분을 지운다(보낸 계정의 범위에서) */
+  unstage: (input: ReportInput, userId: string | null) => void;
   /**
    * 남은 저장을 먼저 확정한다(판 확인보다 먼저 — 그사이 문항이 지워지거나 문제지가 바뀌어도 이미 저장된 신고를 찾는다, 38R).
    * 보낸 계정과 지금 계정이 다르면 보내지 않는다(44R).
@@ -59,25 +59,39 @@ export function usePendingReport(onClose: () => void, scope?: PendingScope): Pen
   }
   // 열릴 때마다 기한 지난 칸을 지운다(다시 안 여는 대상의 신고 내용까지, 53R)
   useEffect(() => { prunePending(); }, []);
+  // 지금 범위 — 커밋된 값. 늦게 온 결과는 **보낸 계정의 범위**로 보관하고, 화면은 그 범위가 아직 지금 범위일 때만 바꾼다(55R —
+  // 다른 탭에서 A → B 로 바뀐 뒤 A 의 늦은 실패가 B 의 화면에 A 의 글을 띄우거나 B 의 남은 저장을 지우지 않게)
+  const activeRef = useRef(store);
+  useLayoutEffect(() => { activeRef.current = store; }, [store]);
+  // 범위 없이 쓰면(계정을 모른다) 보관하지 않고 화면에만 둔다 — 그때는 열쇠가 둘 다 null 이라 화면 갱신이 그대로 된다
+  const targetKey = scope ? scope.targetKey : null;
+  const scopeOf = useCallback(
+    (userId: string | null) => (targetKey !== null && userId ? `${userId}:${targetKey}` : null),
+    [targetKey],
+  );
   const pending = entry?.input ?? null;
   const remember = useCallback((input: ReportInput, userId: string | null, label?: string) => {
     const next: PendingEntry = { input, userId, ...(label ? { label } : {}) };
-    setEntry(next);
-    if (store) savePending(store, next);
-  }, [store]);
+    const own = scopeOf(userId);
+    if (own) savePending(own, next);
+    if (own === activeRef.current) setEntry(next);
+  }, [scopeOf]);
   /** 보내기 **전에** 보관만 한다(화면 상태는 그대로) — 응답 전에 탭을 닫아도 다시 열면 그 요청 번호로 확정할 수 있게(54R) */
   const stage = useCallback((input: ReportInput, userId: string | null, label?: string) => {
-    if (store) savePending(store, { input, userId, ...(label ? { label } : {}) });
-  }, [store]);
-  /** 결과가 확정된 보내기의 보관분을 지운다(저장됨·RPC 가 거절) */
-  const unstage = useCallback((input: ReportInput) => {
-    if (store) clearPending(store, input.requestId);
-  }, [store]);
-  /** 확정된 저장을 놓는다 — 그 요청 번호 칸만 지운다(다른 탭의 남은 저장은 그대로, 53R) */
+    const own = scopeOf(userId);
+    if (own) savePending(own, { input, userId, ...(label ? { label } : {}) });
+  }, [scopeOf]);
+  /** 결과가 확정된 보내기의 보관분을 지운다(저장됨·RPC 가 거절) — 보낸 계정의 범위에서 */
+  const unstage = useCallback((input: ReportInput, userId: string | null) => {
+    const own = scopeOf(userId);
+    if (own) clearPending(own, input.requestId);
+  }, [scopeOf]);
+  /** 확정된 저장을 놓는다 — 그 요청 번호 칸만 지우고(다른 탭의 남은 저장은 그대로, 53R), 화면은 같은 저장일 때만 비운다(55R) */
   const release = useCallback((done: PendingEntry) => {
-    setEntry(null);
-    if (store) clearPending(store, done.input.requestId);
-  }, [store]);
+    const own = scopeOf(done.userId);
+    if (own) clearPending(own, done.input.requestId);
+    if (own === activeRef.current) setEntry((prev) => (prev?.input.requestId === done.input.requestId ? null : prev));
+  }, [scopeOf]);
   const settle = useCallback(async (): Promise<SettleResult> => {
     if (!entry) return { outcome: 'unknown' };
     // 다른 탭에서 계정이 바뀌었으면 같은 요청 번호도 다른 사람 것이다 — 보내지 않는다(44R)

@@ -111,7 +111,7 @@ describe('usePendingReport', () => {
     expect(again.result.current.pending).toBeNull();
     const reopened = renderHook(() => usePendingReport(vi.fn(), scope));
     expect(reopened.result.current.pending?.requestId).toBe('req-2');
-    act(() => { again.result.current.unstage({ ...input, requestId: 'req-2' }); });
+    act(() => { again.result.current.unstage({ ...input, requestId: 'req-2' }, 'u-me'); });
     expect(mem.has('ara-report-pending:u-me:p:p1:req-2')).toBe(false);
     if (original) Object.defineProperty(window, 'localStorage', original);
   });
@@ -121,6 +121,13 @@ describe('usePendingReport', () => {
     act(() => { result.current.remember(input, 'u-a'); });
     expect(result.current.pending).toEqual(input);
     rerender({ uid: 'u-b' });
+    expect(result.current.pending).toBeNull();
+  });
+
+  it('계정이 바뀐 뒤 늦게 온 앞 계정의 결과는 화면을 안 바꾸고, 앞 계정 범위에만 보관한다', () => {
+    const { result, rerender } = renderHook(({ uid }) => usePendingReport(vi.fn(), { userId: uid, targetKey: 'p:late' }), { initialProps: { uid: 'u-a' } });
+    rerender({ uid: 'u-b' });
+    act(() => { result.current.remember(input, 'u-a'); });
     expect(result.current.pending).toBeNull();
   });
 });

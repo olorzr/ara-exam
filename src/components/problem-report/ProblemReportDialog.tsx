@@ -187,13 +187,13 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
       };
       stage(sent, sentBy, sentLabel); // 보내기 전에 보관 — 응답 전에 탭을 닫아도 다시 열면 확정한다(54R)
       const id = await submitProblemReport(sent);
-      unstage(sent);
+      unstage(sent, sentBy);
       await announceReport(id);
       onClose();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : '신고하지 못했어요.');
       if (sent && isUnknownOutcome(e)) remember(sent, sentBy, sentLabel); // 결과 모름 — 보낸 그대로 남겨 다음 누름이 먼저 확정(38R)
-      else if (sent) unstage(sent); // RPC 가 거절했다 — 저장되지 않았다
+      else if (sent) unstage(sent, sentBy); // RPC 가 거절했다 — 저장되지 않았다
       afterRejection(e, sentSeen);
     } finally {
       setBusy(false);
