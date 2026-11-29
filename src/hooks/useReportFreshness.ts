@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { fetchPaperRevision, fetchProblemRevisions } from '@/lib/problem-report/queries';
 import { seenKeys, seenToken, type ProblemSeen, type ReportTarget } from '@/lib/problem-report/report-target';
 
@@ -126,8 +126,9 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
   const probe = probeOf(target);
   const key = probe?.key ?? null;
   const [result, setResult] = useState<FreshnessResult | null>(null);
+  /** 화면에 **커밋된** 판 — 렌더 중에 적으면 커밋 전에 멈춘 렌더의 판을 '보여 준 것' 으로 친다(29R). 그래서 커밋 뒤에 적는다 */
   const resultRef = useRef<FreshnessResult | null>(null);
-  resultRef.current = result;
+  useLayoutEffect(() => { resultRef.current = result; }, [result]);
   /**
    * 읽기마다 차례 번호(시작 순)를 붙이고 **더 늦게 시작한 읽기를 반영한 뒤에는 더 일찍 시작한 읽기를 버린다**(17R — 옛 읽기가 확인된
    * 막힘을 덮지 않게). 기한을 넘긴 읽기도 늦게 오면 반영한다(22R — 버리면 그 바뀜을 끝내 못 보여 준다)
