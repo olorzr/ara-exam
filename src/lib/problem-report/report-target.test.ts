@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reportTargetOf, reportTargetOfStored, seenKeys, seenToken } from './report-target';
+import { reportTargetKey, reportTargetOf, reportTargetOfStored, seenKeys, seenToken } from './report-target';
 import type { StoredPaperItem } from '@/lib/problem-paper/edit-items';
 import type { PaperItemSnapshot } from '@/types/problem-bank';
 
@@ -56,5 +56,13 @@ describe('seenToken', () => {
   it('실린 칸만 정해진 차례로 — 지문 없음(null)도 칸이다', () => {
     expect(seenKeys({ problem: 'u', passage: null })).toEqual(['problem', 'passage']);
     expect(seenToken({ problem: 'u', source: 's', passage: 'g' }, ['problem', 'passage'])).toBe('["u","g"]');
+  });
+});
+
+describe('reportTargetKey', () => {
+  it('대상마다 다른 열쇠', () => {
+    expect(reportTargetKey({ kind: 'problem', problemId: 'a', label: '' })).toBe('p:a');
+    expect(reportTargetKey({ kind: 'paperItem', paperId: 'x', itemId: 'b', revision: 'r', problemId: null, label: '' })).toBe('i:b');
+    expect(reportTargetKey({ kind: 'paper', paperId: 'c', revision: 'r' })).toBe('paper:c');
   });
 });

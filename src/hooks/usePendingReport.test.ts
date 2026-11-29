@@ -59,7 +59,7 @@ describe('usePendingReport', () => {
     expect(result.current.pending).toBeNull();
   });
 
-  it('결과를 모르는 저장이 남았으면 닫기 전에 묻는다', () => {
+  it('브라우저에 보관하지 못한(계정을 모르는) 남은 저장이면 닫기 전에 묻는다', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     const { result } = renderHook(() => usePendingReport(vi.fn()));
     expect(result.current.confirmDiscard()).toBe(true);
@@ -81,5 +81,28 @@ describe('usePendingReport', () => {
     expect(m.submit).not.toHaveBeenCalled();
     expect(result.current.pending).toEqual(input);
     m.user = 'u-me';
+  });
+
+  it('계정·대상마다 브라우저에 보관해, 창이 닫혀도 같은 계정이 같은 대상을 열면 되살린다 — 다른 계정은 못 본다', async () => {
+    const original = Object.getOwnPropertyDescriptor(window, 'localStorage');
+    const mem = new Map<string, string>();
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v); }, removeItem: (k: string) => { mem.delete(k); } },
+    });
+    const scope = { userId: 'u-me', targetKey: 'p:p1' };
+    const first = renderHook(() => usePendingReport(vi.fn(), scope));
+    act(() => { first.result.current.remember(input, 'u-me'); });
+    expect(first.result.current.confirmDiscard()).toBe(true); // 보관됐으니 묻지 않고 닫는다
+    first.unmount();
+    const again = renderHook(() => usePendingReport(vi.fn(), scope));
+    expect(again.result.current.pending).toEqual(input);
+    const other = renderHook(() => usePendingReport(vi.fn(), { userId: 'u-other', targetKey: 'p:p1' }));
+    expect(other.result.current.pending).toBeNull();
+    let r: { outcome: string } = { outcome: '' };
+    await act(async () => { r = await again.result.current.settle(); });
+    expect(r.outcome).toBe('saved');
+    expect(mem.has('ara-report-pending:u-me:p:p1')).toBe(false);
+    if (original) Object.defineProperty(window, 'localStorage', original);
   });
 });

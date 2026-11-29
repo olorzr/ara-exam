@@ -90,3 +90,14 @@ export function reportTargetOfStored(stored: StoredPaperItem, paper: { id: strin
   const label = source ? sourceLabelWithNumber(source, snapshot.number) : no;
   return { kind: 'paperItem', paperId: paper.id, itemId: stored.id, revision: paper.revision, problemId: stored.problemId, label };
 }
+
+/**
+ * 신고 대상의 열쇠 — 결과를 모르는 저장을 브라우저에 둘 자리(계정과 함께, `usePendingReport`).
+ * @param target - 신고 대상
+ * @returns 문항 `p:` · 저장 항목 `i:` · 문제지 `paper:` + id
+ */
+export function reportTargetKey(target: ReportTarget): string {
+  if (target.kind === 'problem') return `p:${target.problemId}`;
+  if (target.kind === 'paperItem') return `i:${target.itemId}`;
+  return `paper:${target.paperId}`;
+}

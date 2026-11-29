@@ -26,7 +26,7 @@ import ReportFreshnessNotices from './ReportFreshnessNotices';
 import ReportOriginalPage from './ReportOriginalPage';
 import { VisibleText } from './ReportValueParts';
 import { isPinchZoomed } from '@/hooks/useVisualViewportAnchor';
-import type { ProblemSeen, ReportTarget } from '@/lib/problem-report/report-target';
+import { reportTargetKey, type ProblemSeen, type ReportTarget } from '@/lib/problem-report/report-target';
 
 export type { ReportTarget } from '@/lib/problem-report/report-target';
 
@@ -123,18 +123,15 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
     && (category !== 'other' || note.trim() !== '') && !(showsState && stateView.loading);
 
   /** 결과를 모르는 채 남은 저장 — 다음 누름이 판 확인보다 먼저 그대로 다시 보낸다(같은 요청 번호라 서버가 처음 신고를 돌려준다, 38R) */
-  const { pending, remember, settle: settlePending, confirmDiscard } = usePendingReport(onClose);
+  const { pending, remember, settle: settlePending, confirmDiscard } = usePendingReport(onClose, { userId: user?.id ?? null, targetKey: reportTargetKey(target) });
 
-  /**
-   * 거절 뒤처리 — 처음 보내기와 '앞의 신고 다시 보내기' 가 같이 쓴다(44R). 태그·출처가 바뀌었으면 다시 띄우고(쓰던 글은 그대로),
-   * 판이 달라 거절됐으면 바뀐 것을 띄운다(sql/118). 판을 실어 보냈다 **판 충돌(40001)** 로 거절되면 판을 제대로 읽기 전엔 다시 보내지
-   * 않는다(24·31R — 일시적 연결 오류는 해당 없음). 자동 다시 읽기는 띄우기만 한다(확인한 판은 선생님이 누를 때, 43R)
-   */
+  // 거절 뒤처리(처음 보내기·다시 보내기 공용, 44R) — 태그·출처·판이 바뀌었으면 다시 띄우고, 판을 실어 보냈다 판 충돌(40001)로 거절되면
+  // 판을 제대로 읽기 전엔 다시 안 보낸다(24·31R). 자동 다시 읽기는 띄우기만 한다(확인한 판은 선생님이 누를 때, 43R)
   const afterRejection = (e: unknown, sentSeen: ProblemSeen | undefined) => {
     if (showsState) stateView.reload();
-    if (target.kind !== 'problem') return;
+    if (target.kind === 'paper') return;
     if (sentSeen && e instanceof ReportSubmitError && e.code === REPORT_CONFLICT_CODE) markConflict();
-    void recheck(false);
+    void recheck(false); // 저장 항목도 — 문제지 판이 바뀌었으면 '문제지가 바뀜' 을 고정해 보인다(51R)
   };
 
   const submit = async () => {
