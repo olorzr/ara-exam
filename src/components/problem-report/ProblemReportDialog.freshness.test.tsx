@@ -150,4 +150,33 @@ describe('ProblemReportDialog 판 견주기', () => {
     expect(screen.getByTestId('origin')).not.toBe(before);
     revisions.impl = null;
   });
+
+  it('바뀜을 보여 주는 동안은 정답 신고여도 머리 줄을 지금 출처·번호로 바꾼다(지문은 안 싣는다)', async () => {
+    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-changed', label: '옛 머리 3번', seen: { problem: 'u-old' } }} />);
+    expect(await screen.findByText(/고쳐졌어요/)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText('옛 머리 3번')).toBeNull());
+    expect(screen.getByText(/상현중.*7번/)).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(m.submit).toHaveBeenCalled());
+    expect(m.submit.mock.calls[0][0]).not.toHaveProperty('stateToken');
+  });
+
+  it('보내기 직전 확인을 못 읽으면 한 번 알리고 멈춘다 — 다시 누르면 보낸다', async () => {
+    let fail = false;
+    revisions.impl = async () => (fail ? Promise.reject(new Error('x')) : { problem: 'u-old', source: 's1', passage: null });
+    const onClose = vi.fn();
+    render(<ProblemReportDialog open onClose={onClose} target={{ kind: 'problem', problemId: 'p-flaky', label: '3번', seen: { problem: 'u-old' } }} />);
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false));
+    fail = true;
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(m.toast.warning).toHaveBeenCalled());
+    expect(m.submit).not.toHaveBeenCalled();
+    expect(await screen.findByText(/확인하지 못했어요/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(m.submit).toHaveBeenCalledTimes(1);
+    revisions.impl = null;
+  });
 });

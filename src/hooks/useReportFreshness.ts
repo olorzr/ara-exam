@@ -54,14 +54,18 @@ function judge(probe: Probe, now: string | null): ReportFreshness {
   return now === probe.seen ? 'fresh' : probe.onDiff;
 }
 
+/** 보내기 직전 확인의 결과 */
+export type RecheckOutcome = 'ok' | 'moved' | 'unverified';
+
 /** 판 상태와 다시 확인 */
 export interface ReportFreshnessView {
   value: ReportFreshness;
   /**
    * 신고를 보내기 직전에 한 번 더 견준다(코덱스 14R — 창을 연 뒤 고쳐진 것은 열 때 확인으로 모른다).
-   * @returns 창이 아직 보여 주지 않은 새 바뀜이 있으면 true — 부르는 쪽은 보내지 말고 안내를 보게 한다(못 읽으면 false)
+   * @returns `moved` = 창이 아직 보여 주지 않은 새 바뀜, `unverified` = 이번에 처음 확인하지 못함(안내를 띄운다, 18R),
+   *   `ok` = 보내도 된다(안 바뀜 · 이미 보여 준 바뀜 · 이미 알린 '확인 못 함'). `ok` 가 아니면 보내지 말고 안내를 보게 한다
    */
-  recheck: () => Promise<boolean>;
+  recheck: () => Promise<RecheckOutcome>;
   /** 바뀜을 보여 주는 동안 그 지금 판(아니면 '') — 미리보기 같은 것을 새로 읽을 열쇠로 쓴다 */
   changedAt: string;
 }
@@ -113,7 +117,7 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
 
   const recheck = useCallback(async () => {
     const current = probeOf(target);
-    if (!current) return false;
+    if (!current) return 'ok' as const;
     // 누른 순간 화면에 보이던 판 — 기다리는 사이 늦게 온 안내를 '이미 본 것' 으로 치지 않게 await 전에 잡는다(코덱스 15R)
     const prev = resultRef.current?.key === current.key ? resultRef.current : null;
     let now: string | null;
@@ -122,13 +126,17 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
     } catch {
       // 다시 확인은 못 읽었어도, 기다리는 사이 열 때 확인이 늦게 바뀜을 내놨으면 그것은 새 바뀜이다(코덱스 16R)
       const latest = resultRef.current?.key === current.key ? resultRef.current : null;
-      return Boolean(latest && latest.value !== 'fresh' && latest.now !== undefined && latest.now !== prev?.now);
+      if (latest && latest.value !== 'fresh' && latest.now !== undefined && latest.now !== prev?.now) return 'moved' as const;
+      // 처음 확인하지 못했으면 '확인하지 못했어요' 를 보이고 한 번 멈춘다 — 이미 보이는 중이면 그대로 보낸다(18R)
+      if (prev?.value === 'unknown') return 'ok' as const;
+      setResult({ key: current.key, value: 'unknown', now: prev?.now });
+      return 'unverified' as const;
     }
     const value = judge(current, now);
     recheckedRef.current = true;
     setResult({ key: current.key, value, now });
     // 이미 보여 준 바뀜(같은 지금 판)이면 그대로 보낸다 — 선생님이 안내를 보고 다시 누른 것이다
-    return value !== 'fresh' && (prev?.now === undefined || prev.now !== now);
+    return value !== 'fresh' && (prev?.now === undefined || prev.now !== now) ? 'moved' as const : 'ok' as const;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 

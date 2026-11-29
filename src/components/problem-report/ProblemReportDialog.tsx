@@ -95,7 +95,10 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   const stateSubject = target.kind === 'problem' ? { problemId: target.problemId }
     : target.kind === 'paperItem' ? { paperItemId: target.itemId }
       : picked ? { paperItemId: picked.id } : null;
-  const stateView = useReportState(stateSubject, showsState ? category : null);
+  // 바뀜을 보여 주는 동안은 종류와 상관없이 지금 출처·번호를 읽어 머리 줄을 바꾼다 — 신고는 지금 값을 굳힌다(코덱스 18R).
+  // 지문(stateToken)은 여전히 태그·출처 종류에만 싣는다
+  const stateMode = showsState ? category : target.kind === 'problem' && freshness === 'changed' ? 'source' : null;
+  const stateView = useReportState(stateSubject, stateMode);
   // 문제지에서 고른 항목의 원본 출처 — 스냅샷 출처를 신고 지문과 같은 정규화로 읽는다
   const pickedSource = picked ? reportSourceInput(picked.snapshot.source) : null;
   const pickedOriginLabel = picked
@@ -116,10 +119,15 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
     setBusy(true);
     try {
       // 창을 연 사이 바뀐 것이 있으면 보내지 않고 안내를 보게 한다(쓰던 글은 그대로 — 확인하고 다시 누르면 보낸다)
-      if (await recheck()) {
+      const outcome = await recheck();
+      if (outcome === 'unverified') {
+        toast.warning('그사이 바뀌었는지 확인하지 못했어요. 창의 안내를 보고 다시 누르면 그대로 신고돼요.');
+        return;
+      }
+      if (outcome === 'moved') {
         toast.warning('신고 창을 연 사이 바뀐 것이 있어요. 창의 안내를 확인하고 다시 눌러 주세요.');
-        // 태그·출처 칸도 새로 읽는다 — 옛 값·옛 지문 그대로면 다시 눌렀을 때 RPC 가 또 거절한다(코덱스 15R)
-        if (showsState) stateView.reload();
+        // 태그·출처 칸(머리 줄)도 새로 읽는다 — 옛 값·옛 지문 그대로면 다시 눌렀을 때 RPC 가 또 거절한다(코덱스 15R)
+        if (stateMode) stateView.reload();
         setOriginRound((n) => n + 1);
         return;
       }
