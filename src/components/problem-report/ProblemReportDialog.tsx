@@ -77,7 +77,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   // 문항이 미리 정해진 대상인가 — 문제 은행 문항 · 저장된 문제지 항목(고치기 화면). 아니면 문제지에서 번호를 고른다
   const fixed = target.kind !== 'paper';
   // 열 때 판 견주기 — 저장 항목의 문제지가 그사이 고쳐졌으면 막고(RPC 가 반드시 거절한다), 문항이 고쳐졌으면 알린다
-  const { value: freshness, recheck, changedAt, unverified, markConflict } = useReportFreshness(target);
+  const { value: freshness, recheck, changedAt, unverified, markConflict, needsRead } = useReportFreshness(target);
   const itemStale = freshness === 'stale';
   const problemGone = freshness === 'gone';
   const problemId = target.kind === 'paper' ? picked?.problem_id ?? null : target.problemId;
@@ -226,7 +226,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
                     </span>
                   )}
                 </p>
-                <ReportFreshnessNotices target={target} freshness={freshness} unverified={unverified} />
+                <ReportFreshnessNotices target={target} freshness={freshness} unverified={unverified} needsRead={needsRead} />
               </>
             )}
             {shownCount > 0 && (

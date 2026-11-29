@@ -8,6 +8,8 @@ interface ReportFreshnessNoticesProps {
   freshness: ReportFreshness;
   /** 보내기 직전 확인을 못 읽었다 */
   unverified: boolean;
+  /** 판을 실은 신고가 거절된 뒤 다시 읽기도 못 했다 — 판을 읽어야만 보낼 수 있다(30R) */
+  needsRead?: boolean;
 }
 
 /** 지금 문항을 볼 곳 — 출처를 알면 지문 본문까지 보이는 원본 대조 화면, 아니면 문항 편집 화면(26R) */
@@ -23,7 +25,7 @@ function currentProblemHref(target: Extract<ReportTarget, { kind: 'problem' }>):
  * @param props - 대상 · 판 상태 · 확인 못 함
  * @returns 안내 구역
  */
-export default function ReportFreshnessNotices({ target, freshness, unverified }: ReportFreshnessNoticesProps) {
+export default function ReportFreshnessNotices({ target, freshness, unverified, needsRead = false }: ReportFreshnessNoticesProps) {
   return (
     <div aria-live="polite" className="space-y-2">
       {freshness === 'stale' && (
@@ -37,7 +39,12 @@ export default function ReportFreshnessNotices({ target, freshness, unverified }
         </p>
       )}
       {/* 못 읽었거나 기한을 넘겼으면 막지 않되 말없이 넘어가지 않는다(Stop 게이트) */}
-      {(freshness === 'unknown' || unverified) && (
+      {needsRead && (
+        <p role="alert" className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          신고가 거절됐는데 바뀐 내용을 아직 읽지 못했어요. 지금 판을 읽어야 보낼 수 있어요 — 연결을 확인하고 다시 눌러 주세요.
+        </p>
+      )}
+      {!needsRead && (freshness === 'unknown' || unverified) && (
         <p className="rounded-md bg-gray-50 px-3 py-2 text-xs text-gray-600">
           {target.kind === 'paperItem'
             ? '이 문제지가 그사이 바뀌었는지 확인하지 못했어요. 신고에는 문제지에 담긴 모습이 남고, 다른 곳에서 바뀌었으면 신고가 거절돼요.'

@@ -96,6 +96,8 @@ export interface ReportFreshnessView {
   changedAt: string;
   /** 보내기 직전 확인을 못 읽었다 — 확인된 상태(바뀜 등)는 그대로 두고 따로 알린다(21R) */
   unverified: boolean;
+  /** 판을 실은 신고가 거절된 뒤 다시 읽기도 못 했다 — 판을 읽어야만 보낼 수 있다(창이 바로 알린다, 30R) */
+  needsRead: boolean;
 }
 
 /** 기한 안에 안 끝나면 거절 */
@@ -139,12 +141,13 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
   const arrivedRef = useRef<FreshnessResult | null>(null);
   /** 판을 실은 신고가 거절된 뒤 아직 판을 제대로 못 읽었다 */
   const conflictRef = useRef(false);
+  const [needsRead, setNeedsRead] = useState(false);
   /** 읽기 하나의 결과를 반영 — 더 늦게 시작한 읽기가 이미 반영됐으면 버린다 */
   const apply = (seq: number, probeKey: string, value: ReportFreshness, read: ProbeRead | null) => {
     if (seq <= appliedRef.current) return;
     appliedRef.current = seq;
     // 판을 제대로 읽었다 — 거절 뒤의 막힘을 푼다(늦게 온 읽기여도 화면에 뜨고, 다음 누름은 그 판을 실어 보낸다, 27R)
-    if (read) conflictRef.current = false;
+    if (read) { conflictRef.current = false; setNeedsRead(false); }
     const now = read?.token ?? null;
     const next: FreshnessResult = { key: probeKey, value, now, raw: read?.raw };
     arrivedRef.current = next;
@@ -208,11 +211,16 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
       }
       // 확인된 상태(바뀜·머리 줄)는 그대로 두고 '확인 못 함' 만 덧붙여 한 번 멈춘다(18·21R)
       setResult(prev ? { ...prev, unverified: true } : { key: current.key, value: 'unknown' });
-      return conflictRef.current ? { outcome: 'unverified' as const, needsRead: true } : { outcome: 'unverified' as const };
+      if (conflictRef.current) {
+        setNeedsRead(true);
+        return { outcome: 'unverified' as const, needsRead: true };
+      }
+      return { outcome: 'unverified' as const };
     }
     const now = read?.token ?? null;
     const value = judge(current, read);
     conflictRef.current = false;
+    setNeedsRead(false);
     // 두 읽기가 엇갈렸다 — 늦게 온 열 때 확인이 다른 바뀜을 봤으면 이번 읽기로 덮지 말고 멈춘다(어느 쪽이 새것인지 모른다, 21R)
     const late = lateChange(now);
     if (late) return { outcome: 'moved' as const };
@@ -227,5 +235,5 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
   const changedAt = value === 'changed' && result?.now ? result.now : '';
   const unverified = Boolean(key && result?.key === key && result.unverified);
   const markConflict = useCallback(() => { conflictRef.current = true; }, []);
-  return { value, recheck, changedAt, unverified, markConflict };
+  return { value, recheck, changedAt, unverified, markConflict, needsRead };
 }
