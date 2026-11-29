@@ -130,7 +130,9 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
       const { outcome } = checked;
       sentSeen = target.kind === 'problem' ? checked.seen : undefined;
       if (outcome === 'unverified') {
-        toast.warning('그사이 바뀌었는지 확인하지 못했어요. 창의 안내를 보고 다시 누르면 그대로 신고돼요.');
+        toast.warning(checked.needsRead
+          ? '바뀐 내용을 아직 읽지 못했어요. 지금 판을 읽어야 보낼 수 있어요 — 연결을 확인하고 다시 눌러 주세요.'
+          : '그사이 바뀌었는지 확인하지 못했어요. 창의 안내를 보고 다시 누르면 그대로 신고돼요.');
         return;
       }
       if (outcome === 'moved') {
@@ -245,7 +247,19 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
                   )}
                   {freshness === 'changed' && (
                     <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                      화면을 띄운 뒤 이 문항(출처·지문 포함)이 고쳐졌어요. 신고에는 지금 내용이 남아요 — 오류가 아직 있는지 원본·상세 창에서 확인해 주세요.
+                      화면을 띄운 뒤 이 문항(출처·지문 포함)이 고쳐졌어요. 신고에는 지금 내용이 남아요 — 오류가 아직 있는지 확인해 주세요.
+                      {target.kind === 'problem' && (
+                        <>
+                          {' '}
+                          {/* 새 탭 — 이 창을 닫지 않아 쓰던 글이 남는다(25R) */}
+                          <a
+                            href={`/problems/edit/${target.problemId}`} target="_blank" rel="noopener noreferrer"
+                            className="font-semibold underline underline-offset-2"
+                          >
+                            지금 문항 보기(새 탭)
+                          </a>
+                        </>
+                      )}
                     </p>
                   )}
                 </div>

@@ -232,4 +232,11 @@ describe('ProblemReportDialog 판 견주기', () => {
     fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'source' } });
     await waitFor(() => expect(m.state.mock.calls.length).toBeGreaterThan(reads));
   });
+
+  it('바뀜 안내에 지금 문항을 새 탭으로 여는 링크가 있다(쓰던 글을 잃지 않게)', async () => {
+    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-changed', label: '3번', seen: { problem: 'u-old' } }} />);
+    const link = await screen.findByRole('link', { name: '지금 문항 보기(새 탭)' });
+    expect(link.getAttribute('href')).toBe('/problems/edit/p-changed');
+    expect(link.getAttribute('target')).toBe('_blank');
+  });
 });

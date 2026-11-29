@@ -74,6 +74,8 @@ export type RecheckOutcome = 'ok' | 'moved' | 'unverified';
 export interface RecheckResult {
   outcome: RecheckOutcome;
   seen?: ProblemSeen;
+  /** `unverified` 인데 거절된 신고 뒤라 판을 읽어야만 보낼 수 있다(다시 눌러도 그대로 보내지 않는다) */
+  needsRead?: boolean;
 }
 
 /** 판 상태와 다시 확인 */
@@ -198,7 +200,7 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
       if (!conflictRef.current && (prev?.value === 'unknown' || prev?.unverified)) return { outcome: 'ok' as const };
       // 확인된 상태(바뀜·머리 줄)는 그대로 두고 '확인 못 함' 만 덧붙여 한 번 멈춘다(18·21R)
       setResult(prev ? { ...prev, unverified: true } : { key: current.key, value: 'unknown' });
-      return { outcome: 'unverified' as const };
+      return conflictRef.current ? { outcome: 'unverified' as const, needsRead: true } : { outcome: 'unverified' as const };
     }
     const now = read?.token ?? null;
     const value = judge(current, read);
