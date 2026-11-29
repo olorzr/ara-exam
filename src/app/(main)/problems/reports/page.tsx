@@ -33,8 +33,8 @@ export default function ProblemReportsPage() {
       <div className="border-b-2 border-ink pb-3">
         <PageTitle eyebrow="PROBLEM BANK">오류 신고</PageTitle>
         <p className="mt-1 text-sm text-gray-500">
-          문제지를 풀리다 찾은 오류예요. 문제지 화면의 &lsquo;오류 신고&rsquo; 단추나 문제 아카이브 문항 상세 창에서 신고하면
-          여기에 모이고 원장님께 바로 알려요. 고친 내용은 새로 만드는 문제지부터 반영돼요.
+          문제지를 풀리다 찾은 오류예요. 문제지 화면의 &lsquo;오류 신고&rsquo; 단추, 문제 아카이브·문제지 조합 화면의 문항마다 있는
+          &lsquo;신고&rsquo; 단추(문항 상세 창에도 있어요)로 신고하면 여기에 모이고 원장님께 바로 알려요. 고친 내용은 새로 만드는 문제지부터 반영돼요.
         </p>
       </div>
 

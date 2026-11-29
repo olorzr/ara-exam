@@ -4,9 +4,14 @@ import { createRef } from 'react';
 import PaperCanvasColumn from './PaperCanvasColumn';
 import { DEFAULT_PAPER_SETTINGS } from '@/lib/problem-paper/settings';
 import type { PaperComposer } from '@/hooks/usePaperComposer';
+import type { CanvasItemDisplay } from '@/lib/problem-paper/canvas-display';
+import type { ReportTarget } from '@/lib/problem-report/report-target';
 
 /** '최신 지문으로' 는 고치기 화면의, 원본이 살아 있는 저장 항목만으로 된 지문 묶음에만 나온다 */
-function draw(over: Partial<PaperComposer>, edit = true) {
+function draw(
+  over: Partial<PaperComposer>, edit = true,
+  report: { displayFor?: () => CanvasItemDisplay | undefined; reportTargetFor?: () => ReportTarget | null; onReport?: () => void } = {},
+) {
   const refreshGroup = vi.fn();
   const paper = {
     title: '문제지', settings: DEFAULT_PAPER_SETTINGS, omrPlan: null, rows: new Map(), added: new Set(),
@@ -16,7 +21,8 @@ function draw(over: Partial<PaperComposer>, edit = true) {
   render(
     <PaperCanvasColumn
       paper={paper} drag={{ handlers: {}, dragging: false } as never} canvasRef={createRef()} preview={null}
-      displayFor={() => undefined} saving={false} edit={edit ? { dirty: false, onReset: vi.fn() } : undefined}
+      displayFor={report.displayFor ?? (() => undefined)}
+      reportTargetFor={report.reportTargetFor ?? (() => null)} onReport={report.onReport ?? vi.fn()} saving={false} edit={edit ? { dirty: false, onReset: vi.fn() } : undefined}
       onStartMove={vi.fn()} onSave={vi.fn()}
     />,
   );
@@ -54,5 +60,25 @@ describe('PaperCanvasColumn — 최신 지문으로', () => {
   it('만들기 화면에서는 내지 않는다', () => {
     draw({ items: [{ problemId: 'a', passageId: 'P' }] }, false);
     expect(screen.queryByRole('button', { name: '최신 지문으로' })).toBeNull();
+  });
+});
+
+describe('PaperCanvasColumn — 오류 신고', () => {
+  const shown: CanvasItemDisplay = { stemHtml: '<p>물음</p>', sourceLabel: '상현중 2026 3번', workTitle: '', areaPath: [], hasAnswer: true };
+  const target: ReportTarget = { kind: 'problem', problemId: 'a', label: '상현중 3번' };
+  const items = [{ problemId: 'a', passageId: null }];
+
+  it('대상이 있으면 담은 문항 줄에 신고 단추를 내고, 누르면 그 대상으로 창을 연다', () => {
+    const onReport = vi.fn();
+    draw({ items }, false, { displayFor: () => shown, reportTargetFor: () => target, onReport });
+    fireEvent.click(screen.getByRole('button', { name: '1번 문항 오류 신고' }));
+    expect(onReport).toHaveBeenCalledWith(target);
+  });
+
+  it('신고할 원본이 없거나(원본 삭제) 그릴 것이 없으면 단추가 없다', () => {
+    draw({ items }, false, { displayFor: () => shown, reportTargetFor: () => null });
+    expect(screen.queryByRole('button', { name: /오류 신고/ })).toBeNull();
+    draw({ items }, false, { displayFor: () => undefined, reportTargetFor: () => target });
+    expect(screen.queryByRole('button', { name: /오류 신고/ })).toBeNull();
   });
 });

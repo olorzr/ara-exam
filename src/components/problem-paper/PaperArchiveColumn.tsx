@@ -25,6 +25,8 @@ interface PaperArchiveColumnProps {
   hidePaperId?: string;
   onAdd: (row: ArchiveRow) => void;
   onOpen: (problemId: string) => void;
+  /** 이 행을 오류 신고 — 창은 조합 몸통이 한 벌 둔다 */
+  onReport: (row: ArchiveRow) => void;
   onOpenMix: () => void;
   /** 이 행을 캔버스로 끌어 담는 손잡이 */
   dragHandlersFor: (row: ArchiveRow) => HTMLAttributes<HTMLElement>;
@@ -37,7 +39,7 @@ interface PaperArchiveColumnProps {
  * @returns 가운데 칸
  */
 export default function PaperArchiveColumn({
-  archive, bulk, addBusy, added, thumbnailUrls, hidePaperId, onAdd, onOpen, onOpenMix, dragHandlersFor,
+  archive, bulk, addBusy, added, thumbnailUrls, hidePaperId, onAdd, onOpen, onReport, onOpenMix, dragHandlersFor,
 }: PaperArchiveColumnProps) {
   return (
     <div className="space-y-3">
@@ -97,6 +99,7 @@ export default function PaperArchiveColumn({
                 selected={bulk.selection.isSelected(row.id)}
                 onToggleSelect={() => bulk.selection.toggle(row.id)}
                 onOpen={() => onOpen(row.id)}
+                onReport={() => onReport(row)}
                 // ⚠️ 선택 모드에서는 ＋ 와 끌기를 내주지 않는다. 카드 전체가 이미 선택
                 //    토글이라, 손잡이를 잡으면 끌기와 선택이 같은 포인터를 두고 다툰다
                 onAdd={bulk.selection.selectMode ? undefined : () => onAdd(row)}

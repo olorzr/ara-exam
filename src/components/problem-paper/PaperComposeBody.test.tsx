@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 /**
  * 조합 몸통의 저장 잠금(코덱스 P2) — 담는 중에는 저장하지 않고, 저장하는 동안은 화면 전체를 잠근다.
@@ -8,6 +8,9 @@ import { render, screen } from '@testing-library/react';
 
 let bulkBusy = false;
 let canvasProps: Record<string, unknown> = {};
+let archiveProps: Record<string, unknown> = {};
+let detailProps: Record<string, unknown> = {};
+let reportDialogProps: Record<string, unknown> | null = null;
 
 vi.mock('@/hooks/useProblemArchive', () => ({
   useProblemArchive: () => ({ filters: { exclude_papers: [], answered_only: true }, facets: {}, rows: [], total: 0, failed: null, loading: false }),
@@ -19,16 +22,29 @@ vi.mock('@/hooks/useSignedImageUrls', () => ({ useSignedImageUrls: () => ({ urls
 vi.mock('@/components/problem-paper/PaperCanvasColumn', () => ({
   default: (props: Record<string, unknown>) => { canvasProps = props; return null; },
 }));
+vi.mock('@/components/problem-paper/PaperArchiveColumn', () => ({
+  default: (props: Record<string, unknown>) => { archiveProps = props; return null; },
+}));
+vi.mock('@/components/problem-bank/ProblemDetailDialog', () => ({
+  default: (props: Record<string, unknown>) => { detailProps = props; return null; },
+}));
+vi.mock('@/components/problem-report/ProblemReportDialog', () => ({
+  default: (props: Record<string, unknown>) => {
+    reportDialogProps = props;
+    return props.open ? <div role="dialog"><button type="button">창 안 단추</button></div> : null;
+  },
+}));
 for (const path of [
-  '@/components/problem-bank/ArchiveSidePanel', '@/components/problem-bank/ProblemDetailDialog',
-  '@/components/problem-paper/PaperArchiveColumn', '@/components/problem-paper/TypeMixDialog',
+  '@/components/problem-bank/ArchiveSidePanel', '@/components/problem-paper/TypeMixDialog',
 ]) vi.doMock(path, () => ({ default: () => null }));
 
 const { default: PaperComposeBody } = await import('./PaperComposeBody');
 const basePaper = { items: [], added: new Set(), rows: new Map(), stored: new Map(), settings: {}, refreshing: false };
 let paper = basePaper as never;
 
-beforeEach(() => { bulkBusy = false; canvasProps = {}; paper = basePaper as never; });
+beforeEach(() => {
+  bulkBusy = false; canvasProps = {}; archiveProps = {}; detailProps = {}; reportDialogProps = null; paper = basePaper as never;
+});
 
 function draw(saving: boolean, onSave = vi.fn()) {
   render(<PaperComposeBody withWorkbook={false} paper={paper} header={<h1>머리</h1>} saving={saving} onSave={onSave} />);
@@ -72,3 +88,33 @@ describe('PaperComposeBody 저장 잠금', () => {
   });
 });
 
+
+describe('PaperComposeBody 오류 신고', () => {
+  const source = { source_type: '내신기출', title: '', school_name: '상현중', year: '2026', grade: '', semester: '', exam_type: '', publisher: '' };
+
+  it('가운데 카드의 신고 → 그 문항으로 창이 열리고, 창 안을 눌러도 상세 창은 안 열린다', () => {
+    draw(false);
+    act(() => (archiveProps.onReport as (row: unknown) => void)({ id: 'p1', number: 17, source }));
+    expect(reportDialogProps).toMatchObject({ open: true, target: { kind: 'problem', problemId: 'p1' } });
+    fireEvent.click(screen.getByRole('button', { name: '창 안 단추' }));
+    expect(detailProps.problemId).toBeNull();
+  });
+
+  it('담은 문항 — 새로 담은 문항은 원본 행, 저장 항목은 원본 문항 id, 원본이 지워진 항목은 대상 없음', () => {
+    const snapshot = { number: 4, source };
+    paper = {
+      ...basePaper,
+      rows: new Map([['n1', { id: 'n1', number: 2, source }]]),
+      stored: new Map([
+        ['i1', { id: 'i1', orderIndex: 0, problemId: 's1', snapshot }],
+        ['i2', { id: 'i2', orderIndex: 1, problemId: null, snapshot }],
+      ]),
+    } as never;
+    draw(false);
+    const targetFor = canvasProps.reportTargetFor as (item: unknown) => { problemId: string } | null;
+    expect(targetFor({ problemId: 'n1', passageId: null })?.problemId).toBe('n1');
+    expect(targetFor({ problemId: 's1', passageId: null, itemId: 'i1' })?.problemId).toBe('s1');
+    expect(targetFor({ problemId: 'item:i2', passageId: null, itemId: 'i2' })).toBeNull();
+    expect(targetFor({ problemId: 'zz', passageId: null })).toBeNull();
+  });
+});

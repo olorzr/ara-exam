@@ -2,6 +2,7 @@
 
 import { ChevronDown, ChevronUp, ChevronsDown, ChevronsUp, GripVertical, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import ReportFlagButton from '@/components/problem-report/ReportFlagButton';
 import { areaPathLabel } from '@/lib/problem-bank/area-tree';
 import { excerptHtml } from '@/lib/html-excerpt';
 import type { CanvasItemDisplay } from '@/lib/problem-paper/canvas-display';
@@ -32,6 +33,8 @@ interface CanvasItemProps {
   onMoveGroupDown?: () => void;
   /** 고치기 — 이 저장된 지문 묶음을 지금 문제 은행의 지문·문항으로 다시 담는다(묶음의 첫 문항에만, 다시 굳힐 수 있을 때만) */
   onRefreshGroup?: () => void;
+  /** 오류 신고 — 신고할 원본 문항이 있을 때만 준다(원본이 지워진 항목·못 불러온 문항은 없다) */
+  onReport?: () => void;
 }
 
 /** 고치기 화면의 갈래 표시 — 새로 담은 문항 · 원본이 지워진 저장 항목 */
@@ -50,7 +53,7 @@ function OriginBadge({ display }: { display: CanvasItemDisplay }) {
  */
 export default function CanvasItem({
   display, number, groupStart, inPassage, dragHandlers, onRemove, onMoveUp, onMoveDown,
-  onMoveGroupUp, onMoveGroupDown, onRefreshGroup,
+  onMoveGroupUp, onMoveGroupDown, onRefreshGroup, onReport,
 }: CanvasItemProps) {
   return (
     <div
@@ -106,12 +109,15 @@ export default function CanvasItem({
           {display && <OriginBadge display={display} />}
         </p>
         {display && (
-          <p className="mt-0.5 text-xs text-gray-500">
-            {display.sourceLabel}
-            {display.workTitle && ` · ${display.workTitle}`}
-            {display.areaPath.length > 0 && ` · ${areaPathLabel(display.areaPath)}`}
-            {!display.hasAnswer && ' · 정답 없음'}
-          </p>
+          <div className="mt-0.5 flex items-start gap-2">
+            <p className="min-w-0 flex-1 text-xs break-keep [overflow-wrap:anywhere] text-gray-500">
+              {display.sourceLabel}
+              {display.workTitle && ` · ${display.workTitle}`}
+              {display.areaPath.length > 0 && ` · ${areaPathLabel(display.areaPath)}`}
+              {!display.hasAnswer && ' · 정답 없음'}
+            </p>
+            {onReport && <ReportFlagButton label={`${number}번 문항 오류 신고`} onClick={onReport} />}
+          </div>
         )}
       </div>
 

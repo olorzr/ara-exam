@@ -16,7 +16,10 @@ import { useArchiveBulkActions } from '@/hooks/useArchiveBulkActions';
 import { useProblemArchive } from '@/hooks/useProblemArchive';
 import { useWorkInProgress } from '@/hooks/useWorkInProgress';
 import { useSignedImageUrls } from '@/hooks/useSignedImageUrls';
+import { useReportDialog } from '@/hooks/useReportDialog';
+import ProblemReportOutlet from '@/components/problem-report/ProblemReportOutlet';
 import { filtersFromParams, filtersToQueryString } from '@/lib/problem-bank/filters';
+import { reportTargetOf } from '@/lib/problem-report/report-target';
 import { PageTitle } from '@/components/magazine';
 
 /**
@@ -38,8 +41,10 @@ function ArchiveContent() {
   const [tagOpen, setTagOpen] = useState(false);
   /** 상세 창에 띄운 문항 — 목록의 조건·스크롤·선택을 잃지 않으려고 창으로 연다 */
   const [openId, setOpenId] = useState<string | null>(null);
-  // 고른 문항과 열린 창은 주소에 없다 — 새 배포가 나와도 말없이 새로 고치지 않는다
-  useWorkInProgress(selection.count > 0 || tagOpen || openId !== null);
+  /** 카드의 '신고' 단추가 여는 창 — 카드 밖에 한 벌(창 안의 클릭이 카드로 올라오지 않게) */
+  const report = useReportDialog();
+  // 고른 문항과 열린 창(신고 창 포함 — 쓰던 신고 내용)은 주소에 없다 — 새 배포가 나와도 말없이 새로 고치지 않는다
+  useWorkInProgress(selection.count > 0 || tagOpen || openId !== null || report.open);
 
   // 필터가 바뀌면 주소도 따라간다(뒤로 가기로 히스토리를 채우지 않도록 replace).
   // ⚠️ router.replace 가 아니라 네이티브 replaceState 다 — 라우터는 같은 쪽이어도 클릭마다 서버 왕복(RSC)을
@@ -138,6 +143,7 @@ function ArchiveContent() {
                 selected={selection.isSelected(row.id)}
                 onToggleSelect={() => bulk.toggleOne(row.id)}
                 onOpen={() => setOpenId(row.id)}
+                onReport={() => report.show(reportTargetOf(row, row.source))}
               />
             )}
           />
@@ -152,6 +158,7 @@ function ArchiveContent() {
       </div>
 
       <ProblemDetailDialog problemId={openId} onClose={() => setOpenId(null)} />
+      <ProblemReportOutlet dialog={report} />
 
       <GrammarBulkTagDialog
         open={tagOpen}

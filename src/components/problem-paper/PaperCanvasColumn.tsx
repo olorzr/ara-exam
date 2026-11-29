@@ -7,6 +7,7 @@ import PaperToolbar, { type PaperToolbarEditMode } from '@/components/problem-pa
 import type { useListDrag } from '@/hooks/useListDrag';
 import type { PaperComposer } from '@/hooks/usePaperComposer';
 import type { CanvasItemDisplay } from '@/lib/problem-paper/canvas-display';
+import type { ReportTarget } from '@/lib/problem-report/report-target';
 import { groupsOf, type PaperItem } from '@/lib/problem-paper/compose';
 import { describeOmrPlan } from '@/lib/problem-paper/omr-payload';
 
@@ -18,6 +19,10 @@ interface PaperCanvasColumnProps {
   preview: number | null;
   /** 카드에 그릴 것 — 새로 담은 문항은 원본, 고치기의 기존 항목은 저장된 스냅샷 */
   displayFor: (item: PaperItem) => CanvasItemDisplay | undefined;
+  /** 이 항목을 신고할 대상 — 원본 문항이 없으면 null(단추를 안 낸다) */
+  reportTargetFor: (item: PaperItem) => ReportTarget | null;
+  /** 신고 창 열기 — 창은 조합 몸통이 한 벌 둔다 */
+  onReport: (target: ReportTarget) => void;
   /** 저장 중 */
   saving: boolean;
   /** 문항을 담는 중 — 저장 단추를 잠근다 */
@@ -38,7 +43,7 @@ const LONGEST_PASSAGE_CHARS = 0;
  * @returns 오른쪽 칸
  */
 export default function PaperCanvasColumn({
-  paper, drag, canvasRef, preview, displayFor, saving, saveBlocked, edit, onStartMove, onSave,
+  paper, drag, canvasRef, preview, displayFor, reportTargetFor, onReport, saving, saveBlocked, edit, onStartMove, onSave,
 }: PaperCanvasColumnProps) {
   const groups = useMemo(() => groupsOf(paper.items), [paper.items]);
   const groupStarts = useMemo(() => new Set(groups.map((g) => g.start)), [groups]);
@@ -97,40 +102,45 @@ export default function PaperCanvasColumn({
             </CardContent>
           </Card>
         ) : (
-          paper.items.map((item, index) => (
-            <div key={item.problemId}>
-              {preview === index && <div className="h-1 rounded bg-primary" />}
-              <CanvasItem
-                display={displayFor(item)}
-                number={index + 1}
-                groupStart={groupStarts.has(index)}
-                inPassage={item.passageId !== null}
-                onRemove={() => paper.remove(item.problemId)}
-                onMoveUp={() => paper.move(index, index - 1)}
-                onMoveDown={() => paper.move(index, index + 2)}
-                onMoveGroupUp={groupIndexOf.get(index) === 0 ? undefined : () => {
-                  const gi = groupIndexOf.get(index);
-                  if (gi !== undefined) paper.moveWholeGroup(gi, gi - 1);
-                }}
-                onMoveGroupDown={
-                  groupIndexOf.get(index) === groups.length - 1 ? undefined : () => {
+          paper.items.map((item, index) => {
+            const display = displayFor(item);
+            const reportTarget = display ? reportTargetFor(item) : null;
+            return (
+              <div key={item.problemId}>
+                {preview === index && <div className="h-1 rounded bg-primary" />}
+                <CanvasItem
+                  display={display}
+                  onReport={reportTarget ? () => onReport(reportTarget) : undefined}
+                  number={index + 1}
+                  groupStart={groupStarts.has(index)}
+                  inPassage={item.passageId !== null}
+                  onRemove={() => paper.remove(item.problemId)}
+                  onMoveUp={() => paper.move(index, index - 1)}
+                  onMoveDown={() => paper.move(index, index + 2)}
+                  onMoveGroupUp={groupIndexOf.get(index) === 0 ? undefined : () => {
                     const gi = groupIndexOf.get(index);
-                    if (gi !== undefined) paper.moveWholeGroup(gi, gi + 1);
+                    if (gi !== undefined) paper.moveWholeGroup(gi, gi - 1);
+                  }}
+                  onMoveGroupDown={
+                    groupIndexOf.get(index) === groups.length - 1 ? undefined : () => {
+                      const gi = groupIndexOf.get(index);
+                      if (gi !== undefined) paper.moveWholeGroup(gi, gi + 1);
+                    }
                   }
-                }
-                onRefreshGroup={refreshable.has(index) ? () => {
-                  void paper.refreshGroup(index, refreshable.get(index) ?? index);
-                } : undefined}
-                dragHandlers={{
-                  ...drag.handlers,
-                  onPointerDown: (e) => {
-                    onStartMove(index);
-                    drag.handlers.onPointerDown(e);
-                  },
-                }}
-              />
-            </div>
-          ))
+                  onRefreshGroup={refreshable.has(index) ? () => {
+                    void paper.refreshGroup(index, refreshable.get(index) ?? index);
+                  } : undefined}
+                  dragHandlers={{
+                    ...drag.handlers,
+                    onPointerDown: (e) => {
+                      onStartMove(index);
+                      drag.handlers.onPointerDown(e);
+                    },
+                  }}
+                />
+              </div>
+            );
+          })
         )}
         {preview === paper.items.length && paper.items.length > 0 && (
           <div className="h-1 rounded bg-primary" />

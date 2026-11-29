@@ -49,4 +49,21 @@ describe('CanvasItem', () => {
     draw({ ...base, origin: 'refresh' });
     expect(screen.getByText('최신으로 바꿈')).toBeTruthy();
   });
+
+  it('신고를 넘겨받으면 출처 줄 끝에 단추를 내고, 누르면 부른다 — 안 넘기면 없다', () => {
+    const onReport = vi.fn();
+    render(
+      <CanvasItem
+        display={base} number={3} groupStart={false} inPassage={false} dragHandlers={{}}
+        onRemove={noop} onMoveUp={noop} onMoveDown={noop} onReport={onReport}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '3번 문항 오류 신고' }));
+    expect(onReport).toHaveBeenCalledTimes(1);
+  });
+
+  it('신고를 안 넘기면 단추가 없다', () => {
+    draw(base);
+    expect(screen.queryByRole('button', { name: /오류 신고/ })).toBeNull();
+  });
 });

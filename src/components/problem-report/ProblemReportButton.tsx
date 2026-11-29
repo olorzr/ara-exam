@@ -3,8 +3,10 @@
 import { useState } from 'react';
 import { Flag } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useReportDialog } from '@/hooks/useReportDialog';
 import { useVisualViewportAnchor } from '@/hooks/useVisualViewportAnchor';
-import ProblemReportDialog, { type ReportTarget } from './ProblemReportDialog';
+import type { ReportTarget } from '@/lib/problem-report/report-target';
+import ProblemReportOutlet from './ProblemReportOutlet';
 
 interface ProblemReportButtonProps {
   target: ReportTarget;
@@ -23,12 +25,11 @@ interface ProblemReportButtonProps {
  * 토스트·새 배포 안내는 오른쪽 위라 겹치지 않는다.
  */
 export default function ProblemReportButton({ target, look = 'button' }: ProblemReportButtonProps) {
-  const [round, setRound] = useState(0);
-  const [open, setOpen] = useState(false);
+  const dialog = useReportDialog();
   // 손가락으로 확대한 화면에서도 보이는 곳 오른쪽 아래에 둔다(코덱스 17R)
   const [floatingEl, setFloatingEl] = useState<HTMLButtonElement | null>(null);
   useVisualViewportAnchor(floatingEl, look === 'floating');
-  const show = () => { setRound((n) => n + 1); setOpen(true); };
+  const show = () => dialog.show(target);
   return (
     <>
       {look === 'floating' ? (
@@ -49,9 +50,7 @@ export default function ProblemReportButton({ target, look = 'button' }: Problem
           오류 신고
         </button>
       )}
-      {round > 0 && (
-        <ProblemReportDialog key={round} open={open} onClose={() => setOpen(false)} target={target} />
-      )}
+      <ProblemReportOutlet dialog={dialog} />
     </>
   );
 }

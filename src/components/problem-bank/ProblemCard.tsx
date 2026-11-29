@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { GripVertical, Plus } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
+import ReportFlagButton from '@/components/problem-report/ReportFlagButton';
 import { areaPathLabel } from '@/lib/problem-bank/area-tree';
 import { sourceLabelWithNumber } from '@/lib/problem-bank/source-label';
 import { parseGrammarPath } from '@/lib/problem-bank/grammar-tree';
@@ -34,6 +35,11 @@ interface ProblemCardProps {
   onToggleSelect?: () => void;
   /** 카드를 누르면 상세 창을 연다 (선택 모드에서는 선택이 우선이다) */
   onOpen?: () => void;
+  /**
+   * 오류 신고 — 주면 출처 줄 끝에 '신고' 단추가 붙는다(선택 모드에서는 숨긴다). 창은 부르는 화면이 한 벌 둔다
+   * (`useReportDialog` — 카드 안에 창을 두면 창 안의 클릭이 카드로 올라온다)
+   */
+  onReport?: () => void;
 }
 
 /**
@@ -44,10 +50,13 @@ interface ProblemCardProps {
  */
 export default function ProblemCard({
   problem, thumbnailUrl, onAdd, added, dragHandlers, showEditLink = true,
-  selectMode, selected, onToggleSelect, onOpen,
+  selectMode, selected, onToggleSelect, onOpen, onReport,
 }: ProblemCardProps) {
   const selectable = Boolean(selectMode && onToggleSelect);
   const openable = Boolean(onOpen) && !selectable;
+  const editable = showEditLink && !selectMode;
+  const reportable = Boolean(onReport) && !selectMode;
+  const noLabel = problem.number !== null ? `${problem.number}번 ` : '';
 
   /**
    * 카드를 눌렀다 — 상세 창을 연다.
@@ -62,30 +71,18 @@ export default function ProblemCard({
 
   /** 안쪽 조작(편집·담기·손잡이)이 카드 클릭까지 번지지 않게 */
   const stop = (e: React.MouseEvent) => e.stopPropagation();
-
   return (
+    // ⚠️ 카드 자신은 `role="button"` 이 아니다(2026-11-29 코덱스 1R) — 단추 역할 안에 담기·신고·편집 단추가 들면 화면 읽기
+    //    프로그램이 안쪽 단추를 감추거나 빈 칸으로 읽는다. 마우스는 카드 아무 데나 눌러 열고(글자를 긁은 뒤는 빼고),
+    //    키보드·화면 읽기는 출처 줄 끝의 '자세히' 단추로 연다 — 신고·편집·담기와 형제다
     <div
       data-drag-item
-      role={openable ? 'button' : undefined}
-      tabIndex={openable ? 0 : undefined}
-      aria-label={openable
-        ? `${problem.number !== null ? `${problem.number}번 ` : ''}문항 자세히 보기`
-        : undefined}
       className={`flex gap-3 rounded-lg border p-3 transition ${
         added ? 'border-primary bg-primary/5'
           : selected ? 'border-primary ring-1 ring-primary/30'
             : 'border-gray-200 hover:border-gray-300'
       } ${selectable || openable ? 'cursor-pointer' : ''}`}
       onClick={selectable ? onToggleSelect : openable ? handleOpen : undefined}
-      onKeyDown={openable ? (e) => {
-        // ⚠️ 안쪽 버튼·링크에서 올라온 Enter·Space 는 그 컨트롤의 것이다.
-        //    가로채면 키보드로는 편집 링크를 열 수 없고 상세 창만 뜬다(코덱스 리뷰 P2)
-        if (e.target !== e.currentTarget) return;
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          handleOpen();
-        }
-      } : undefined}
     >
       {selectable && (
         // 체크박스 자체의 클릭이 카드 클릭으로 두 번 세지 않게 막는다
@@ -150,14 +147,30 @@ export default function ProblemCard({
               {parseGrammarPath(path).at(-1) ?? path}
             </Badge>
           ))}
-          {showEditLink && !selectMode && (
-            <Link
-              href={`/problems/edit/${problem.id}`}
-              onClick={stop}
-              className="ml-auto text-primary underline underline-offset-2"
-            >
-              편집
-            </Link>
+          {(openable || reportable || editable) && (
+            <span className="ml-auto flex items-center gap-2">
+              {/* 키보드·화면 읽기·음성 조작의 여는 길 — 보이는 글자가 곧 이름이다(코덱스 2R) */}
+              {openable && (
+                <button
+                  type="button"
+                  aria-label={`${noLabel}문항 자세히 보기`}
+                  onClick={(e) => { stop(e); onOpen?.(); }}
+                  className="shrink-0 rounded px-1 py-0.5 text-[11px] font-semibold text-gray-500 hover:bg-gray-100 hover:text-ink focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
+                >
+                  자세히
+                </button>
+              )}
+              {reportable && onReport && <ReportFlagButton label={`${noLabel}문항 오류 신고`} onClick={onReport} />}
+              {editable && (
+                <Link
+                  href={`/problems/edit/${problem.id}`}
+                  onClick={stop}
+                  className="text-primary underline underline-offset-2"
+                >
+                  편집
+                </Link>
+              )}
+            </span>
           )}
         </div>
       </div>

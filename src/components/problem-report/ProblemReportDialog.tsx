@@ -20,12 +20,9 @@ import ReportNumberGrid from './ReportNumberGrid';
 import ReportOriginalPage from './ReportOriginalPage';
 import { VisibleText } from './ReportValueParts';
 import { isPinchZoomed } from '@/hooks/useVisualViewportAnchor';
+import type { ReportTarget } from '@/lib/problem-report/report-target';
 
-/** 무엇을 신고하나 — 문제지(번호를 고른다) 또는 문제 은행 문항 하나 */
-export type ReportTarget =
-  /** `revision` = 화면이 보고 있는 문제지 판(`updated_at`) — 다른 곳에서 순서를 바꿨으면 번호가 어긋나 신고를 막는다 */
-  | { kind: 'paper'; paperId: string; revision: string }
-  | { kind: 'problem'; problemId: string; label: string };
+export type { ReportTarget } from '@/lib/problem-report/report-target';
 
 interface ProblemReportDialogProps {
   open: boolean;

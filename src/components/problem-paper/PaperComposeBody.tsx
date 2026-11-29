@@ -17,6 +17,15 @@ import { displayOfArchiveRow, displayOfSnapshot } from '@/lib/problem-paper/canv
 import type { PaperItem } from '@/lib/problem-paper/compose';
 import type { StoredPaperItem } from '@/lib/problem-paper/edit-items';
 import { EMPTY_FILTERS, paperExclusionsOf, type ProblemFilters } from '@/lib/problem-bank/filters';
+import ProblemReportOutlet from '@/components/problem-report/ProblemReportOutlet';
+import { useReportDialog } from '@/hooks/useReportDialog';
+import { reportTargetOf, reportTargetOfStored } from '@/lib/problem-report/report-target';
+
+/** 캔버스 항목을 그릴 근거 — 저장 항목(스냅샷) · 원본 행(새로 담음) · '최신 지문으로' 바꾼 저장 항목 */
+type CanvasOrigin =
+  | { kind: 'stored'; stored: StoredPaperItem }
+  | { kind: 'row'; row: ArchiveRow }
+  | { kind: 'refresh'; stored: StoredPaperItem };
 
 /** 첫 필터 — 정답 없는 문항은 처음부터 뺀다(2026-11-07 원장 결정, 체크를 풀면 돌아온다) */
 const COMPOSE_FILTERS: ProblemFilters = { ...EMPTY_FILTERS, answered_only: true };
@@ -67,6 +76,8 @@ export default function PaperComposeBody({
   const [preview, setPreview] = useState<number | null>(null);
   /** 상세 창에 띄운 문항 — 담기 전에 지문과 함께 확인한다 */
   const [openId, setOpenId] = useState<string | null>(null);
+  /** 오류 신고 창 — 가운데 카드·오른쪽 줄이 나눠 쓰는 한 벌(카드 밖에 둬야 창 안의 클릭이 카드로 안 올라온다) */
+  const report = useReportDialog();
 
   /** 저장 항목을 문항 id 로 — '최신 지문으로' 바꿔 항목 id 를 뗀 자리를 그릴 때 */
   const storedByProblem = useMemo(() => {
@@ -102,14 +113,32 @@ export default function PaperComposeBody({
    * 카드에 그릴 것 — 고치기의 기존 항목은 **저장된 스냅샷**(인쇄와 같은 모습), 새로 담은 문항은 원본.
    * 새 문항의 원본은 필터를 바꿔도 보여야 해서 담을 때 들어 둔 행(`paper.rows`)을 먼저 본다.
    */
-  const displayFor = (item: PaperItem) => {
+  const originOf = (item: PaperItem): CanvasOrigin | null => {
     const stored = item.itemId ? paper.stored.get(item.itemId) : undefined;
-    if (stored) return displayOfSnapshot(stored.snapshot, stored.problemId === null);
+    if (stored) return { kind: 'stored', stored };
     const row = paper.rows.get(item.problemId) ?? archive.rows.find((r) => r.id === item.problemId);
-    if (row) return displayOfArchiveRow(row, edit ? 'new' : undefined);
+    if (row) return { kind: 'row', row };
     // '최신 지문으로' 바꾼 저장 항목 — 원본 행을 안 받아 왔으니 저장된 모습으로 그리고 표시만 단다
     const refreshed = storedByProblem.get(item.problemId);
-    return refreshed ? displayOfSnapshot(refreshed.snapshot, false, 'refresh') : undefined;
+    return refreshed ? { kind: 'refresh', stored: refreshed } : null;
+  };
+
+  const displayFor = (item: PaperItem) => {
+    const origin = originOf(item);
+    if (!origin) return undefined;
+    if (origin.kind === 'row') return displayOfArchiveRow(origin.row, edit ? 'new' : undefined);
+    if (origin.kind === 'refresh') return displayOfSnapshot(origin.stored.snapshot, false, 'refresh');
+    return displayOfSnapshot(origin.stored.snapshot, origin.stored.problemId === null);
+  };
+
+  /**
+   * 담은 문항의 신고 대상 — 늘 **문제 은행 원본 문항**으로 신고한다(캔버스는 저장 전 차례라 문제지 판·인쇄 번호에 묶을 수 없다).
+   * 원본이 지워진 저장 항목은 신고할 문항이 없다(null)
+   */
+  const reportTargetFor = (item: PaperItem) => {
+    const origin = originOf(item);
+    if (!origin) return null;
+    return origin.kind === 'row' ? reportTargetOf(origin.row, origin.row.source) : reportTargetOfStored(origin.stored);
   };
 
   return (
@@ -143,6 +172,7 @@ export default function PaperComposeBody({
             hidePaperId={hidePaperId}
             onAdd={(row) => paper.add(row)}
             onOpen={setOpenId}
+            onReport={(row) => report.show(reportTargetOf(row, row.source))}
             onOpenMix={mix.openDialog}
             dragHandlersFor={(row) => ({
               ...drag.handlers,
@@ -159,6 +189,8 @@ export default function PaperComposeBody({
             canvasRef={canvasRef}
             preview={preview}
             displayFor={displayFor}
+            reportTargetFor={reportTargetFor}
+            onReport={report.show}
             saving={saving}
             saveBlocked={addBusy}
             edit={edit}
@@ -175,6 +207,8 @@ export default function PaperComposeBody({
         addedIds={paper.added}
         exclusions={exclusions}
       />
+
+      <ProblemReportOutlet dialog={report} />
 
       <TypeMixDialog
         open={mix.open}
