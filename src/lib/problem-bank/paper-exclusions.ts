@@ -11,8 +11,13 @@ import type { ProblemQuery } from './queries';
  *    인자(`p_exclude_papers`, sql/97)로 옮기고 여기까지 넘기지 않는다. `answer` 는 제 칸이라 두 경로 모두 체인이 건다.
  */
 
-/** 빼기 조건만 뗀 모양 — 지문 담기·상세 창처럼 폴더 조건을 보지 않는 조회가 받는다 */
-export type PaperExclusionQuery = Pick<ProblemQuery, 'exclude_paper_ids' | 'answered_only'>;
+/**
+ * 빼기 조건만 뗀 모양 — 지문 담기·상세 창처럼 폴더 조건을 보지 않는 조회가 받는다.
+ * 지문 모양 두 칸(`no_passage`·`no_composite`)도 함께 따라간다 — 목록을 받은 뒤 다른 선생님이 그 지문에 작품을 더했거나 문항을
+ * 지문에 붙였으면 '이 지문 담기'·상세 창·비율 담기가 그 문항을 도로 들여오지 않게(코덱스 7·11R). 두 칸은 여기서 걸지 않고
+ * `applyPassageType`(passage-type-filter.ts)이 건다.
+ */
+export type PaperExclusionQuery = Pick<ProblemQuery, 'exclude_paper_ids' | 'answered_only' | 'no_passage' | 'no_composite'>;
 
 /**
  * 한 번에 뺄 수 있는 문제지 수.
@@ -70,5 +75,6 @@ export function applyPaperExclusions<T extends ExclusionFilterable<T>>(request: 
  * @returns 하나라도 걸렸으면 true
  */
 export function hasPaperExclusions(query: PaperExclusionQuery): boolean {
-  return Boolean(query.answered_only) || (query.exclude_paper_ids?.length ?? 0) > 0;
+  return Boolean(query.answered_only) || Boolean(query.no_passage) || Boolean(query.no_composite)
+    || (query.exclude_paper_ids?.length ?? 0) > 0;
 }

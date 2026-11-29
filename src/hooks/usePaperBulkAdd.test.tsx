@@ -52,7 +52,7 @@ describe("usePaperBulkAdd — '이 지문 전체 담기' 와 빼기 조건", () 
     fetchProblemsOfPassageForAdd.mockResolvedValue([]);
     const { hook, addMany } = harness({ ...EMPTY_FILTERS, answered_only: true });
     await act(() => hook.result.current.addPassage('passage-1'));
-    expect(toastError).toHaveBeenCalledWith('그 지문의 문항이 전부 빼기 조건에 걸렸어요.');
+    expect(toastError).toHaveBeenCalledWith('그 지문의 문항이 그사이 옮겨졌거나 전부 빼기 조건에 걸렸어요.');
     expect(addMany).not.toHaveBeenCalled();
   });
 

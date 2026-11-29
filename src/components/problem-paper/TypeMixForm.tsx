@@ -42,6 +42,9 @@ export default function TypeMixForm({
   const [percentText, setPercentText] = useState(String(TYPE_MIX_DEFAULT_OBJECTIVE_PERCENT));
 
   const total = clampInt(Number(totalText), 0, maxTotal);
+  // 풀이 줄어 최댓값이 내려가면(확정 되읽기에서 빠진 문항을 뺐다) 칸에 보이는 수도 따라 내린다 — 그대로 두면 브라우저 검사
+  // (max)가 제출을 말없이 막아 '다시 눌러 주세요' 가 거짓이 된다(코덱스 17R)
+  const shownTotal = Number(totalText) > maxTotal ? String(maxTotal) : totalText;
   const percent = clampInt(Number(percentText), 0, 100);
   const plan = planTypeMix(total, percent, available);
   const takeTotal = plan.take.objective + plan.take.subjective;
@@ -53,7 +56,8 @@ export default function TypeMixForm({
         <p className="text-sm text-gray-600">
           {room <= 0
             ? `문제지가 가득 찼어요 (한 장은 ${PAPER_MAX_ITEMS}문항까지).`
-            : '이 조건의 문항이 모두 담겨 있어요. 왼쪽에서 다른 폴더를 골라 주세요.'}
+            // 풀이 비는 길은 둘이다 — 이미 다 담았거나, 확정 되읽기에서 그사이 조건을 벗어난 문항을 뺐거나(코덱스 18R)
+            : '이 조건에서 더 담을 문항이 없어요(이미 담았거나 그사이 조건에서 빠졌어요). 왼쪽에서 다른 폴더를 골라 주세요.'}
         </p>
         <div className="flex justify-end">
           <Button type="button" variant="outline" onClick={onCancel}>닫기</Button>
@@ -74,7 +78,7 @@ export default function TypeMixForm({
         <Label htmlFor="type-mix-total">문항 수</Label>
         <Input
           id="type-mix-total" type="number" inputMode="numeric"
-          min={1} max={maxTotal} value={totalText}
+          min={1} max={maxTotal} value={shownTotal}
           onChange={(e) => setTotalText(e.target.value)}
         />
         <p className="text-xs text-gray-500">

@@ -7,6 +7,9 @@ vi.mock('./PaperExcludePickerDialog', () => ({
     : null),
 }));
 
+let authUserId: string | null = null;
+vi.mock('@/lib/auth-context', () => ({ useAuthUserId: () => authUserId }));
+
 const { default: PaperExcludeBar } = await import('./PaperExcludeBar');
 
 const week1 = { id: 'p1', title: '음운 1주차 (120문제)', total_questions: 112 };
@@ -54,5 +57,20 @@ describe('PaperExcludeBar', () => {
       exclude_papers: [{ id: 'p9', title: '새로 고른 문제지', total_questions: 3 }], page: 0,
     });
     expect(screen.queryByRole('button', { name: '적용' })).toBeNull();
+  });
+
+  it('⚠️ 화면을 연 채 계정이 바뀌면 빼기 문제지를 비운다 — 처음 로그인·같은 계정은 그대로(코덱스 6R)', () => {
+    const onChange = vi.fn();
+    authUserId = '';
+    const { rerender } = render(<PaperExcludeBar papers={[week1]} answeredOnly onChange={onChange} />);
+    authUserId = 'teacher-a';
+    rerender(<PaperExcludeBar papers={[week1]} answeredOnly onChange={onChange} />);
+    expect(onChange).not.toHaveBeenCalled();
+    rerender(<PaperExcludeBar papers={[week1]} answeredOnly onChange={onChange} />);
+    expect(onChange).not.toHaveBeenCalled();
+    authUserId = 'teacher-b';
+    rerender(<PaperExcludeBar papers={[week1]} answeredOnly onChange={onChange} />);
+    expect(onChange).toHaveBeenCalledWith({ exclude_papers: [], page: 0 });
+    authUserId = null;
   });
 });

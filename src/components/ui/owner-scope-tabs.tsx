@@ -16,6 +16,11 @@ interface OwnerScopeTabsProps {
    * (학교 프린트 목록과 공용이다).
    */
   counts?: Partial<Record<OwnerScope, string>>;
+  /**
+   * 좁은 창 안에서 탭 줄과 탭 이름이 줄을 바꾼다 — 문제지 빼기 고르기 창이 쓴다(코덱스 14R: 휴대폰에서 글자를 키우면 가로 넘침을 막은
+   * 창 안에서 '다른 선생님이 만든 것' 이 잘렸다). 안 주면 예전 그대로다(목록 화면 공용).
+   */
+  wrap?: boolean;
 }
 
 /**
@@ -25,7 +30,7 @@ interface OwnerScopeTabsProps {
  * `TabsContent` 로 둔다 — 탭과 패널이 ARIA 로 이어져야 스크린리더가 무엇을 여는지 안다
  * (ArchiveSidePanel 과 같은 규약). 목록은 고른 탭의 패널에만 그린다.
  */
-export function OwnerScopeTabs({ value, onChange, children, counts }: OwnerScopeTabsProps) {
+export function OwnerScopeTabs({ value, onChange, children, counts, wrap = false }: OwnerScopeTabsProps) {
   return (
     <Tabs
       value={value}
@@ -34,9 +39,13 @@ export function OwnerScopeTabs({ value, onChange, children, counts }: OwnerScope
         if (scope) onChange(scope);
       }}
     >
-      <TabsList>
+      <TabsList className={wrap ? 'h-auto max-w-full flex-wrap group-data-horizontal/tabs:h-auto' : undefined}>
         {OWNER_SCOPES.map((scope) => (
-          <TabsTrigger key={scope} value={scope} className="px-3">
+          <TabsTrigger
+            key={scope} value={scope}
+            // 줄 바꿈일 때는 제 너비를 지키고(flex-1 이면 글자 한 줄로 쪼그라든다) 띄어쓰기에서만 꺾는다
+            className={wrap ? 'h-auto max-w-full flex-none px-3 py-1.5 text-left whitespace-normal break-keep' : 'px-3'}
+          >
             {OWNER_SCOPE_LABELS[scope]}
             {counts?.[scope] !== undefined && (
               <span className="ml-1.5 font-label text-[11px] font-bold text-gray-400 tabular-nums">

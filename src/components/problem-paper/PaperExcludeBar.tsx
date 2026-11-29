@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FileMinus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useAuthUserId } from '@/lib/auth-context';
 import type { ExcludedPaper, ProblemFilters } from '@/lib/problem-bank/filters';
 import PaperExcludePickerDialog from './PaperExcludePickerDialog';
 
@@ -24,6 +25,7 @@ interface PaperExcludeBarProps {
 export default function PaperExcludeBar({ papers, answeredOnly, hidePaperId, onChange }: PaperExcludeBarProps) {
   const [picking, setPicking] = useState(false);
   const setPapers = (next: ExcludedPaper[]) => onChange({ exclude_papers: next, page: 0 });
+  useClearOnAccountChange(papers.length > 0, () => setPapers([]));
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-gray-200 px-4 py-2.5">
@@ -78,4 +80,23 @@ export default function PaperExcludeBar({ papers, answeredOnly, hidePaperId, onC
       />
     </div>
   );
+}
+
+/**
+ * 화면을 연 채 로그인 계정이 바뀌면 빼기 문제지를 비운다 — 앞 계정이 고른 빼기가 새 계정의 목록을 조용히 좁히고, 고르기 창이
+ * 그것을 씨앗으로 되살리지 않게(코덱스 6R). 처음 로그인(''→id)·공급자 밖(null)은 바뀜으로 보지 않는다.
+ * @param hasPapers - 지금 빼고 있는 문제지가 있는가
+ * @param clear - 비우기
+ */
+function useClearOnAccountChange(hasPapers: boolean, clear: () => void) {
+  const userId = useAuthUserId();
+  const seen = useRef(userId);
+  const latest = useRef({ hasPapers, clear });
+  useEffect(() => { latest.current = { hasPapers, clear }; });
+  useEffect(() => {
+    const prev = seen.current;
+    seen.current = userId;
+    if (!prev || !userId || prev === userId) return;
+    if (latest.current.hasPapers) latest.current.clear();
+  }, [userId]);
 }

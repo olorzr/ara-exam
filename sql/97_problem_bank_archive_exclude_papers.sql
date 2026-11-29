@@ -5,6 +5,7 @@
 -- 배경: 원장님(2026-11-07) "음운 2주차는 1주차에 안 넣었던 문제들만 넣고 싶어 — 어떤 문제지들과 중복되지 않은 문제만 넣는 기능".
 --   표 경로는 PostgREST 임베드 반조인으로 뺀다(`problem_paper_items!left(paper_id)` + `problem_paper_items=is.null`, 운영 실측).
 --   함수 결과에는 임베드 필터를 못 건다(운영 PostgREST 14.5 `column pgrst_call.paper_id does not exist`) — 그래서 함수 인자다.
+-- ⚠️ **【2026-11-29】 정식 정의는 sql/119 로 옮겼다(인자 여섯) — 이 파일은 그 판이 있는 DB 에서 멈춘다.** 아래는 그 전 기록이다.
 -- ⚠️ **이 파일이 exam.problems_for_archive 의 정식 정의다** — sql/72·82·85 를 다시 돌리면 4인자 판이 함께 생겨 PostgREST 가
 --    후보를 못 고르고(300) 작품·문법 목록이 통째로 죽는다. 다시 돌렸으면 이 파일을 뒤이어 돌릴 것(4인자 판을 지운다).
 --    패싯(archive_facets_refresh)의 정식 정의는 그대로 sql/85 다.
@@ -18,6 +19,11 @@
 
 DO $guard$
 BEGIN
+  -- ⚠️ 정식 정의는 이제 sql/119(인자 여섯 — 복합 지문 빼기). 이 파일을 돌리면 다섯 인자 판이 오버로드로 되살아나 PostgREST 가
+  --    후보를 못 고른다 — 그 판이 있는 DB 에서는 멈춘다(sql/119 를 돌릴 것)
+  IF to_regprocedure('exam.problems_for_archive(text, boolean, text[], jsonb, uuid[], int)') IS NOT NULL THEN
+    RAISE EXCEPTION 'sql/97: sql/119 가 problems_for_archive 의 정식 정의다 — 이 파일 대신 sql/119 를 돌리세요';
+  END IF;
   IF to_regclass('exam.problem_paper_items') IS NULL THEN
     RAISE EXCEPTION 'sql/97: exam.problem_paper_items 가 없다 (현재 DB: %)', current_database();
   END IF;

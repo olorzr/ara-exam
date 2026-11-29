@@ -74,7 +74,8 @@ describe('ProblemFilterBar', () => {
 
   it("'그 작품만' 칸은 작품·문법 축이 걸렸을 때만 그린다", () => {
     renderBar();
-    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: '이 작품만 묻는 문항' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: '문학·독서 지문 없는 문항' })).toBeNull();
   });
 
   it('작품 축이면 작품 이름, 문법 축이면 문법 이름으로 그린다', () => {
@@ -92,6 +93,21 @@ describe('ProblemFilterBar', () => {
     expect(onChange).toHaveBeenCalledWith({ solo: true, page: 0 });
     unmount();
     renderBar({ work_title: '서시', solo: true });
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '이 작품만 묻는 문항' }).checked).toBe(true);
+  });
+
+  it("'지문 없는 문항만' · '복합 지문 빼기' 는 축이 없어도 늘 보인다 — 누르면 첫 쪽으로 돌아가며 켠다", () => {
+    const onChange = vi.fn();
+    const { unmount } = renderBar({ page: 3 }, onChange);
+    fireEvent.click(screen.getByRole('checkbox', { name: '지문 없는 문항만' }));
+    expect(onChange).toHaveBeenLastCalledWith({ no_passage: true, page: 0 });
+    fireEvent.click(screen.getByRole('checkbox', { name: '복합 지문 빼기' }));
+    expect(onChange).toHaveBeenLastCalledWith({ no_composite: true, page: 0 });
+    unmount();
+    renderBar({ no_passage: true, no_composite: true });
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '지문 없는 문항만' }).checked).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '복합 지문 빼기' }).checked).toBe(true);
+    // 보통 조건이라 켜면 '조건 지우기' 가 뜬다
+    expect(screen.getByRole('button', { name: /조건 지우기/ })).toBeTruthy();
   });
 });

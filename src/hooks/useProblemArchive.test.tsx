@@ -93,6 +93,17 @@ describe('useProblemArchive — 평가문제집 (2026-11-05)', () => {
     expect(hook.result.current.filters).toMatchObject({ exclude_papers, answered_only: true });
   });
 
+  it("'지문 없는 문항만' · '복합 지문 빼기' 는 보통 조건이다 — 조회에 실리고 '조건 지우기' 가 끈다", async () => {
+    fetchProblemPage.mockResolvedValue(page('a'));
+    const hook = renderHook(() => useProblemArchive({ ...EMPTY_FILTERS, no_passage: true, no_composite: true }));
+    await waitFor(() => expect(hook.result.current.loading).toBe(false));
+    expect(fetchProblemPage.mock.calls[0][0]).toMatchObject({ no_passage: true, no_composite: true });
+
+    act(() => hook.result.current.reset());
+    await waitFor(() => expect(hook.result.current.filters.no_passage).toBe(false));
+    expect(hook.result.current.filters.no_composite).toBe(false);
+  });
+
   it('옛 링크의 평가문제집 조건은 풀고 시작한다 — 남으면 조용히 0건이다', async () => {
     fetchProblemPage.mockResolvedValue(page('a'));
     const hook = renderHook(() => useProblemArchive({ ...EMPTY_FILTERS, source_type: '평가문제집', source_title: '동아 책' }));

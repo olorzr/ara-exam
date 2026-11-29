@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import type { Passage, Problem, ProblemSource } from '@/types/problem-bank';
 import { applyPaperExclusions, withExclusionEmbed, type PaperExclusionQuery } from './paper-exclusions';
+import { applyPassageType, withCompositeEmbed } from './passage-type-filter';
 
 /**
  * 문항 **한 개를 지문과 함께** 읽는 조회들 (상세 창·작품별 묶음).
@@ -60,11 +61,11 @@ export async function fetchProblemsOfPassage(
 ): Promise<Problem[]> {
   const request = supabase
     .from('problems')
-    .select(withExclusionEmbed('*', exclusions))
+    .select(withCompositeEmbed(withExclusionEmbed('*', exclusions), exclusions))
     .eq('passage_id', passageId)
     .order('number', { nullsFirst: false })
     .order('id');
-  const { data, error } = await applyPaperExclusions(request, exclusions);
+  const { data, error } = await applyPassageType(applyPaperExclusions(request, exclusions), exclusions);
   if (error) throw error;
   return (data ?? []) as unknown as Problem[];
 }

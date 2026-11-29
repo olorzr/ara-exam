@@ -7,6 +7,7 @@ import type { ArchiveRow } from './useProblemArchive';
 const fetchTypeMixPool = vi.fn();
 const fetchProblemsByIdsForAdd = vi.fn();
 const toastError = vi.fn();
+const toastInfo = vi.fn();
 
 vi.mock('@/lib/problem-bank/type-mix-queries', () => ({
   fetchTypeMixPool: (...args: unknown[]) => fetchTypeMixPool(...args),
@@ -15,6 +16,7 @@ vi.mock('@/lib/problem-bank/type-mix-queries', () => ({
 vi.mock('sonner', () => ({
   toast: {
     error: (...args: unknown[]) => toastError(...args),
+    info: (...args: unknown[]) => toastInfo(...args),
     success: vi.fn(),
   },
 }));
@@ -67,6 +69,7 @@ beforeEach(() => {
   fetchTypeMixPool.mockReset();
   fetchProblemsByIdsForAdd.mockReset();
   toastError.mockReset();
+  toastInfo.mockReset();
 });
 
 describe('usePaperTypeMix', () => {

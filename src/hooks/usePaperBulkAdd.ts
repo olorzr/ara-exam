@@ -105,6 +105,8 @@ export function usePaperBulkAdd(archive: ArchiveLike, paper: ComposerLike) {
 
   /** 지금 조건 세대 — 오래 걸리는 담기가 돌아와서 견준다 */
   const currentFilterSeq = useCallback(() => filterSeq.current, []);
+  /** 지금 빼기 조건 세대 — 상세 창 담기(`usePaperDetailAdd`)가 돌아와서 견준다 */
+  const currentExclusionSeq = useCallback(() => exclusionSeq.current, []);
 
   /**
    * 조건이 바뀌면 선택을 비운다.
@@ -114,13 +116,18 @@ export function usePaperBulkAdd(archive: ArchiveLike, paper: ComposerLike) {
    */
   const patch = useCallback((next: Partial<ProblemFilters>) => {
     filterSeq.current += 1;
-    if ('exclude_papers' in next || 'answered_only' in next) exclusionSeq.current += 1;
+    // 지문 모양 두 칸도 지문 담기를 따라간다(paperExclusionsOf) — 바꾸면 옛 조건으로 받은 담기를 버린다
+    if ('exclude_papers' in next || 'answered_only' in next || 'no_composite' in next || 'no_passage' in next) {
+      exclusionSeq.current += 1;
+    }
     selection.clear();
     archive.patch(next);
   }, [selection, archive]);
 
   const reset = useCallback(() => {
     filterSeq.current += 1;
+    // '조건 지우기' 는 복합 지문 빼기도 끈다 — 지문 담기가 따라가는 조건이라 옛 조건으로 받은 담기를 버린다(코덱스 8R)
+    if (archive.filters.no_composite || archive.filters.no_passage) exclusionSeq.current += 1;
     selection.clear();
     archive.reset();
   }, [selection, archive]);
@@ -189,7 +196,8 @@ export function usePaperBulkAdd(archive: ArchiveLike, paper: ComposerLike) {
       }
       if (rows.length === 0) {
         toast.error(hasPaperExclusions(exclusions)
-          ? '그 지문의 문항이 전부 빼기 조건에 걸렸어요.' : '그 지문의 문항을 찾지 못했어요.');
+          // 빼기 조건이 늘 걸려 있는 화면이라(정답 빼기 기본 켬) '걸렸다' 만 말하면 그사이 옮겨진 경우를 속인다(정지 게이트)
+          ? '그 지문의 문항이 그사이 옮겨졌거나 전부 빼기 조건에 걸렸어요.' : '그 지문의 문항을 찾지 못했어요.');
         return;
       }
       // ⚠️ 폴더 조건은 보지 않는다 — 지문에 딸린 문항은 함께 담아야 문제지가 성립한다
@@ -258,6 +266,8 @@ export function usePaperBulkAdd(archive: ArchiveLike, paper: ComposerLike) {
     lock,
     /** 지금 조건 세대 — 비율 담기가 창을 열 때와 담을 때를 견준다 */
     filterSeq: currentFilterSeq,
+    /** 지금 빼기 조건 세대 — 상세 창 담기가 다시 확인하는 사이를 견준다 */
+    exclusionSeq: currentExclusionSeq,
     /** 담을 폴더가 정해져 있는가 — 조건이 하나도 없으면 '전체' 라 담을 폴더가 아니다 */
     folderEnabled: hasActiveFilters(archive.filters) && archive.total > 0 && !archive.loading,
     addRows,

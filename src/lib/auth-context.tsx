@@ -73,3 +73,13 @@ export function useAuth() {
   }
   return context;
 }
+
+/**
+ * 로그인한 사람의 id — 공급자 밖이면 null(던지지 않는다). 계정이 바뀌었는지만 보는 곳이 쓴다(문제지 빼기 줄).
+ * @returns 사용자 id, 로그인 전이면 '', 공급자 밖이면 null
+ */
+export function useAuthUserId(): string | null {
+  const context = useContext(AuthContext);
+  if (context === undefined) return null;
+  return context.user?.id ?? '';
+}

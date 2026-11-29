@@ -93,7 +93,7 @@ describe('TypeMixForm', () => {
     const { onCancel } = draw(pool(2, 0), ['o0', 'o1']);
 
     expect(screen.queryByLabelText('문항 수')).toBeNull();
-    expect(screen.getByText(/이 조건의 문항이 모두 담겨 있어요/)).toBeTruthy();
+    expect(screen.getByText(/이 조건에서 더 담을 문항이 없어요/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: '닫기' }));
     expect(onCancel).toHaveBeenCalled();
@@ -104,5 +104,16 @@ describe('TypeMixForm', () => {
     draw(pool(30, 30), added);
 
     expect(screen.getByText(/문제지가 가득 찼어요/)).toBeTruthy();
+  });
+
+  it('⚠️ 풀이 줄어 최댓값이 내려가면 칸의 수도 따라 내려 제출이 막히지 않는다(코덱스 17R)', () => {
+    const onConfirm = vi.fn();
+    const props = { added: new Set<string>(), busy: false, onConfirm, onCancel: vi.fn() };
+    const { rerender } = render(<TypeMixForm rows={pool(21, 0)} {...props} />);
+    expect((totalInput() as HTMLInputElement).value).toBe('20');
+    rerender(<TypeMixForm rows={pool(1, 0)} {...props} />);
+    expect((totalInput() as HTMLInputElement).value).toBe('1');
+    fireEvent.submit(submit().closest('form')!);
+    expect(onConfirm).toHaveBeenCalledWith({ total: 1, objectivePercent: 80 });
   });
 });

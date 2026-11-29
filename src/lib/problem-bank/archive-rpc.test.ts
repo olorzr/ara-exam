@@ -35,7 +35,7 @@ describe('splitArchiveRpc — 작품·문법 축이 있을 때만 함수에서 �
       question_types: ['객관식'], search: '화자', page: 3,
     });
     expect(split?.args).toEqual({
-      p_work_title: '소녀, 두드리다', p_only_work: true, p_grammar_paths: null, p_source: {}, p_exclude_papers: null,
+      p_work_title: '소녀, 두드리다', p_only_work: true, p_grammar_paths: null, p_source: {}, p_exclude_papers: null, p_composite_min_works: null,
     });
     expect(split?.rest).toEqual({
       area_path: ['문학'], passage_areas: ['문학'], question_types: ['객관식'], search: '화자', page: 3,
@@ -91,11 +91,18 @@ describe('splitArchiveRpc — 문제지 빼기 (sql/97)', () => {
   it('빈 목록은 null 이다', () => {
     expect(splitArchiveRpc({ work_title: '동백꽃', exclude_paper_ids: [] })?.args.p_exclude_papers).toBeNull();
   });
+
+  it("'지문 없는 문항만' 은 나머지에 남고(제 칸), '복합 지문 빼기' 는 인자로 옮긴다 — 남으면 함수 결과의 임베드 필터가 된다(sql/119)", () => {
+    const split = splitArchiveRpc({ grammar_paths: ['음운'], no_passage: true, no_composite: true });
+    expect(split?.rest).toEqual({ no_passage: true });
+    expect(split?.args.p_composite_min_works).toBe(2);
+    expect(splitArchiveRpc({ grammar_paths: ['음운'] })?.args.p_composite_min_works).toBeNull();
+  });
 });
 
-describe('sql/97 거울 (problems_for_archive 의 정식 정의 — sql/72·82·85 를 대신한다)', () => {
+describe('sql/119 거울 (problems_for_archive 의 정식 정의 — sql/72·82·85·97 을 대신한다)', () => {
   it('함수가 받는 출처 키 목록이 SOURCE_EQ_AXES + grades + exclude_source_type 과 같다 — 어긋나면 조건이 빠지거나 목록이 오류를 낸다', () => {
-    const sql = readFileSync(path.resolve(__dirname, '../../../sql/97_problem_bank_archive_exclude_papers.sql'), 'utf8');
+    const sql = readFileSync(path.resolve(__dirname, '../../../sql/119_problem_bank_archive_composite.sql'), 'utf8');
     const match = sql.match(/WHERE k NOT IN \(([^)]*)\)/);
     expect(match).not.toBeNull();
     const keys = [...(match?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).sort();
@@ -103,7 +110,7 @@ describe('sql/97 거울 (problems_for_archive 의 정식 정의 — sql/72·82·
   });
 
   it('함수 매개변수 이름이 인자 객체의 키와 같다 — PostgREST 는 이름으로 짝짓는다', () => {
-    const sql = readFileSync(path.resolve(__dirname, '../../../sql/97_problem_bank_archive_exclude_papers.sql'), 'utf8');
+    const sql = readFileSync(path.resolve(__dirname, '../../../sql/119_problem_bank_archive_composite.sql'), 'utf8');
     const head = sql.slice(sql.indexOf('CREATE OR REPLACE FUNCTION exam.problems_for_archive('));
     const params = [...head.slice(0, head.indexOf(')')).matchAll(/\b(p_[a-z_]+)\b/g)].map((m) => m[1]);
     const args = splitArchiveRpc({ work_title: '동백꽃' })?.args ?? {};

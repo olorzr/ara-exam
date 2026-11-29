@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { fetchPapersForPicker, PAPER_PICKER_LIMIT, type PickerPaper } from '@/lib/book';
+import PaperPickMeta from '@/components/problem-paper/PaperPickMeta';
 
 /** 검색어를 이만큼 멈춘 뒤에 묻는다 */
 const SEARCH_DEBOUNCE_MS = 300;
@@ -29,7 +30,8 @@ interface BookChapterPickerProps {
 export default function BookChapterPicker({ open, onClose, addedPaperIds, busy, onPick }: BookChapterPickerProps) {
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+      {/* 가로 스크롤 금지 — 줄 글은 꺾이고(PaperPickMeta) 창 몸체(grid)의 칸도 min-w-0 이다 */}
+      <DialogContent className="max-h-[85vh] overflow-x-hidden overflow-y-auto sm:max-w-lg">
         <DialogTitle className="text-base">장으로 담을 문제지</DialogTitle>
         {open && <PickerBody addedPaperIds={addedPaperIds} busy={busy} onPick={onPick} />}
       </DialogContent>
@@ -57,7 +59,7 @@ function PickerBody({ addedPaperIds, busy, onPick }: Omit<BookChapterPickerProps
   const current = loaded?.query === query ? loaded : null;
 
   return (
-    <div className="space-y-3">
+    <div className="min-w-0 space-y-3">
       <Input
         value={search} onChange={(e) => setSearch(e.target.value)}
         placeholder="문제지 제목으로 찾기" aria-label="문제지 제목으로 찾기"
@@ -69,7 +71,7 @@ function PickerBody({ addedPaperIds, busy, onPick }: Omit<BookChapterPickerProps
       ) : current.papers.length === 0 ? (
         <p className="py-6 text-center text-sm text-gray-500">맞는 문제지가 없어요.</p>
       ) : (
-        <ul className="max-h-[50vh] space-y-1 overflow-y-auto">
+        <ul className="max-h-[50vh] space-y-1 overflow-x-hidden overflow-y-auto">
           {current.papers.map((paper) => {
             const added = addedPaperIds.has(paper.id);
             return (
@@ -78,16 +80,9 @@ function PickerBody({ addedPaperIds, busy, onPick }: Omit<BookChapterPickerProps
                   type="button"
                   disabled={added || busy}
                   onClick={() => onPick(paper.id)}
-                  className="w-full rounded-md border border-gray-200 p-2.5 text-left hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex w-full rounded-md border border-gray-200 p-2.5 text-left hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <span className="block text-sm font-medium text-gray-900">
-                    {paper.title}{added && ' · 담김'}
-                  </span>
-                  <span className="block truncate text-xs text-gray-500">
-                    {paper.total_questions}문항
-                    {paper.source_labels.length > 0 && ` · ${paper.source_labels.join(', ')}`}
-                    {' · '}{new Date(paper.created_at).toLocaleDateString('ko-KR')}
-                  </span>
+                  <PaperPickMeta paper={paper} titleSuffix={added ? ' · 담김' : undefined} />
                 </button>
               </li>
             );

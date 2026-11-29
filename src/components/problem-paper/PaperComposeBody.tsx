@@ -10,6 +10,7 @@ import TypeMixDialog from '@/components/problem-paper/TypeMixDialog';
 import { useListDrag } from '@/hooks/useListDrag';
 import { usePaperBulkAdd } from '@/hooks/usePaperBulkAdd';
 import type { PaperComposer } from '@/hooks/usePaperComposer';
+import { usePaperDetailAdd } from '@/hooks/usePaperDetailAdd';
 import { usePaperTypeMix } from '@/hooks/usePaperTypeMix';
 import { useProblemArchive, type ArchiveRow } from '@/hooks/useProblemArchive';
 import { useSignedImageUrls } from '@/hooks/useSignedImageUrls';
@@ -68,7 +69,9 @@ export default function PaperComposeBody({
    * 담기가 하나라도 도는 중인가 — 잠금이 하나라 단추를 **함께** 잠근다. 고치기의 '최신 지문으로' 가 지금 지문 id 를 읽는
    * 중이어도 같다 — 그사이 저장하면 바꾸기 전 상태가 나가고 화면을 떠나 그 바꾸기가 사라진다(코덱스 정지 게이트)
    */
-  const addBusy = bulk.bulkBusy || mix.busy || Boolean(paper.refreshing);
+  // 상세 창 담기는 누를 때 다시 확인한다(usePaperDetailAdd) — 그동안도 담는 중이다
+  const detailAdd = usePaperDetailAdd(archive, paper, bulk);
+  const addBusy = bulk.bulkBusy || mix.busy || detailAdd.busy || Boolean(paper.refreshing);
   /** 상세 창의 형제 문항에도 같은 빼기 조건을 건다 */
   const exclusions = useMemo(() => paperExclusionsOf(archive.filters), [archive.filters]);
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -207,7 +210,9 @@ export default function PaperComposeBody({
       <ProblemDetailDialog
         problemId={openId}
         onClose={() => setOpenId(null)}
-        onAdd={bulk.addRows}
+        onAdd={detailAdd.addChecked}
+        onAddCancel={detailAdd.cancel}
+        addLocked={addBusy}
         addedIds={paper.added}
         exclusions={exclusions}
       />

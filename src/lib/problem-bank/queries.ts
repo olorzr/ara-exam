@@ -2,6 +2,7 @@ import { supabase } from '@/lib/supabase';
 import type { SourceAxisQuery } from './source-axes';
 import { ARCHIVE_LIST_RPC, splitArchiveRpc } from './archive-rpc';
 import { applyPaperExclusions, withExclusionEmbed, type PaperExclusionQuery } from './paper-exclusions';
+import { applyPassageType, withCompositeEmbed } from './passage-type-filter';
 import {
   applyProblemFilters, applyProblemOrder, withOrderColumns, type ProblemChain, type ProblemOrder,
 } from './query-chain';
@@ -106,6 +107,13 @@ export interface ProblemQuery extends SourceAxisQuery {
   exclude_paper_ids?: string[];
   /** 정답을 적은 문항만 — `answer <> ''` */
   answered_only?: boolean;
+  /** 지문에 딸리지 않은 문항만 — `passage_id is null` (passage-type-filter.ts) */
+  no_passage?: boolean;
+  /**
+   * 작품이 둘 이상 등록된 지문의 문항은 뺀다(passage-type-filter.ts). 표 경로는 지문 반조인 임베드, 작품·문법 함수 경로는
+   * 인자 `p_composite_min_works` 다(archive-rpc.ts, sql/119).
+   */
+  no_composite?: boolean;
   page?: number;
 }
 
@@ -146,7 +154,7 @@ export async function runProblemQuery<Row = ProblemRow>(
   }
   const fromTable = supabase
     .from('problems')
-    .select(withExclusionEmbed(select, query), { count: 'exact' });
+    .select(withCompositeEmbed(withExclusionEmbed(select, query), query), { count: 'exact' });
   return finishProblemQuery<Row, typeof fromTable>(fromTable, query, order, from, to);
 }
 
@@ -205,12 +213,12 @@ export async function fetchProblemsOfPassageForAdd(
 ): Promise<ProblemRow[]> {
   const request = supabase
     .from('problems')
-    .select(withExclusionEmbed(PROBLEM_LIST_SELECT, exclusions))
+    .select(withCompositeEmbed(withExclusionEmbed(PROBLEM_LIST_SELECT, exclusions), exclusions))
     .eq('passage_id', passageId)
     .order('page_no')
     .order('number', { nullsFirst: false })
     .order('id');
-  const { data, error } = await applyPaperExclusions(request, exclusions);
+  const { data, error } = await applyPassageType(applyPaperExclusions(request, exclusions), exclusions);
   if (error) throw error;
   return (data ?? []) as unknown as ProblemRow[];
 }

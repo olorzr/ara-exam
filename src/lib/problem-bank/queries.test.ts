@@ -72,7 +72,7 @@ describe('fetchProblemPage — 작품·문법 축은 함수에서 출발한다(s
     expect(last().url.pathname).toBe(RPC_PATH);
     expect(last().method).toBe('POST');
     expect(last().body).toEqual({
-      p_work_title: '소녀, 두드리다', p_only_work: false, p_grammar_paths: null, p_source: {}, p_exclude_papers: null,
+      p_work_title: '소녀, 두드리다', p_only_work: false, p_grammar_paths: null, p_source: {}, p_exclude_papers: null, p_composite_min_works: null,
     });
     expect(lastParam('work_titles')).toBeNull();
   });

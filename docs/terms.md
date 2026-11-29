@@ -419,6 +419,18 @@
 - DB 트리거가 채운다 — 앱에서 보내지 말 것(`aa_passage_area_problems`, 지문 쪽 `passages_sync_area`). 어느 영역이 '문법 전용' 인가는 SQL 이 아니라 TS(`solo-filter.ts`)가 정한다
 - 관련 파일: sql/67_problem_bank_passage_area.sql, src/lib/problem-bank/passage-shape.ts(검수 화면이 지문 대영역을 바꾸면 딸린 문항을 다시 읽는다)
 
+## 지문 없는 문항만 · 복합 지문 빼기 (passage type filter)
+- 정의: 문제 은행·문제지 조합 필터 줄에 **늘 보이는** 체크 둘(2026-11-29). 축을 골라야 뜨는 [그 작품만 · 그 문법만](#그-작품만--그-문법만-solo-filter)과 다르다
+  - 지문 없는 문항만 — 지문에 딸리지 않은 문항(`passage_id is null`). 화법과 언어 지문(문법 설명글·대화문)에 딸린 문항도 빠진다
+  - 복합 지문 빼기 — 작품이 둘 이상 등록된 지문의 문항을 뺀다. 작품이 하나뿐인 지문·작품이 비어 있는 지문·지문 없는 문항은 남는다. 표에서 출발하면 지문 반조인 임베드(`composite_passage`), 작품·문법 함수에서 출발하면 인자 `p_composite_min_works`(sql/119)
+- 보통 조건이다 — 주소(`nopsg=1`·`nocomp=1`)에 싣고 '조건 지우기' 가 끈다. 왼쪽 트리의 `(n)` 은 반영하지 않는다
+- 코드에서의 사용: `ProblemFilters.no_passage`·`no_composite`, `applyPassageType`·`withCompositeEmbed`·`COMPOSITE_MIN_WORKS`, `ArchiveRpcArgs.p_composite_min_works`
+- 관련 파일: src/lib/problem-bank/passage-type-filter.ts, src/lib/problem-bank/archive-rpc.ts, src/lib/problem-bank/filter-params.ts, sql/119_problem_bank_archive_composite.sql
+
+## 복합 지문 (composite passage)
+- 정의: 작품이 **둘 이상 등록된** 지문(`passages.works` 길이 ≥ 2) — (가)(나) 처럼 여러 편을 함께 실은 지문. 상자 표시가 아니라 등록된 작품 수로 센다(사용자 결정 2026-11-29): (가) 시 + (나) 평론처럼 평론이 작품으로 등록되지 않았으면 한 편이라 복합이 아니고, 평론이 작품으로 등록됐으면 두 편이라 복합이다
+- 코드에서의 사용: `COMPOSITE_MIN_WORKS`(앱이 정한다 — 표 경로의 `works->1` 과 함수 인자가 모두 이 값에서 나온다). ⚠️ 문항·지문 표에 작품 수 칸을 두지 않는다(기출 공유 사이트가 행 전체 글자로 판을 잰다 — sql/119 머리말)
+
 ## 패싯 서버 캐시 (archive facets cache)
 - 정의: 아카이브 트리·선택지 재료(`archive_facets()` 결과)를 서버가 한 행에 들고 있다가, 패싯이 읽는 칸(문항 영역·단원·문법·작품, 지문 작품·영역, 출처 칸)을 바꾼 트랜잭션이 생겼을 때만 다시 세는 것. 탭 안 캐시(`facets-cache.ts`, 5분)와 겹으로 돈다
 - 코드에서의 사용: `exam.archive_facets_cache`(한 행 — payload·built_snapshot) · `exam.archive_facets_dirty`(쓴 트랜잭션 xid) · `exam.archive_facets_refresh(p_force)` · 트리거 `archive_facets_dirty_*`(넣기·지우기는 문장 단위, 고치기는 `_upd` 행 단위 — 패싯 칸의 최종 값이 달라진 행만)

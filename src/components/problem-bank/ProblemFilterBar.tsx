@@ -8,7 +8,11 @@ import type { SourceFacets, WorkFacet } from '@/lib/problem-bank/facets';
 import { buildFilterAxes } from '@/lib/problem-bank/filter-axes';
 import { grammarSelectOptions } from '@/lib/problem-bank/grammar-browse-tree';
 import { hasActiveFilters, type ProblemFilters } from '@/lib/problem-bank/filters';
+import { PASSAGE_TYPE_HINTS, PASSAGE_TYPE_LABELS } from '@/lib/problem-bank/passage-type-filter';
 import { soloToggleLabel } from '@/lib/problem-bank/solo-filter';
+
+/** 늘 보이는 지문 모양 체크박스 — 차례대로 그린다(passage-type-filter.ts) */
+const PASSAGE_TYPE_KEYS = ['no_passage', 'no_composite'] as const;
 
 /** 문법 선택지는 마스터라 안 바뀐다 — 렌더마다 새로 만들 것 없다 */
 const MASTER_GRAMMAR_OPTIONS = grammarSelectOptions();
@@ -70,6 +74,17 @@ export default function ProblemFilterBar({
             className="h-9 pl-8 text-sm"
           />
         </div>
+
+        {PASSAGE_TYPE_KEYS.map((key) => (
+          <label key={key} className="flex items-center gap-1.5 text-sm text-gray-700" title={PASSAGE_TYPE_HINTS[key]}>
+            <input
+              type="checkbox" checked={filters[key]}
+              onChange={(e) => onChange({ [key]: e.target.checked, page: 0 })}
+              className="h-4 w-4 accent-[color:var(--primary)]"
+            />
+            {PASSAGE_TYPE_LABELS[key]}
+          </label>
+        ))}
 
         {soloLabel && (
           <label className="flex items-center gap-1.5 text-sm text-gray-700">

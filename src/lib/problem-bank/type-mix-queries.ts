@@ -4,6 +4,8 @@ import {
   PROBLEM_LIST_SELECT, runProblemQuery,
   type ProblemQuery, type ProblemRow, type QueryPage,
 } from './queries';
+import { applyPaperExclusions, withExclusionEmbed, type PaperExclusionQuery } from './paper-exclusions';
+import { applyPassageType, withCompositeEmbed } from './passage-type-filter';
 
 /**
  * **유형 비율로 담기** 의 조회 두 가지.
@@ -57,10 +59,17 @@ export async function fetchTypeMixPool(
  * ⚠️ 돌려주는 차례는 **넘긴 id 차례 그대로**다. 청크를 나눠 조회하므로 DB 가 주는 차례에
  *    맡기면 청크 경계에서 순서가 뒤집혀 같은 지문의 문항이 떨어진다 — 그러면 저장할 때
  *    '같은 지문의 문항이 떨어져 있다' 로 막힌다.
+ * ⚠️ 받은 빼기 조건(지문 모양 두 칸 · 문제지 빼기 · 정답 빼기)을 되읽을 때도 건다(코덱스 9·11R) — 비율 담기와 상세 창 담기가 쓴다.
+ *    상세 창은 지문이 없던 문항이 그사이 지문에 붙었을 수도 있어 지문이 아니라 **그 문항 id 로** 다시 본다(정지 게이트).
+ *    주소: id 100개(4KB 안팎) + 뺄 문제지 30개(1KB 안팎)라 프록시 상한(8KB) 아래다(paper-exclusions.ts). — 풀을 읽은 뒤 다른 선생님이 그 지문에 작품을 더했으면 그 문항은
+ *    지금은 조건 밖이다. 다른 폴더 조건은 확정 때 `filterSeq` 로 지킨다(같은 조건이면 같은 풀).
  * @param ids - 담을 문항 id (읽는 순서)
- * @returns 그 차례의 행 (없는 id 는 빠진다)
+ * @param opts - 되읽을 때도 거는 조건
+ * @returns 그 차례의 행 (없는 id·지금 복합 지문인 문항은 빠진다)
  */
-export async function fetchProblemsByIdsForAdd(ids: readonly string[]): Promise<ProblemRow[]> {
+export async function fetchProblemsByIdsForAdd(
+  ids: readonly string[], opts: PaperExclusionQuery = {},
+): Promise<ProblemRow[]> {
   const unique = [...new Set(ids.filter(Boolean))];
   if (unique.length === 0) return [];
 
@@ -70,10 +79,11 @@ export async function fetchProblemsByIdsForAdd(ids: readonly string[]): Promise<
   }
 
   const pages = await Promise.all(chunks.map(async (chunk) => {
-    const { data, error } = await supabase
+    const request = supabase
       .from('problems')
-      .select(PROBLEM_LIST_SELECT)
+      .select(withCompositeEmbed(withExclusionEmbed(PROBLEM_LIST_SELECT, opts), opts))
       .in('id', chunk);
+    const { data, error } = await applyPassageType(applyPaperExclusions(request, opts), opts);
     if (error) throw error;
     return (data ?? []) as unknown as ProblemRow[];
   }));

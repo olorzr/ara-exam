@@ -1,17 +1,18 @@
 import { grammarPathsUnder } from './grammar-tree';
-import { QUESTION_KIND_TYPES, parseQuestionKind, type QuestionKindFilter } from './question-kind';
-import { gradesForSchoolLevel, parseSchoolLevel, type SchoolLevelFilter } from './school-level';
+import { QUESTION_KIND_TYPES, type QuestionKindFilter } from './question-kind';
+import { gradesForSchoolLevel, type SchoolLevelFilter } from './school-level';
 import { WORKBOOK_SOURCE_TYPE } from './source-form';
 import type { PaperExclusionQuery } from './paper-exclusions';
 import type { ProblemQuery } from './queries';
 import { GRAMMAR_SOLO_PASSAGE_AREAS, soloApplies, soloAxisOf } from './solo-filter';
 
 /**
- * 아카이브 필터 ↔ 주소 쿼리 변환 (순수 함수).
+ * 아카이브 필터 → 조회 조건 (순수 함수).
  *
- * 필터를 주소에 실어 두면 검수하다가 목록으로 돌아와도 조건이 남고,
- * 선생님끼리 링크를 그대로 주고받을 수 있다.
+ * 주소 쿼리 변환은 `filter-params.ts` 로 갈랐다(이 파일이 300줄에 닿아서, 2026-11-29) — 여기서 다시 내보낸다.
  */
+
+export { filtersFromParams, filtersToQueryString } from './filter-params';
 
 /** 빼기로 고른 문제지 — 화면이 칩에 이름을 찍어야 해서 id 만 들지 않는다 */
 export interface ExcludedPaper {
@@ -70,6 +71,12 @@ export interface ProblemFilters {
    */
   solo: boolean;
   /**
+   * 지문 없는 문항만 / 복합 지문 빼기 — 늘 보이는 체크박스 둘(2026-11-29, passage-type-filter.ts).
+   * `solo` 와 달리 축이 없어도 조건이다 — 주소에 싣고, `hasActiveFilters` 에 세고, '조건 지우기' 가 끈다.
+   */
+  no_passage: boolean;
+  no_composite: boolean;
+  /**
    * 평가문제집을 **보이는가** — 조건이 아니라 화면 모드다. 책 만들기의 '문제지 만들기' 만 켠다(2026-11-05).
    * 꺼져 있으면 `toProblemQuery` 가 그 유형을 빼는 조건을 싣는다 — 목록·폴더 담기·비율 담기가 전부 이 값에서
    * 조회 조건을 만들므로 한 칸으로 셋이 같이 따라온다.
@@ -92,11 +99,8 @@ export interface ProblemFilters {
 export const EMPTY_FILTERS: ProblemFilters = {
   source_type: '', school_name: '', year: '', school_level: '', grade: '', semester: '', exam_type: '', textbook: '',
   source_title: '', area_path: [], unit_path: [], grammar_path: [], question_kind: '', work_title: '', solo: false,
-  with_workbook: false, exclude_papers: [], answered_only: false, search: '', page: 0,
+  no_passage: false, no_composite: false, with_workbook: false, exclude_papers: [], answered_only: false, search: '', page: 0,
 };
-
-/** 영역 경로를 주소에 실을 때 쓰는 구분자 — 이름에 들어갈 일이 없는 글자 */
-const AREA_SEPARATOR = '>';
 
 /**
  * '미지정인 것만' 을 뜻하는 값.
@@ -137,69 +141,6 @@ function axisEntry<K extends string>(
 }
 
 /**
- * 필터를 주소 쿼리 문자열로.
- * @param filters - 화면 필터
- * @returns '?school=상현중&year=2026' (빈 값은 싣지 않는다)
- */
-export function filtersToQueryString(filters: ProblemFilters): string {
-  const params = new URLSearchParams();
-  if (filters.source_type) params.set('type', filters.source_type);
-  if (filters.school_name) params.set('school', filters.school_name);
-  if (filters.year) params.set('year', filters.year);
-  if (filters.school_level) params.set('lvl', filters.school_level);
-  if (filters.grade) params.set('grade', filters.grade);
-  if (filters.semester) params.set('sem', filters.semester);
-  if (filters.exam_type) params.set('exam', filters.exam_type);
-  if (filters.textbook) params.set('book', filters.textbook);
-  if (filters.source_title) params.set('src', filters.source_title);
-  if (filters.area_path.length > 0) params.set('area', filters.area_path.join(AREA_SEPARATOR));
-  if (filters.unit_path.length > 0) params.set('unit', filters.unit_path.join(AREA_SEPARATOR));
-  if (filters.grammar_path.length > 0) params.set('gram', filters.grammar_path.join(AREA_SEPARATOR));
-  if (filters.question_kind) params.set('kind', filters.question_kind);
-  if (filters.work_title) params.set('work', filters.work_title);
-  if (filters.solo) params.set('solo', '1');
-  if (filters.search) params.set('q', filters.search);
-  if (filters.page > 0) params.set('page', String(filters.page + 1));
-  const query = params.toString();
-  return query ? `?${query}` : '';
-}
-
-/**
- * 주소 쿼리에서 필터를 복원한다.
- * @param params - URLSearchParams (또는 같은 인터페이스)
- * @returns 필터
- */
-export function filtersFromParams(params: URLSearchParams): ProblemFilters {
-  const rawPage = Number.parseInt(params.get('page') ?? '', 10);
-  const area = params.get('area') ?? '';
-  const unit = params.get('unit') ?? '';
-  const grammar = params.get('gram') ?? '';
-  return {
-    source_type: params.get('type') ?? '',
-    school_name: params.get('school') ?? '',
-    year: params.get('year') ?? '',
-    school_level: parseSchoolLevel(params.get('lvl')),
-    grade: params.get('grade') ?? '',
-    semester: params.get('sem') ?? '',
-    exam_type: params.get('exam') ?? '',
-    textbook: params.get('book') ?? '',
-    source_title: params.get('src') ?? '',
-    area_path: area ? area.split(AREA_SEPARATOR).filter(Boolean) : [],
-    unit_path: unit ? unit.split(AREA_SEPARATOR).filter(Boolean) : [],
-    grammar_path: grammar ? grammar.split(AREA_SEPARATOR).filter(Boolean) : [],
-    question_kind: parseQuestionKind(params.get('kind')),
-    work_title: params.get('work') ?? '',
-    solo: params.get('solo') === '1',
-    with_workbook: false,
-    exclude_papers: [],
-    answered_only: false,
-    search: params.get('q') ?? '',
-    // 주소는 사람이 읽는 1-based, 내부는 0-based
-    page: Number.isFinite(rawPage) && rawPage > 1 ? rawPage - 1 : 0,
-  };
-}
-
-/**
  * 평가문제집을 숨기는 화면에서 그 유형을 가리키는 칸을 비운다.
  *
  * 옛 링크(`?type=평가문제집&src=…`)가 살아 있다. 그대로 두면 '평가문제집만' 과 '평가문제집 빼고' 가 함께 걸려
@@ -235,11 +176,13 @@ function soloEntry(filters: ProblemFilters): Pick<ProblemQuery, 'only_work' | 'p
  * @returns 걸린 조건만 담은 객체
  */
 export function paperExclusionsOf(
-  filters: Pick<ProblemFilters, 'exclude_papers' | 'answered_only'>,
+  filters: Pick<ProblemFilters, 'exclude_papers' | 'answered_only'> & Partial<Pick<ProblemFilters, 'no_passage' | 'no_composite'>>,
 ): PaperExclusionQuery {
   return {
     ...(filters.exclude_papers.length > 0 ? { exclude_paper_ids: filters.exclude_papers.map((p) => p.id) } : {}),
     ...(filters.answered_only ? { answered_only: true } : {}),
+    ...(filters.no_passage ? { no_passage: true } : {}),
+    ...(filters.no_composite ? { no_composite: true } : {}),
   };
 }
 
@@ -291,7 +234,7 @@ export function hasActiveFilters(filters: ProblemFilters): boolean {
     filters.source_type || filters.school_name || filters.year || filters.school_level || filters.grade
     || filters.semester || filters.exam_type || filters.textbook || filters.source_title || filters.area_path.length > 0
     || filters.unit_path.length > 0 || filters.grammar_path.length > 0
-    || filters.question_kind || filters.work_title || filters.search
+    || filters.question_kind || filters.work_title || filters.search || filters.no_passage || filters.no_composite
     // 축 없이 켜져만 있는 칸은 조건이 아니다 — 그것 때문에 '조건 지우기' 가 뜨면 눌러도 목록이 그대로다
     // ⚠️ 빼기 조건(`exclude_papers`·`answered_only`)도 세지 않는다 — 폴더를 고른 것이 아니라서 이 값으로 폴더 담기가 열리면
     //    문제 은행 전체를 담게 되고, 기본 켬이라 '조건 지우기' 가 늘 떠 있게 된다

@@ -27,7 +27,7 @@ import type { SourceFacets, WorkFacet } from './facets';
  */
 export const ALL_AXIS = '__all__';
 
-/** 경로를 주소·선택값으로 접을 때 쓰는 구분자 (filters.ts 의 AREA_SEPARATOR 와 같다) */
+/** 경로를 주소·선택값으로 접을 때 쓰는 구분자 (filter-params.ts 의 AREA_SEPARATOR 와 같다) */
 const PATH_SEPARATOR = '>';
 
 /** 화면이 그릴 칸 하나 */

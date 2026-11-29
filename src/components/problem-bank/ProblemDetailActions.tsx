@@ -21,6 +21,10 @@ interface ProblemDetailActionsProps {
   onAdd?: (rows: ArchiveRow[]) => void;
   /** 이미 담긴 문항 id */
   addedIds?: ReadonlySet<string>;
+  /** 담기 전에 다시 확인하는 중 — 두 담기 단추를 잠그고 그 사실을 알린다(닫기는 그대로 된다, 코덱스 16R) */
+  adding?: boolean;
+  /** 다른 담기(폴더·지문·비율)가 잠금을 쥐고 있다 — 두 담기 단추를 잠그고 그 사실을 알린다(코덱스 17R) */
+  locked?: boolean;
 }
 
 /**
@@ -37,8 +41,9 @@ interface ProblemDetailActionsProps {
  *    알리면 같은 일에 화면마다 다른 말을 하게 된다. 알림은 `usePaperBulkAdd.addRows` 한 곳이다.
  */
 export default function ProblemDetailActions({
-  shown, source, passage, siblings, onAdd, addedIds,
+  shown, source, passage, siblings, onAdd, addedIds, adding = false, locked = false,
 }: ProblemDetailActionsProps) {
+  const waiting = adding || locked;
   const alreadyAdded = addedIds?.has(shown.id) ?? false;
   const passageRows = siblings.length > 1 ? siblings : [];
   const restCount = countUnadded(passageRows.map((p) => p.id), addedIds);
@@ -61,10 +66,11 @@ export default function ProblemDetailActions({
 
       {onAdd && (
         <div className="ml-auto flex flex-wrap items-center gap-2">
+          <span className="text-xs text-gray-500" role="status" aria-live="polite">{adding ? '담기 전에 확인하는 중…' : locked ? '다른 담기를 마무리하는 중…' : ''}</span>
           {passageRows.length > 0 && (
             <Button
               type="button" variant="outline" size="sm"
-              disabled={restCount === 0}
+              disabled={restCount === 0 || waiting}
               onClick={() => onAdd(passageRows.map((p) => ({ ...p, source })))}
             >
               {restCount === 0 ? '이 지문 모두 담김' : `이 지문의 문항 ${restCount}개 담기`}
@@ -72,7 +78,7 @@ export default function ProblemDetailActions({
           )}
           <Button
             type="button" size="sm"
-            disabled={alreadyAdded}
+            disabled={alreadyAdded || waiting}
             onClick={() => onAdd([{ ...shown, source }])}
           >
             <Plus className="h-3.5 w-3.5" />

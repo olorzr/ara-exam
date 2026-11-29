@@ -168,7 +168,7 @@ export function usePaperTypeMix(archive: ArchiveLike, paper: ComposerLike, bulk:
       const picks = sampleTypeMix(pool, plan.take, paper.added);
       if (picks.length === 0) { toast.error('담을 문항이 없어요.'); return; }
 
-      const rows = await fetchProblemsByIdsForAdd(picks.map((p) => p.id));
+      const rows = await fetchProblemsByIdsForAdd(picks.map((p) => p.id), { no_passage: archive.filters.no_passage, no_composite: archive.filters.no_composite });
       if (!aliveRef.current) return;
       // 되읽는 사이 창을 닫았다(X·Escape·바깥 누르기) — 닫은 것은 취소라는 뜻이다
       if (sessionRef.current !== mySession) {
@@ -187,8 +187,25 @@ export function usePaperTypeMix(archive: ArchiveLike, paper: ComposerLike, bulk:
         toast.error('담는 사이에 캔버스를 비워서 담지 않았어요.');
         return;
       }
+      // 풀을 읽은 뒤 작품이 더해져 복합 지문이 된 문항은 되읽기가 뺐다 — 말없이 덜 담으면 비율이 왜 틀렸는지 모른다
+      // 빠진 문항은 풀에서도 뺀다 — 안 그러면 다시 눌렀을 때 같은 문항을 또 뽑는다(정지 게이트)
+      if (rows.length < picks.length) {
+        const kept = new Set(rows.map((r) => r.id));
+        const dropped = new Set(picks.map((p) => p.id).filter((id) => !kept.has(id)));
+        setPool((prev) => (prev ? prev.filter((r) => !dropped.has(r.id)) : prev));
+      }
+      // 전부 빠졌으면 담지 않는다 — 빈 담기를 '담았다' 로 알리고 창을 닫으면 안 된다(정지 게이트). 창은 열어 둬 다시 뽑게 한다
+      if (rows.length === 0) {
+        toast.error('뽑은 문항이 그사이 전부 지워졌거나 조건에서 벗어나 담지 않았어요. 다시 눌러 주세요.');
+        return;
+      }
       // 토스트는 `addRows` 한 곳이다. 상한에 막히면 false 라 창을 열어 둔다
-      if (bulk.addRows(rows)) setOpen(false);
+      const added = bulk.addRows(rows);
+      // 빠진 수는 **실제로 담겼을 때만** 알린다 — 상한에 막혀 하나도 안 들었는데 '빼고 담았어요' 라고 하면 거짓이다(코덱스 12R)
+      if (added && rows.length < picks.length) {
+        toast.info(`${picks.length - rows.length}개는 그사이 지워졌거나 조건에서 벗어나 빼고 담았어요.`);
+      }
+      if (added) setOpen(false);
     } catch (e) {
       if (aliveRef.current) toast.error(e instanceof Error ? e.message : '담지 못했어요.');
     } finally {
@@ -199,7 +216,7 @@ export function usePaperTypeMix(archive: ArchiveLike, paper: ComposerLike, bulk:
         if (aliveRef.current) setBusy(false);
       }
     }
-  }, [bulk, paper, pool, releaseHold]);
+  }, [bulk, paper, pool, releaseHold, archive.filters.no_passage, archive.filters.no_composite]);
 
   return { open, session, pool, poolError, busy, openDialog, close, confirm };
 }

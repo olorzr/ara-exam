@@ -106,4 +106,20 @@ describe('ProblemDetailActions', () => {
 
     expect(screen.queryByRole('button', { name: /이 지문/ })).toBeNull();
   });
+
+  it('⚠️ 담기 전에 확인하는 동안은 두 담기 단추를 다 잠그고 그 사실을 알린다(코덱스 16R)', () => {
+    const siblings = [problem({ id: 'p1' }), problem({ id: 'p2', number: 2 })];
+    render(
+      <ProblemDetailActions shown={siblings[0]} source={source} siblings={siblings} onAdd={vi.fn()} adding />,
+    );
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '이 지문의 문항 2개 담기' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: /문제지에 담기/ }).disabled).toBe(true);
+    expect(screen.getByRole('status').textContent).toBe('담기 전에 확인하는 중…');
+  });
+
+  it('⚠️ 다른 담기가 잠금을 쥐고 있으면 담기 단추를 잠그고 그 사실을 알린다(코덱스 17R)', () => {
+    render(<ProblemDetailActions shown={problem()} source={source} siblings={[problem()]} onAdd={vi.fn()} locked />);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: /문제지에 담기/ }).disabled).toBe(true);
+    expect(screen.getByRole('status').textContent).toBe('다른 담기를 마무리하는 중…');
+  });
 });

@@ -18,7 +18,7 @@ import { useWorkInProgress } from '@/hooks/useWorkInProgress';
 import { useSignedImageUrls } from '@/hooks/useSignedImageUrls';
 import { useReportDialog } from '@/hooks/useReportDialog';
 import ProblemReportOutlet from '@/components/problem-report/ProblemReportOutlet';
-import { filtersFromParams, filtersToQueryString } from '@/lib/problem-bank/filters';
+import { filtersFromParams, filtersToQueryString, paperExclusionsOf } from '@/lib/problem-bank/filters';
 import { reportTargetOf } from '@/lib/problem-report/report-target';
 import { PageTitle } from '@/components/magazine';
 
@@ -34,6 +34,8 @@ function ArchiveContent() {
   // 메모는 언제든 다시 계산될 수 있다는 계약이라 여기 쓰면 안 된다.
   const [initial] = useState(() => filtersFromParams(new URLSearchParams(params.toString())));
   const archive = useProblemArchive(initial);
+  // 상세 창은 값으로 견주므로(JSON) 렌더마다 새 객체여도 다시 읽지 않는다
+  const detailExclusions = paperExclusionsOf(archive.filters);
   /** 선택·삭제·문법 태깅 — 세대 번호와 생존 표시가 맞물려 있어 한 훅에 모여 있다 */
   const bulk = useArchiveBulkActions(archive);
   const { selection, patch, reset } = bulk;
@@ -157,7 +159,8 @@ function ArchiveContent() {
         </div>
       </div>
 
-      <ProblemDetailDialog problemId={openId} onClose={() => setOpenId(null)} />
+      {/* 형제 목록도 '복합 지문 빼기' 를 따른다(코덱스 8R) — 이 화면은 빼기 조건이 없어 그 칸만 실린다 */}
+      <ProblemDetailDialog problemId={openId} onClose={() => setOpenId(null)} exclusions={detailExclusions} />
       <ProblemReportOutlet dialog={report} />
 
       <GrammarBulkTagDialog
