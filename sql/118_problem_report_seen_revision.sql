@@ -79,6 +79,9 @@ BEGIN
   END IF;
   -- 같은 창이 다시 보낸 것(응답을 잃고 다시 누름)이면 처음 신고를 돌려준다 — 판·상태 대조보다 먼저(이미 저장된 신고다)
   IF p_request_id IS NOT NULL THEN
+    -- 같은 사람·같은 번호는 줄을 세운다(코덱스 40R) — 첫 요청이 아직 도는 동안 다시 보낸 요청은 그 커밋 전 행을 못 봐, 그사이 고쳐진
+    -- 판으로 거절(40001)될 수 있다. 첫 요청이 끝날 때까지 기다린 뒤에 찾는다(트랜잭션 끝까지 잡는다)
+    PERFORM pg_advisory_xact_lock(hashtextextended('problem_report:' || auth.uid()::text || ':' || p_request_id::text, 0));
     SELECT r.id INTO v_id FROM exam.problem_reports r WHERE r.user_id = auth.uid() AND r.request_id = p_request_id;
     IF v_id IS NOT NULL THEN
       RETURN v_id;

@@ -90,4 +90,24 @@ describe('ProblemReportDialog 결과를 모르는 저장', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     revisions.impl = null;
   });
+
+  it('앞의 신고 다시 보내기가 거절되면 그 누름에서 지금 내용을 보내지 않는다 — 신고하기를 따로 누르면 새 번호로 보낸다', async () => {
+    const onClose = vi.fn();
+    render(<ProblemReportDialog open onClose={onClose} target={{ kind: 'problem', problemId: 'p-rej', label: '3번' }} />);
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '처음 글' } });
+    m.submit.mockRejectedValueOnce(new ReportSubmitError('Failed to fetch', ''));
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '앞의 신고 다시 보내기' })).toHaveProperty('disabled', false));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '고친 글' } });
+    m.submit.mockRejectedValueOnce(new ReportSubmitError('바뀌었어요', '40001'));
+    fireEvent.click(screen.getByRole('button', { name: '앞의 신고 다시 보내기' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false));
+    expect(m.submit).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    const third = m.submit.mock.calls[2][0] as { note: string; requestId: string };
+    expect(third.note).toBe('고친 글');
+    expect(third.requestId).not.toBe((m.submit.mock.calls[0][0] as { requestId: string }).requestId);
+  });
 });

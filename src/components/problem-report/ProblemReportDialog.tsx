@@ -52,11 +52,8 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   const [note, setNote] = useState('');
   const [openCount, setOpenCount] = useState(0);
   const [busy, setBusy] = useState(false);
-  /**
-   * 이 창의 요청 번호 — 다시 눌러도 같은 번호다. 저장은 됐는데 응답만 잃고 다시 보내면 서버가 처음 신고를 돌려줘 신고가 둘 생기지 않는다
-   * (sql/118, Stop 게이트). 창은 열 때마다 새로 마운트되므로 새 신고는 새 번호다
-   */
-  const [requestId] = useState(() => crypto.randomUUID());
+  // 이 창의 요청 번호 — 응답만 잃고 다시 보내도 서버가 처음 신고를 돌려준다(sql/118). 창은 열 때마다 새로 마운트된다
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   /** 보내기 직전 바뀜을 잡을 때마다 올린다 — 원본 쪽 미리보기를 새로 읽게(코덱스 16R) */
   const [originRound, setOriginRound] = useState(0);
   // 손가락으로 확대한 채 열면 첫 칸 대신 창 자신에 초점 — base-ui 가 창에 줄 때는 화면을 옮기지 않아(preventScroll)
@@ -133,13 +130,18 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   const submit = async () => {
     if ((!ready && !pending) || busy) return;
     setBusy(true);
-    /** 이번에 실어 보낸 판 — 거절되면 그 사실을 기억한다 */
-    let sentSeen: ProblemSeen | undefined;
-    /** 이번에 보낸 내용 — 결과를 모르는 채 끊기면 그대로 남긴다 */
-    let sent: ReportInput | null = null;
+    let sentSeen: ProblemSeen | undefined; // 이번에 실어 보낸 판 — 거절되면 그 사실을 기억한다
+    let sent: ReportInput | null = null; // 이번에 보낸 내용 — 결과를 모르는 채 끊기면 그대로 남긴다
     try {
-      const settled = await settlePending();
-      if (settled !== false) return;
+      if (pending) {
+        // '앞의 신고 다시 보내기' 는 그 내용만 보낸다 — 거절되면 이 누름은 여기서 끝(지금 내용은 '신고하기' 로 따로, 40R)
+        const settled = await settlePending();
+        if (settled === false) {
+          setRequestId(crypto.randomUUID());
+          toast.warning('앞에서 보낸 신고는 저장되지 않았어요. 지금 내용으로 보내려면 신고하기를 눌러 주세요.');
+        }
+        return;
+      }
       if (!ready) return;
       // 창을 연 사이 바뀐 것이 있으면 보내지 않고 안내를 보게 한다(쓰던 글은 그대로 — 확인하고 다시 누르면 보낸다)
       const checked = await recheck();
