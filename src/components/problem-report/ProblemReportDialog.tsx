@@ -241,7 +241,15 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
 
           <div className="min-w-0 sm:col-start-2 sm:row-span-2 sm:row-start-1">
             {originChosen ? (
-              <ReportOriginalPage key={`${problemId ?? `gone:${target.kind === 'paperItem' ? target.itemId : itemId}`}:${originRound}:${changedAt}`} problemId={problemId} />
+              <>
+                {/* 문제지 항목은 신고가 문제지에 담긴 스냅샷을 남기는데, 원본 쪽은 문항의 **지금** 출처에서 읽는다 — 원본이 옮겨졌으면 둘이 다르다(33R) */}
+                {target.kind !== 'problem' && (
+                  <p className="mb-1 text-[11px] text-gray-500">
+                    문제 은행 원본의 지금 쪽이에요. 문제지에 담긴 출처·번호와 다르면 그 뒤 원본이 옮겨진 거예요(신고에는 문제지에 담긴 모습이 남아요).
+                  </p>
+                )}
+                <ReportOriginalPage key={`${problemId ?? `gone:${target.kind === 'paperItem' ? target.itemId : itemId}`}:${originRound}:${changedAt}`} problemId={problemId} />
+              </>
             ) : (
               <p className="rounded-md bg-gray-50 px-3 py-6 text-center text-xs text-gray-500">
                 번호를 고르면 원본 시험지 쪽이 여기 보여요.

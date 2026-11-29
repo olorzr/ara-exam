@@ -283,4 +283,14 @@ describe('ProblemReportDialog 판 견주기', () => {
     expect(m.submit.mock.calls[1][0]).toMatchObject({ seen: { problem: 'u-old' } });
     revisions.impl = null;
   });
+
+  it('문제지 항목 신고의 원본 쪽은 문제 은행의 지금 쪽이라고 밝힌다(신고는 문제지에 담긴 모습)', async () => {
+    render(
+      <ProblemReportDialog
+        open onClose={() => undefined}
+        target={{ kind: 'paperItem', paperId: 'paper1', itemId: 'i7', revision: 'rev-now', problemId: 'p1', label: '5번' }}
+      />,
+    );
+    expect(await screen.findByText(/문제 은행 원본의 지금 쪽이에요/)).toBeTruthy();
+  });
 });
