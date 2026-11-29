@@ -222,4 +222,14 @@ describe('ProblemReportDialog 판 견주기', () => {
     expect(await screen.findByText(/고쳐졌어요/)).toBeTruthy();
     revisions.impl = null;
   });
+
+  it('머리 줄 조회가 실패해도 출처 신고를 고르면 새로 읽는다(요청 열쇠가 다르다)', async () => {
+    m.state.mockRejectedValueOnce(new Error('x'));
+    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-changed', label: '3번', seen: { problem: 'u-old' } }} />);
+    expect(await screen.findByText(/고쳐졌어요/)).toBeTruthy();
+    await waitFor(() => expect(m.state).toHaveBeenCalled());
+    const reads = m.state.mock.calls.length;
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'source' } });
+    await waitFor(() => expect(m.state.mock.calls.length).toBeGreaterThan(reads));
+  });
 });

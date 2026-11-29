@@ -85,6 +85,11 @@ export interface ReportFreshnessView {
    *   `ok` = 보내도 된다(안 바뀜 · 이미 보여 준 바뀜 · 이미 알린 '확인 못 함'). `ok` 가 아니면 보내지 말고 안내를 보게 한다
    */
   recheck: () => Promise<RecheckResult>;
+  /**
+   * 판을 실은 신고가 거절됐다 — 판을 한 번 제대로 읽을 때까지는 판 없이 보내지 않는다(다시 확인을 못 읽어도 `ok` 를 주지 않는다, 24R).
+   * 거절된 그 판을 판 없이 다시 보내면 선생님이 바뀐 것을 못 본 채 저장된다
+   */
+  markConflict: () => void;
   /** 바뀜을 보여 주는 동안 그 지금 판(아니면 '') — 미리보기 같은 것을 새로 읽을 열쇠로 쓴다 */
   changedAt: string;
   /** 보내기 직전 확인을 못 읽었다 — 확인된 상태(바뀜 등)는 그대로 두고 따로 알린다(21R) */
@@ -129,6 +134,8 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
   const appliedRef = useRef(0);
   /** 마지막으로 **도착한** 읽기 — 렌더를 거치지 않고 도착하는 순간 적는다(같은 묶음에 갱신되면 resultRef 는 아직 옛 값이다, 20R) */
   const arrivedRef = useRef<FreshnessResult | null>(null);
+  /** 판을 실은 신고가 거절된 뒤 아직 판을 제대로 못 읽었다 */
+  const conflictRef = useRef(false);
   /** 읽기 하나의 결과를 반영 — 더 늦게 시작한 읽기가 이미 반영됐으면 버린다 */
   const apply = (seq: number, probeKey: string, value: ReportFreshness, read: ProbeRead | null) => {
     if (seq <= appliedRef.current) return;
@@ -186,14 +193,16 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
       overdue = true;
       // 다시 확인은 못 읽었어도 기다리는 사이 늦게 바뀜이 왔으면 새 바뀜이다(16·20R)
       if (lateChange()) return { outcome: 'moved' as const };
-      // 이미 '확인 못 함' 을 보이는 중이면 그대로 보낸다 — 판을 안 실어 서버 대조도 건너뛴다(선생님이 안내를 봤다)
-      if (prev?.value === 'unknown' || prev?.unverified) return { outcome: 'ok' as const };
+      // 이미 '확인 못 함' 을 보이는 중이면 그대로 보낸다 — 판을 안 실어 서버 대조도 건너뛴다(선생님이 안내를 봤다).
+      // 단 판을 실은 신고가 거절된 뒤라면 판을 제대로 읽기 전엔 보내지 않는다(24R)
+      if (!conflictRef.current && (prev?.value === 'unknown' || prev?.unverified)) return { outcome: 'ok' as const };
       // 확인된 상태(바뀜·머리 줄)는 그대로 두고 '확인 못 함' 만 덧붙여 한 번 멈춘다(18·21R)
       setResult(prev ? { ...prev, unverified: true } : { key: current.key, value: 'unknown' });
       return { outcome: 'unverified' as const };
     }
     const now = read?.token ?? null;
     const value = judge(current, read);
+    conflictRef.current = false;
     // 두 읽기가 엇갈렸다 — 늦게 온 열 때 확인이 다른 바뀜을 봤으면 이번 읽기로 덮지 말고 멈춘다(어느 쪽이 새것인지 모른다, 21R)
     const late = lateChange(now);
     if (late) return { outcome: 'moved' as const };
@@ -207,5 +216,6 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
   const value: ReportFreshness = !key ? 'fresh' : result?.key === key ? result.value : 'checking';
   const changedAt = value === 'changed' && result?.now ? result.now : '';
   const unverified = Boolean(key && result?.key === key && result.unverified);
-  return { value, recheck, changedAt, unverified };
+  const markConflict = useCallback(() => { conflictRef.current = true; }, []);
+  return { value, recheck, changedAt, unverified, markConflict };
 }

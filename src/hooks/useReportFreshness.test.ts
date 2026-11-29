@@ -252,4 +252,20 @@ describe('useReportFreshness', () => {
       vi.useRealTimers();
     }
   });
+
+  it('판을 실은 신고가 거절된 뒤에는 판을 제대로 읽기 전엔 ok 를 주지 않는다', async () => {
+    m.problem.mockResolvedValueOnce({ problem: 'u0' });
+    const hook = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'conf', label: '', seen: { problem: 'u0' } }));
+    await waitFor(() => expect(hook.result.current.value).toBe('fresh'));
+    act(() => { hook.result.current.markConflict(); });
+    let outcome = '';
+    for (let i = 0; i < 2; i += 1) {
+      m.problem.mockRejectedValueOnce(new Error('x'));
+      await act(async () => { outcome = (await hook.result.current.recheck()).outcome; });
+      expect(outcome).toBe('unverified');
+    }
+    m.problem.mockResolvedValueOnce({ problem: 'u0' });
+    await act(async () => { outcome = (await hook.result.current.recheck()).outcome; });
+    expect(outcome).toBe('ok');
+  });
 });

@@ -21,7 +21,7 @@ import ReportNumberGrid from './ReportNumberGrid';
 import ReportOriginalPage from './ReportOriginalPage';
 import { VisibleText } from './ReportValueParts';
 import { isPinchZoomed } from '@/hooks/useVisualViewportAnchor';
-import type { ReportTarget } from '@/lib/problem-report/report-target';
+import type { ProblemSeen, ReportTarget } from '@/lib/problem-report/report-target';
 
 export type { ReportTarget } from '@/lib/problem-report/report-target';
 
@@ -76,7 +76,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   // 문항이 미리 정해진 대상인가 — 문제 은행 문항 · 저장된 문제지 항목(고치기 화면). 아니면 문제지에서 번호를 고른다
   const fixed = target.kind !== 'paper';
   // 열 때 판 견주기 — 저장 항목의 문제지가 그사이 고쳐졌으면 막고(RPC 가 반드시 거절한다), 문항이 고쳐졌으면 알린다
-  const { value: freshness, recheck, changedAt, unverified } = useReportFreshness(target);
+  const { value: freshness, recheck, changedAt, unverified, markConflict } = useReportFreshness(target);
   const itemStale = freshness === 'stale';
   const problemGone = freshness === 'gone';
   const problemId = target.kind === 'paper' ? picked?.problem_id ?? null : target.problemId;
@@ -98,7 +98,8 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   // 바뀜을 보여 주는 동안은 종류와 상관없이 지금 출처·번호를 읽어 머리 줄을 바꾼다 — 신고는 지금 값을 굳힌다(코덱스 18R).
   // 지문(stateToken)은 여전히 태그·출처 종류에만 싣는다
   // 요청 열쇠에 잡은 바뀜의 판(`changedAt`)도 넣는다 — 열 때 확인이 늦게 바뀜을 잡으면 태그·출처를 새로 읽어 안내와 값이 함께 온다(19R)
-  const baseMode = showsState ? category : target.kind === 'problem' && freshness === 'changed' ? 'source' : null;
+  // 머리 줄만 새로 읽는 요청은 열쇠를 따로('header') — 출처 신고를 고르면 그 실패를 물려받지 않고 새로 읽는다(24R)
+  const baseMode = showsState ? category : target.kind === 'problem' && freshness === 'changed' ? 'header' : null;
   const stateMode = baseMode ? `${baseMode}|${changedAt}` : null;
   const stateView = useReportState(stateSubject, stateMode);
   // 문제지에서 고른 항목의 원본 출처 — 스냅샷 출처를 신고 지문과 같은 정규화로 읽는다
@@ -121,10 +122,13 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   const submit = async () => {
     if (!ready || busy) return;
     setBusy(true);
+    /** 이번에 실어 보낸 판 — 거절되면 그 사실을 기억한다 */
+    let sentSeen: ProblemSeen | undefined;
     try {
       // 창을 연 사이 바뀐 것이 있으면 보내지 않고 안내를 보게 한다(쓰던 글은 그대로 — 확인하고 다시 누르면 보낸다)
       const checked = await recheck();
       const { outcome } = checked;
+      sentSeen = target.kind === 'problem' ? checked.seen : undefined;
       if (outcome === 'unverified') {
         toast.warning('그사이 바뀌었는지 확인하지 못했어요. 창의 안내를 보고 다시 누르면 그대로 신고돼요.');
         return;
@@ -143,7 +147,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
             : { paperItemId: itemId, paperRevision: target.revision }),
         ...(showsState && stateView.state ? { stateToken: stateView.state.token } : {}),
         // 선생님이 확인한 판 — RPC 가 스냅샷과 같은 SELECT 에서 다시 견준다(마지막 확인과 저장 사이 틈, sql/118)
-        ...(target.kind === 'problem' && checked.seen ? { seen: checked.seen } : {}),
+        ...(sentSeen ? { seen: sentSeen } : {}),
       });
       const notified = await notifyProblemReport(id);
       if (notified === 'reached') toast.success('신고했어요. 원장님께 알렸어요.');
@@ -153,8 +157,12 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
       toast.error(e instanceof Error ? e.message : '신고하지 못했어요.');
       // 그사이 태그·출처가 바뀌어 거절됐으면 바뀐 값을 다시 띄운다(쓰던 글은 그대로 — 확인하고 다시 누르면 된다)
       if (showsState) stateView.reload();
-      // 판이 달라 거절됐으면 바뀐 것을 창에 띄운다 — 확인하고 다시 누르면 새 판으로 보낸다(sql/118)
-      if (target.kind === 'problem') void recheck();
+      // 판이 달라 거절됐으면 바뀐 것을 창에 띄운다 — 확인하고 다시 누르면 새 판으로 보낸다(sql/118).
+      // 판을 실어 보냈다 거절되면 판을 제대로 읽기 전엔 판 없이 다시 보내지 않는다(24R)
+      if (target.kind === 'problem') {
+        if (sentSeen) markConflict();
+        void recheck();
+      }
     } finally {
       setBusy(false);
     }
