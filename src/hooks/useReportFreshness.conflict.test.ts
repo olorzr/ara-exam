@@ -81,4 +81,30 @@ describe('useReportFreshness 거절 뒤', () => {
       vi.useRealTimers();
     }
   });
+
+  it('거절보다 먼저 시작한 읽기가 늦게 와도 막힘을 풀지 않는다 — 그 뒤에 시작한 읽기만 푼다', async () => {
+    vi.useFakeTimers();
+    try {
+      m.problem.mockResolvedValueOnce({ problem: 'u0' });
+      const hook = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'pre', label: '', seen: { problem: 'u0' } }));
+      await act(async () => { await Promise.resolve(); });
+      let resolveRe: (v: unknown) => void = () => {};
+      m.problem.mockImplementationOnce(() => new Promise((r) => { resolveRe = r; }));
+      let pending: Promise<{ outcome: string }> = Promise.resolve({ outcome: '' });
+      act(() => { pending = hook.result.current.recheck(); });
+      await act(async () => { vi.advanceTimersByTime(FRESHNESS_TIMEOUT_MS); await pending; });
+      act(() => { hook.result.current.markConflict(); });
+      await act(async () => { resolveRe({ problem: 'u0' }); });
+      m.problem.mockRejectedValueOnce(new Error('x'));
+      let r: { outcome: string; needsRead?: boolean } = { outcome: '' };
+      await act(async () => { r = await hook.result.current.recheck(); });
+      expect(r).toMatchObject({ outcome: 'unverified', needsRead: true });
+      m.problem.mockResolvedValueOnce({ problem: 'u0' });
+      await act(async () => { r = await hook.result.current.recheck(); });
+      expect(r.outcome).toBe('ok');
+      expect(hook.result.current.needsRead).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

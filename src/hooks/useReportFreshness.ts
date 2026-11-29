@@ -147,13 +147,15 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
   const arrivedRef = useRef<FreshnessResult | null>(null);
   /** 판을 실은 신고가 거절된 뒤 아직 판을 제대로 못 읽었다 */
   const conflictRef = useRef(false);
+  /** 거절을 받은 순간까지 시작한 읽기의 마지막 차례 — 그보다 늦게 시작한 읽기만 막힘을 푼다(그 전에 시작한 늦은 응답은 거절된 판일 수 있다, 36R) */
+  const conflictSeqRef = useRef(0);
   const [needsRead, setNeedsRead] = useState(false);
   /** 읽기 하나의 결과를 반영 — 더 늦게 시작한 읽기가 이미 반영됐으면 버린다 */
   const apply = (seq: number, probeKey: string, value: ReportFreshness, read: ProbeRead | null) => {
     if (seq <= appliedRef.current) return;
     appliedRef.current = seq;
     // 판을 제대로 읽었다 — 거절 뒤의 막힘을 푼다(늦게 온 읽기여도 화면에 뜨고, 다음 누름은 그 판을 실어 보낸다, 27R)
-    if (read) { conflictRef.current = false; setNeedsRead(false); }
+    if (read && seq > conflictSeqRef.current) { conflictRef.current = false; setNeedsRead(false); }
     const now = read?.token ?? null;
     const next: FreshnessResult = { key: probeKey, value, now, raw: read?.raw, sourceId: read?.sourceId };
     arrivedRef.current = next;
@@ -225,8 +227,10 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
     }
     const now = read?.token ?? null;
     const value = judge(current, read);
-    conflictRef.current = false;
-    setNeedsRead(false);
+    if (seq > conflictSeqRef.current) {
+      conflictRef.current = false;
+      setNeedsRead(false);
+    }
     // 두 읽기가 엇갈렸다 — 늦게 온 열 때 확인이 다른 바뀜을 봤으면 이번 읽기로 덮지 말고 멈춘다(어느 쪽이 새것인지 모른다, 21R)
     const late = lateChange(now);
     if (late) return { outcome: 'moved' as const };
@@ -240,7 +244,10 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
   const value: ReportFreshness = !key ? 'fresh' : result?.key === key ? result.value : 'checking';
   const changedAt = value === 'changed' && result?.now ? result.now : '';
   const unverified = Boolean(key && result?.key === key && result.unverified);
-  const markConflict = useCallback(() => { conflictRef.current = true; }, []);
+  const markConflict = useCallback(() => {
+    conflictRef.current = true;
+    conflictSeqRef.current = seqRef.current;
+  }, []);
   const currentSourceId = key && result?.key === key ? result.sourceId : undefined;
   return { value, recheck, changedAt, unverified, markConflict, needsRead, currentSourceId };
 }
