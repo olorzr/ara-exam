@@ -107,4 +107,31 @@ describe('useReportFreshness 거절 뒤', () => {
       vi.useRealTimers();
     }
   });
+
+  it('거절 뒤 자동 다시 읽기가 도는 사이 누르면, 둘 다 같은 새 판을 읽어도 누름은 한 번 멈춘다', async () => {
+    m.problem.mockResolvedValueOnce({ problem: 'u0' });
+    const hook = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'auto', label: '', seen: { problem: 'u0' } }));
+    await waitFor(() => expect(hook.result.current.value).toBe('fresh'));
+    let resolveAuto: (v: unknown) => void = () => {};
+    let resolveClick: (v: unknown) => void = () => {};
+    m.problem.mockImplementationOnce(() => new Promise((r) => { resolveAuto = r; }));
+    m.problem.mockImplementationOnce(() => new Promise((r) => { resolveClick = r; }));
+    let auto: Promise<{ outcome: string }> = Promise.resolve({ outcome: '' });
+    let click: Promise<{ outcome: string }> = Promise.resolve({ outcome: '' });
+    act(() => { auto = hook.result.current.recheck(false); });
+    act(() => { click = hook.result.current.recheck(); });
+    let outcome = '';
+    await act(async () => {
+      resolveAuto({ problem: 'u1' });
+      await auto;
+      resolveClick({ problem: 'u1' });
+      outcome = (await click).outcome;
+    });
+    expect(outcome).toBe('moved');
+    // 멈추고 안내했으니 다음 누름은 보낸다
+    m.problem.mockResolvedValueOnce({ problem: 'u1' });
+    await act(async () => { outcome = (await hook.result.current.recheck()).outcome; });
+    expect(outcome).toBe('ok');
+  });
+
 });

@@ -84,11 +84,12 @@ export interface RecheckResult {
 export interface ReportFreshnessView {
   value: ReportFreshness;
   /**
-   * 신고를 보내기 직전에 한 번 더 견준다(코덱스 14R — 창을 연 뒤 고쳐진 것은 열 때 확인으로 모른다).
+   * 신고를 보내기 직전에 한 번 더 견준다(코덱스 14R — 창을 연 뒤 고쳐진 것은 열 때 확인으로 모른다). `acknowledge` 를 끄면(거절 뒤
+   * 자동 다시 읽기) 바뀐 것을 화면에 띄우기만 하고 '확인한 판' 은 바꾸지 않는다(43R).
    * @returns `moved` = 창이 아직 보여 주지 않은 새 바뀜, `unverified` = 이번에 처음 확인하지 못함(안내를 띄운다, 18R),
    *   `ok` = 보내도 된다(안 바뀜 · 이미 보여 준 바뀜 · 이미 알린 '확인 못 함'). `ok` 가 아니면 보내지 말고 안내를 보게 한다
    */
-  recheck: () => Promise<RecheckResult>;
+  recheck: (acknowledge?: boolean) => Promise<RecheckResult>;
   /**
    * 판을 실은 신고가 거절됐다 — 판을 한 번 제대로 읽을 때까지는 판 없이 보내지 않는다(다시 확인을 못 읽어도 `ok` 를 주지 않는다, 24R).
    * 거절된 그 판을 판 없이 다시 보내면 선생님이 바뀐 것을 못 본 채 저장된다
@@ -196,8 +197,14 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  const recheckInner = useCallback(async (): Promise<RecheckResult> => {
+  const recheckInner = useCallback(async (acknowledge: boolean): Promise<RecheckResult> => {
     const current = probeOf(target);
+    // 누른 순간의 확인한 판 — 기다리는 사이 다른 확인(거절 뒤 자동 다시 읽기)이 바꿔도 이 값으로 견준다(43R)
+    const ackAtClick = ackRef.current;
+    /** 멈추고 안내한 판을 확인한 판으로 둔다 — 선생님 누름일 때만(자동 다시 읽기는 아무도 안 눌렀다) */
+    const acknowledgeRead = (now: string | null | undefined, raw: ProblemSeen | undefined) => {
+      if (acknowledge) ackRef.current = { now: now ?? null, raw };
+    };
     if (!current) return { outcome: 'ok' as const };
     // 누른 순간 화면에 보이던 판과 그때까지 도착한 읽기 — 기다리는 사이 도착한 것과 가르려고 await 전에 잡는다(15·21R)
     const prev = resultRef.current?.key === current.key ? resultRef.current : null;
@@ -208,7 +215,7 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
     const lateChange = (exceptNow?: string | null) => {
       const late = arrivedRef.current;
       if (!late || late.key !== current.key || late.value === 'fresh') return null;
-      if (late.now === undefined || late.now === ackRef.current?.now || late.now === exceptNow) return null;
+      if (late.now === undefined || late.now === ackAtClick?.now || late.now === exceptNow) return null;
       return late;
     };
     const seq = ++seqRef.current;
@@ -224,14 +231,14 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
       // 다시 확인은 못 읽었어도 기다리는 사이 늦게 바뀜이 왔으면 새 바뀜이다(16·20R) — 멈추고 안내했으니 그 판을 확인한 판으로 둔다
       const lateInCatch = lateChange();
       if (lateInCatch) {
-        ackRef.current = { now: lateInCatch.now ?? null, raw: lateInCatch.raw };
+        acknowledgeRead(lateInCatch.now, lateInCatch.raw);
         return { outcome: 'moved' as const };
       }
       // 이미 '확인 못 함' 을 보이는 중이면 그대로 보낸다 — 판을 안 실어 서버 대조도 건너뛴다(선생님이 안내를 봤다).
       // 단 판을 실은 신고가 거절된 뒤라면 판을 제대로 읽기 전엔 보내지 않는다(24R)
       // 화면에 보인 판을 싣는다 — 읽어서 보여 준 판이 없으면 카드가 보여 준 판(대상의 `seen`). 그사이 바뀌었으면 RPC 가 거절한다(27·28R)
       if (!conflictRef.current && (prev?.value === 'unknown' || prev?.unverified)) {
-        return { outcome: 'ok' as const, seen: ackRef.current?.raw ?? (target.kind === 'problem' ? target.seen : undefined) };
+        return { outcome: 'ok' as const, seen: ackAtClick?.raw ?? (target.kind === 'problem' ? target.seen : undefined) };
       }
       // 확인된 상태(바뀜·머리 줄)는 그대로 두고 '확인 못 함' 만 덧붙여 한 번 멈춘다(18·21R)
       setResult(prev ? { ...prev, unverified: true } : { key: current.key, value: 'unknown' });
@@ -250,23 +257,23 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
     // 두 읽기가 엇갈렸다 — 늦게 온 열 때 확인이 다른 바뀜을 봤으면 이번 읽기로 덮지 말고 멈춘다(어느 쪽이 새것인지 모른다, 21R)
     const late = lateChange(now);
     if (late) {
-      ackRef.current = { now: late.now ?? null, raw: late.raw };
+      acknowledgeRead(late.now, late.raw);
       return { outcome: 'moved' as const };
     }
     apply(seq, current.key, value, read);
     // 확인한 바뀐 판(같은 지금 판)이면 그대로 보낸다 — 아니면 멈추고 안내하고, 그 판을 확인한 판으로 둔다(41R)
-    if (value !== 'fresh' && now !== ackRef.current?.now) {
-      ackRef.current = { now, raw: read?.raw };
+    if (value !== 'fresh' && now !== ackAtClick?.now) {
+      acknowledgeRead(now, read?.raw);
       return { outcome: 'moved' as const };
     }
     return { outcome: 'ok' as const, seen: read?.raw };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  const recheck = useCallback(async () => {
+  const recheck = useCallback(async (acknowledge = true) => {
     inflightRef.current = true;
     try {
-      return await recheckInner();
+      return await recheckInner(acknowledge);
     } finally {
       inflightRef.current = false;
     }

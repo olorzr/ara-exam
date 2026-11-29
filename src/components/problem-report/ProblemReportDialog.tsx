@@ -184,7 +184,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
       if (target.kind === 'problem') {
         // 판 충돌(40001)로 거절됐을 때만 — 일시적 연결 오류면 다음 누름이 보인 판으로 다시 보낸다(서버가 다시 견준다, 31R)
         if (sentSeen && e instanceof ReportSubmitError && e.code === REPORT_CONFLICT_CODE) markConflict();
-        void recheck();
+        void recheck(false); // 띄우기만 — 확인한 판은 선생님이 다시 누를 때 정한다(43R)
       }
     } finally {
       setBusy(false);
