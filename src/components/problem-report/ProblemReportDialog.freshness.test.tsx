@@ -201,4 +201,11 @@ describe('ProblemReportDialog 판 견주기', () => {
     fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
     expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false);
   });
+
+  it('바뀜을 잡았는데 지금 출처·번호를 못 읽는 동안은 머리 줄이 옛 값이라고 밝힌다', async () => {
+    m.state.mockImplementationOnce(() => new Promise(() => {}));
+    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-changed', label: '옛 3번', seen: { problem: 'u-old' } }} />);
+    expect(await screen.findByText(/바뀌기 전 출처·번호/)).toBeTruthy();
+    expect(screen.getByText('옛 3번')).toBeTruthy();
+  });
 });

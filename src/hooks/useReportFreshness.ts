@@ -100,26 +100,37 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
   const [result, setResult] = useState<FreshnessResult | null>(null);
   const resultRef = useRef<FreshnessResult | null>(null);
   resultRef.current = result;
-  /** 보내기 직전 확인이 한 번이라도 읽었으면 그 뒤 도착한 열 때 확인은 버린다 — 더 옛 읽기가 확인된 막힘을 덮지 않게(코덱스 17R) */
-  const recheckedRef = useRef(false);
+  /**
+   * 읽기마다 차례 번호(시작 순)를 붙이고 **더 늦게 시작한 읽기를 반영한 뒤에는 더 일찍 시작한 읽기를 버린다**(17R — 옛 읽기가 확인된
+   * 막힘을 덮지 않게). 기한을 넘긴 읽기도 늦게 오면 반영한다(22R — 버리면 그 바뀜을 끝내 못 보여 준다)
+   */
+  const seqRef = useRef(0);
+  const appliedRef = useRef(0);
   /** 마지막으로 **도착한** 읽기 — 렌더를 거치지 않고 도착하는 순간 적는다(같은 묶음에 갱신되면 resultRef 는 아직 옛 값이다, 20R) */
   const arrivedRef = useRef<FreshnessResult | null>(null);
+  /** 읽기 하나의 결과를 반영 — 더 늦게 시작한 읽기가 이미 반영됐으면 버린다 */
+  const apply = (seq: number, probeKey: string, value: ReportFreshness, now: string | null) => {
+    if (seq <= appliedRef.current) return;
+    appliedRef.current = seq;
+    const next = { key: probeKey, value, now };
+    arrivedRef.current = next;
+    setResult(next);
+  };
+
   useEffect(() => {
     const current = probeOf(target);
     if (!current) return;
     let alive = true;
+    const seq = ++seqRef.current;
     // 기한이 지나면 'unknown' — 그 뒤에 답이 오면 그 값으로 바꾼다(확인된 바뀜·지워짐은 여전히 막는다)
     const timer = window.setTimeout(() => {
       if (alive) setResult((prev) => (prev?.key === current.key ? prev : { key: current.key, value: 'unknown' }));
     }, FRESHNESS_TIMEOUT_MS);
     current.load()
-      .then((now) => {
-        if (!alive || recheckedRef.current) return;
-        const next = { key: current.key, value: judge(current, now), now };
-        arrivedRef.current = next;
-        setResult(next);
+      .then((now) => { if (alive) apply(seq, current.key, judge(current, now), now); })
+      .catch(() => {
+        if (alive && appliedRef.current === 0) setResult((prev) => (prev?.key === current.key ? prev : { key: current.key, value: 'unknown' }));
       })
-      .catch(() => { if (alive) setResult((prev) => (prev?.key === current.key ? prev : { key: current.key, value: 'unknown' })); })
       .finally(() => window.clearTimeout(timer));
     return () => { alive = false; window.clearTimeout(timer); };
     // 대상이 바뀌면(열쇠) 다시 견준다 — 같은 열쇠면 객체가 새로 와도 다시 읽지 않는다
@@ -139,10 +150,16 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
       if (late.now === undefined || late.now === prev?.now || late.now === exceptNow) return null;
       return late;
     };
+    const seq = ++seqRef.current;
+    const loading = current.load();
+    // 기한을 넘긴 뒤에 오면 그때 반영한다 — 다음 누름 전에 바뀜이 화면에 뜬다(22R). 기한 안에 오면 아래가 엇갈림을 먼저 본다
+    let overdue = false;
+    loading.then((late) => { if (overdue) apply(seq, current.key, judge(current, late), late); }).catch(() => undefined);
     let now: string | null;
     try {
-      now = await withDeadline(current.load());
+      now = await withDeadline(loading);
     } catch {
+      overdue = true;
       // 다시 확인은 못 읽었어도 기다리는 사이 늦게 바뀜이 왔으면 새 바뀜이다(16·20R)
       if (lateChange()) return 'moved' as const;
       // 이미 '확인 못 함' 을 보이는 중이면 그대로 보낸다
@@ -155,10 +172,7 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
     // 두 읽기가 엇갈렸다 — 늦게 온 열 때 확인이 다른 바뀜을 봤으면 이번 읽기로 덮지 말고 멈춘다(어느 쪽이 새것인지 모른다, 21R)
     const late = lateChange(now);
     if (late) return 'moved' as const;
-    recheckedRef.current = true;
-    const next = { key: current.key, value, now };
-    arrivedRef.current = next;
-    setResult(next);
+    apply(seq, current.key, value, now);
     // 이미 보여 준 바뀜(같은 지금 판)이면 그대로 보낸다 — 선생님이 안내를 보고 다시 누른 것이다
     return value !== 'fresh' && (prev?.now === undefined || prev.now !== now) ? 'moved' as const : 'ok' as const;
     // eslint-disable-next-line react-hooks/exhaustive-deps

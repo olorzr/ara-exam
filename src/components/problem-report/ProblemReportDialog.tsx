@@ -111,6 +111,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   const headerLabel = fixed && stateView.state && confirmedSource
     ? sourceLabelWithNumber(confirmedSource, stateView.state.number)
     : target.kind !== 'paper' ? target.label : '';
+  const headerStale = target.kind === 'problem' && freshness === 'changed' && !(stateView.state && confirmedSource);
 
   // 태그·출처 신고는 지금 상태를 읽는 동안 기다린다 — 보여 준 값과 실어 보낼 지문이 짝이어야 한다(못 읽었으면 지문 없이 보낸다).
   // 다른 종류는 머리 줄 새로 읽기를 기다리지 않는다 — 그 조회가 멈춰도 신고는 막지 않는다(19R)
@@ -200,7 +201,15 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
               </div>
             ) : (
               <>
-                <p className="text-sm break-keep [overflow-wrap:anywhere] text-gray-700"><VisibleText value={headerLabel} /></p>
+                <p className="text-sm break-keep [overflow-wrap:anywhere] text-gray-700">
+                  <VisibleText value={headerLabel} />
+                  {/* 바뀜을 잡았는데 지금 출처·번호를 아직 못 읽었으면 머리 줄이 옛 값임을 밝힌다(신고는 막지 않는다, 22R) */}
+                  {headerStale && (
+                    <span className="ml-1 text-xs text-amber-700">
+                      ({stateView.loading ? '바뀌기 전 출처·번호 — 지금 값을 읽는 중' : '바뀌기 전 출처·번호예요'})
+                    </span>
+                  )}
+                </p>
                 {/* 판 견주기는 창을 연 뒤에 끝난다 — 안내 구역을 늘 붙여 두어 초점을 옮기지 않고 읽히게(코덱스 6R) */}
                 <div aria-live="polite" className="space-y-2">
                   {itemStale && (

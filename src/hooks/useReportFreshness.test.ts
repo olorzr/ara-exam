@@ -194,4 +194,28 @@ describe('useReportFreshness', () => {
       vi.useRealTimers();
     }
   });
+
+  it('기한을 넘긴 보내기 직전 확인도 늦게 오면 반영해 바뀜을 보인다 — 다음 누름의 실패는 한 번 멈춘다', async () => {
+    vi.useFakeTimers();
+    try {
+      m.problem.mockResolvedValueOnce({ problem: 'u0' });
+      const hook = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'late-re', label: '', seen: { problem: 'u0' } }));
+      await act(async () => { await Promise.resolve(); });
+      expect(hook.result.current.value).toBe('fresh');
+      let resolveRe: (v: unknown) => void = () => {};
+      m.problem.mockImplementationOnce(() => new Promise((r) => { resolveRe = r; }));
+      let pending: Promise<string> = Promise.resolve('ok');
+      act(() => { pending = hook.result.current.recheck(); });
+      let outcome = '';
+      await act(async () => { vi.advanceTimersByTime(FRESHNESS_TIMEOUT_MS); outcome = await pending; });
+      expect(outcome).toBe('unverified');
+      await act(async () => { resolveRe({ problem: 'u1' }); });
+      expect(hook.result.current.value).toBe('changed');
+      m.problem.mockRejectedValueOnce(new Error('x'));
+      await act(async () => { outcome = await hook.result.current.recheck(); });
+      expect(outcome).toBe('unverified');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
