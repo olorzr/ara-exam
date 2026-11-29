@@ -317,4 +317,20 @@ describe('useReportFreshness', () => {
       vi.useRealTimers();
     }
   });
+
+  it('확인 실패로 보낼 때 읽어서 보여 준 판이 없으면 카드가 보여 준 판을 싣는다(서버가 견준다)', async () => {
+    vi.useFakeTimers();
+    try {
+      m.problem.mockImplementationOnce(() => new Promise(() => {}));
+      const hook = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'card-seen', label: '', seen: { problem: 'u0', source: 's0' } }));
+      act(() => { vi.advanceTimersByTime(FRESHNESS_TIMEOUT_MS); });
+      expect(hook.result.current.value).toBe('unknown');
+      m.problem.mockRejectedValueOnce(new Error('x'));
+      let r: { outcome: string; seen?: unknown } = { outcome: '' };
+      await act(async () => { r = await hook.result.current.recheck(); });
+      expect(r).toEqual({ outcome: 'ok', seen: { problem: 'u0', source: 's0' } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

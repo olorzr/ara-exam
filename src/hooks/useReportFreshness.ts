@@ -201,8 +201,10 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
       if (lateChange()) return { outcome: 'moved' as const };
       // 이미 '확인 못 함' 을 보이는 중이면 그대로 보낸다 — 판을 안 실어 서버 대조도 건너뛴다(선생님이 안내를 봤다).
       // 단 판을 실은 신고가 거절된 뒤라면 판을 제대로 읽기 전엔 보내지 않는다(24R)
-      // 화면에 보인 판이 있으면 그 판을 싣는다 — 그사이 또 바뀌었으면 RPC 가 거절한다(27R)
-      if (!conflictRef.current && (prev?.value === 'unknown' || prev?.unverified)) return { outcome: 'ok' as const, seen: prev?.raw };
+      // 화면에 보인 판을 싣는다 — 읽어서 보여 준 판이 없으면 카드가 보여 준 판(대상의 `seen`). 그사이 바뀌었으면 RPC 가 거절한다(27·28R)
+      if (!conflictRef.current && (prev?.value === 'unknown' || prev?.unverified)) {
+        return { outcome: 'ok' as const, seen: prev?.raw ?? (target.kind === 'problem' ? target.seen : undefined) };
+      }
       // 확인된 상태(바뀜·머리 줄)는 그대로 두고 '확인 못 함' 만 덧붙여 한 번 멈춘다(18·21R)
       setResult(prev ? { ...prev, unverified: true } : { key: current.key, value: 'unknown' });
       return conflictRef.current ? { outcome: 'unverified' as const, needsRead: true } : { outcome: 'unverified' as const };
