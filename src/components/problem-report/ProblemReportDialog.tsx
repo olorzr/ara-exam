@@ -123,7 +123,8 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
     setBusy(true);
     try {
       // 창을 연 사이 바뀐 것이 있으면 보내지 않고 안내를 보게 한다(쓰던 글은 그대로 — 확인하고 다시 누르면 보낸다)
-      const outcome = await recheck();
+      const checked = await recheck();
+      const { outcome } = checked;
       if (outcome === 'unverified') {
         toast.warning('그사이 바뀌었는지 확인하지 못했어요. 창의 안내를 보고 다시 누르면 그대로 신고돼요.');
         return;
@@ -141,6 +142,8 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
           : target.kind === 'paperItem' ? { paperItemId: target.itemId, paperRevision: target.revision }
             : { paperItemId: itemId, paperRevision: target.revision }),
         ...(showsState && stateView.state ? { stateToken: stateView.state.token } : {}),
+        // 선생님이 확인한 판 — RPC 가 스냅샷과 같은 SELECT 에서 다시 견준다(마지막 확인과 저장 사이 틈, sql/118)
+        ...(target.kind === 'problem' && checked.seen ? { seen: checked.seen } : {}),
       });
       const notified = await notifyProblemReport(id);
       if (notified === 'reached') toast.success('신고했어요. 원장님께 알렸어요.');
@@ -150,6 +153,8 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
       toast.error(e instanceof Error ? e.message : '신고하지 못했어요.');
       // 그사이 태그·출처가 바뀌어 거절됐으면 바뀐 값을 다시 띄운다(쓰던 글은 그대로 — 확인하고 다시 누르면 된다)
       if (showsState) stateView.reload();
+      // 판이 달라 거절됐으면 바뀐 것을 창에 띄운다 — 확인하고 다시 누르면 새 판으로 보낸다(sql/118)
+      if (target.kind === 'problem') void recheck();
     } finally {
       setBusy(false);
     }

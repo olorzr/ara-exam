@@ -74,20 +74,20 @@ describe('useReportFreshness', () => {
     await waitFor(() => expect(hook.result.current.value).toBe('fresh'));
     m.problem.mockResolvedValue({ problem: 'u1', source: 's1', passage: 'g1' });
     let outcome = '';
-    await act(async () => { outcome = await hook.result.current.recheck(); });
+    await act(async () => { outcome = (await hook.result.current.recheck()).outcome; });
     expect(outcome).toBe('moved');
     expect(hook.result.current.value).toBe('changed');
-    await act(async () => { outcome = await hook.result.current.recheck(); });
+    await act(async () => { outcome = (await hook.result.current.recheck()).outcome; });
     expect(outcome).toBe('ok'); // 안내를 보고 다시 누른 것
     // 다시 확인을 못 읽으면 처음엔 '확인 못 함' 을 보이고 멈춘다, 다음 누름은 보낸다
     m.problem.mockRejectedValueOnce(new Error('x'));
-    await act(async () => { outcome = await hook.result.current.recheck(); });
+    await act(async () => { outcome = (await hook.result.current.recheck()).outcome; });
     expect(outcome).toBe('unverified');
     // 확인된 바뀜은 그대로 두고(머리 줄이 옛 값으로 돌아가지 않게) '확인 못 함' 만 덧붙인다(21R)
     expect(hook.result.current.value).toBe('changed');
     expect(hook.result.current.unverified).toBe(true);
     m.problem.mockRejectedValueOnce(new Error('x'));
-    await act(async () => { outcome = await hook.result.current.recheck(); });
+    await act(async () => { outcome = (await hook.result.current.recheck()).outcome; });
     expect(outcome).toBe('ok');
     m.problem.mockResolvedValue({ problem: 'u1', source: 's1', passage: 'g1' });
   });
@@ -102,12 +102,12 @@ describe('useReportFreshness', () => {
       expect(hook.result.current.value).toBe('unknown');
       let resolveRe: (v: unknown) => void = () => {};
       m.problem.mockImplementationOnce(() => new Promise((r) => { resolveRe = r; }));
-      let pending: Promise<string> = Promise.resolve('ok');
+      let pending: Promise<{ outcome: string }> = Promise.resolve({ outcome: 'ok' });
       act(() => { pending = hook.result.current.recheck(); });
       await act(async () => { resolveOpen({ problem: 'u1' }); });
       expect(hook.result.current.value).toBe('changed');
       let outcome = '';
-      await act(async () => { resolveRe({ problem: 'u1' }); outcome = await pending; });
+      await act(async () => { resolveRe({ problem: 'u1' }); outcome = (await pending).outcome; });
       expect(outcome).toBe('moved');
     } finally {
       vi.useRealTimers();
@@ -123,11 +123,11 @@ describe('useReportFreshness', () => {
       act(() => { vi.advanceTimersByTime(FRESHNESS_TIMEOUT_MS); });
       let rejectRe: (e: unknown) => void = () => {};
       m.problem.mockImplementationOnce(() => new Promise((_r, j) => { rejectRe = j; }));
-      let pending: Promise<string> = Promise.resolve('ok');
+      let pending: Promise<{ outcome: string }> = Promise.resolve({ outcome: 'ok' });
       act(() => { pending = hook.result.current.recheck(); });
       await act(async () => { resolveOpen({ problem: 'u1' }); });
       let outcome = '';
-      await act(async () => { rejectRe(new Error('x')); outcome = await pending; });
+      await act(async () => { rejectRe(new Error('x')); outcome = (await pending).outcome; });
       expect(outcome).toBe('moved');
     } finally {
       vi.useRealTimers();
@@ -160,13 +160,13 @@ describe('useReportFreshness', () => {
       act(() => { vi.advanceTimersByTime(FRESHNESS_TIMEOUT_MS); });
       let rejectRe: (e: unknown) => void = () => {};
       m.problem.mockImplementationOnce(() => new Promise((_r, j) => { rejectRe = j; }));
-      let pending: Promise<string> = Promise.resolve('ok');
+      let pending: Promise<{ outcome: string }> = Promise.resolve({ outcome: 'ok' });
       act(() => { pending = hook.result.current.recheck(); });
       let outcome = '';
       await act(async () => {
         resolveOpen({ problem: 'u1' });
         rejectRe(new Error('x'));
-        outcome = await pending;
+        outcome = (await pending).outcome;
       });
       expect(outcome).toBe('moved');
     } finally {
@@ -183,11 +183,11 @@ describe('useReportFreshness', () => {
       act(() => { vi.advanceTimersByTime(FRESHNESS_TIMEOUT_MS); });
       let resolveRe: (v: unknown) => void = () => {};
       m.problem.mockImplementationOnce(() => new Promise((r) => { resolveRe = r; }));
-      let pending: Promise<string> = Promise.resolve('ok');
+      let pending: Promise<{ outcome: string }> = Promise.resolve({ outcome: 'ok' });
       act(() => { pending = hook.result.current.recheck(); });
       await act(async () => { resolveOpen({ problem: 'u1' }); });
       let outcome = '';
-      await act(async () => { resolveRe({ problem: 'u0' }); outcome = await pending; });
+      await act(async () => { resolveRe({ problem: 'u0' }); outcome = (await pending).outcome; });
       expect(outcome).toBe('moved');
       expect(hook.result.current.value).toBe('changed');
     } finally {
@@ -204,16 +204,50 @@ describe('useReportFreshness', () => {
       expect(hook.result.current.value).toBe('fresh');
       let resolveRe: (v: unknown) => void = () => {};
       m.problem.mockImplementationOnce(() => new Promise((r) => { resolveRe = r; }));
-      let pending: Promise<string> = Promise.resolve('ok');
+      let pending: Promise<{ outcome: string }> = Promise.resolve({ outcome: 'ok' });
       act(() => { pending = hook.result.current.recheck(); });
       let outcome = '';
-      await act(async () => { vi.advanceTimersByTime(FRESHNESS_TIMEOUT_MS); outcome = await pending; });
+      await act(async () => { vi.advanceTimersByTime(FRESHNESS_TIMEOUT_MS); outcome = (await pending).outcome; });
       expect(outcome).toBe('unverified');
       await act(async () => { resolveRe({ problem: 'u1' }); });
       expect(hook.result.current.value).toBe('changed');
       m.problem.mockRejectedValueOnce(new Error('x'));
-      await act(async () => { outcome = await hook.result.current.recheck(); });
+      await act(async () => { outcome = (await hook.result.current.recheck()).outcome; });
       expect(outcome).toBe('unverified');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('보내기 직전 확인이 ok 면 화면이 본 칸만 고른 판들을 돌려준다(RPC 에 싣는다)', async () => {
+    m.problem.mockResolvedValue({ problem: 'u0', source: 's0', passage: 'g0' });
+    const hook = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'raw', label: '', seen: { problem: 'u0', source: 's0' } }));
+    await waitFor(() => expect(hook.result.current.value).toBe('fresh'));
+    let result: { outcome: string; seen?: unknown } = { outcome: '' };
+    await act(async () => { result = await hook.result.current.recheck(); });
+    expect(result).toEqual({ outcome: 'ok', seen: { problem: 'u0', source: 's0' } });
+    m.problem.mockResolvedValue({ problem: 'u1', source: 's1', passage: 'g1' });
+  });
+
+  it('같은 판을 늦게 확인했을 뿐이면 다시 누르면 보냄 표시를 지킨다', async () => {
+    vi.useFakeTimers();
+    try {
+      m.problem.mockResolvedValueOnce({ problem: 'u0' });
+      const hook = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'keep', label: '', seen: { problem: 'u0' } }));
+      await act(async () => { await Promise.resolve(); });
+      let resolveRe: (v: unknown) => void = () => {};
+      m.problem.mockImplementationOnce(() => new Promise((r) => { resolveRe = r; }));
+      let pending: Promise<{ outcome: string }> = Promise.resolve({ outcome: 'ok' });
+      act(() => { pending = hook.result.current.recheck(); });
+      let outcome = '';
+      await act(async () => { vi.advanceTimersByTime(FRESHNESS_TIMEOUT_MS); outcome = (await pending).outcome; });
+      expect(outcome).toBe('unverified');
+      await act(async () => { resolveRe({ problem: 'u0' }); });
+      expect(hook.result.current.unverified).toBe(true);
+      m.problem.mockImplementationOnce(() => new Promise(() => {}));
+      act(() => { pending = hook.result.current.recheck(); });
+      await act(async () => { vi.advanceTimersByTime(FRESHNESS_TIMEOUT_MS); outcome = (await pending).outcome; });
+      expect(outcome).toBe('ok');
     } finally {
       vi.useRealTimers();
     }

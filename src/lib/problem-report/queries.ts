@@ -22,6 +22,8 @@ export interface ReportInput {
   problemId?: string;
   /** 태그·출처 신고면 창이 보여 준 지금 상태의 지문(`ReportState.token`) — 굳힐 값과 다르면 RPC 가 거절한다(sql/114) */
   stateToken?: string;
+  /** 문제 은행 문항이면 선생님이 확인한 판들 — RPC 가 스냅샷과 같은 SELECT 에서 견줘 다르면 거절한다(sql/118) */
+  seen?: ProblemSeen;
 }
 
 /**
@@ -38,6 +40,7 @@ export async function submitProblemReport(input: ReportInput): Promise<string> {
     p_paper_item_id: input.paperItemId ?? null,
     p_paper_revision: input.paperRevision ?? null,
     p_state_token: input.stateToken ?? null,
+    p_seen: input.seen ?? null,
   });
   if (error) throw new Error(error.message);
   if (typeof data !== 'string') throw new Error('신고를 저장하지 못했어요.');

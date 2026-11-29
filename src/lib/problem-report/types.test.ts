@@ -10,12 +10,13 @@ import {
 const snap = (over: Partial<PaperItemSnapshot> = {}) => ({ stem_html: '<p>물음</p>', number: 17, ...over }) as PaperItemSnapshot;
 
 describe('신고 종류', () => {
-  it('종류 값은 sql/114(정식 정의)의 표 CHECK · 신고 RPC 목록과 같다', () => {
+  it('종류 값은 sql/114 의 표 CHECK · sql/118(신고 RPC 정식 정의)의 목록과 같다', () => {
     const sql = readFileSync(join(process.cwd(), 'sql/114_problem_report_tag_source_categories.sql'), 'utf8');
+    const rpcSql = readFileSync(join(process.cwd(), 'sql/118_problem_report_seen_revision.sql'), 'utf8');
     const values = (list: string) => list.split(',').map((s) => s.trim().replace(/'/g, ''));
     const expected = REPORT_CATEGORIES.map((c) => c.value);
     const check = /problem_reports_category_check\s+CHECK \(category IN \(([^)]*)\)\)/.exec(sql)?.[1] ?? '';
-    const rpc = /p_category NOT IN \(([^)]*)\)/.exec(sql)?.[1] ?? '';
+    const rpc = /p_category NOT IN \(([^)]*)\)/.exec(rpcSql)?.[1] ?? '';
     expect(values(check)).toEqual(expected);
     expect(values(rpc)).toEqual(expected);
     expect(expected.at(-1)).toBe('other');

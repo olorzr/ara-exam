@@ -62,8 +62,8 @@ describe('submitProblemReport', () => {
     await submitProblemReport({ category: 'answer', note: '정답', paperItemId: 'i1', paperRevision: 'rev' });
     await submitProblemReport({ category: 'text', note: '', problemId: 'p1', stateToken: 'tok' });
     expect(m.rpc).toEqual([
-      ['report_problem', { p_category: 'answer', p_note: '정답', p_problem_id: null, p_paper_item_id: 'i1', p_paper_revision: 'rev', p_state_token: null }],
-      ['report_problem', { p_category: 'text', p_note: '', p_problem_id: 'p1', p_paper_item_id: null, p_paper_revision: null, p_state_token: 'tok' }],
+      ['report_problem', { p_category: 'answer', p_note: '정답', p_problem_id: null, p_paper_item_id: 'i1', p_paper_revision: 'rev', p_state_token: null, p_seen: null }],
+      ['report_problem', { p_category: 'text', p_note: '', p_problem_id: 'p1', p_paper_item_id: null, p_paper_revision: null, p_state_token: 'tok', p_seen: null }],
     ]);
   });
 

@@ -25,6 +25,16 @@
 -- 멱등: 칸은 IF NOT EXISTS, 제약은 지우고 다시 만들고, 함수는 옛 다섯 서명을 지운 뒤 여섯 서명을 CREATE OR REPLACE.
 -- =============================================
 
+-- ⚠️ sql/118(2026-11-29)이 report_problem 을 인자 일곱으로 바꿨다 — 그 DB 에서 이 파일을 다시 돌리면 옛 여섯 서명이 오버로드로
+--   되살아나 PostgREST 가 못 고른다. 그래서 여기서 멈춘다(정식 정의는 sql/118). 종류 CHECK 를 다시 걸어야 하면 sql/118 을 돌린다.
+DO $guard$
+BEGIN
+  IF to_regprocedure('exam.report_problem(text,text,uuid,uuid,timestamptz,text,jsonb)') IS NOT NULL THEN
+    RAISE EXCEPTION 'sql/114: sql/118 이 적용된 DB 다 — report_problem 정식 정의는 sql/118. 이 파일을 다시 돌리지 말 것';
+  END IF;
+END
+$guard$;
+
 -- 정의는 한 트랜잭션으로 커밋한 **뒤에** 검증한다(코덱스 3R) — 검증이 실제 문제지 행을 FOR SHARE 로 잡는 동안 표 잠금(ALTER TABLE)을
 -- 들고 있으면, 그 문제지에서 항목을 지우는 선생님(문제지 행 잠금 → 신고 참조 SET NULL 로 이 표를 기다림)과 교착해 한쪽이 죽는다.
 BEGIN;

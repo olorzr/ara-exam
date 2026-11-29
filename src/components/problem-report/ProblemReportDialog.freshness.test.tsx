@@ -208,4 +208,18 @@ describe('ProblemReportDialog 판 견주기', () => {
     expect(await screen.findByText(/바뀌기 전 출처·번호/)).toBeTruthy();
     expect(screen.getByText('옛 3번')).toBeTruthy();
   });
+
+  it('확인한 판을 신고에 싣고, 서버가 판이 달라 거절하면 바뀐 것을 창에 띄운다', async () => {
+    let rev = 'u-old';
+    revisions.impl = async () => ({ problem: rev, source: 's1', passage: null });
+    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-srv', label: '3번', seen: { problem: 'u-old', source: 's1' } }} />);
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false));
+    m.submit.mockImplementationOnce(async () => { rev = 'u-new'; throw new Error('이 문항이 방금 다른 곳에서 바뀌었어요.'); });
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(m.submit).toHaveBeenCalled());
+    expect(m.submit.mock.calls[0][0]).toMatchObject({ problemId: 'p-srv', seen: { problem: 'u-old', source: 's1' } });
+    expect(await screen.findByText(/고쳐졌어요/)).toBeTruthy();
+    revisions.impl = null;
+  });
 });
