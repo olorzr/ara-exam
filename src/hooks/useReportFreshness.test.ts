@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 const m = vi.hoisted(() => ({
@@ -7,7 +7,7 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/problem-report/queries', () => ({ fetchPaperRevision: m.paper, fetchProblemRevisions: m.problem }));
 
-const { useReportFreshness } = await import('./useReportFreshness');
+const { FRESHNESS_TIMEOUT_MS, useReportFreshness } = await import('./useReportFreshness');
 
 describe('useReportFreshness', () => {
   it('문제지 번호판·판 없는 문항은 견주지 않는다', () => {
@@ -50,5 +50,21 @@ describe('useReportFreshness', () => {
     m.paper.mockResolvedValueOnce(null);
     const missing = renderHook(() => useReportFreshness({ kind: 'paperItem', paperId: 'gone', itemId: 'i', revision: 'r', problemId: null, label: '' }));
     await waitFor(() => expect(missing.result.current).toBe('stale'));
+  });
+
+  it('확인이 멈추면 기한 뒤 unknown(막지 않는다), 늦게 온 답이 바뀜이면 그 값으로 바꾼다', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolve: (v: unknown) => void = () => {};
+      m.problem.mockImplementationOnce(() => new Promise((r) => { resolve = r; }));
+      const hook = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'slow', label: '', seen: { problem: 'u0' } }));
+      expect(hook.result.current).toBe('checking');
+      act(() => { vi.advanceTimersByTime(FRESHNESS_TIMEOUT_MS); });
+      expect(hook.result.current).toBe('unknown');
+      await act(async () => { resolve(null); });
+      expect(hook.result.current).toBe('gone');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

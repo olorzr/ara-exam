@@ -15,6 +15,9 @@ import { seenKeys, seenToken, type ReportTarget } from '@/lib/problem-report/rep
  */
 export type ReportFreshness = 'checking' | 'fresh' | 'stale' | 'changed' | 'gone' | 'unknown';
 
+/** 판 확인 기한 — 넘으면 못 읽은 것으로 보고 막지 않는다(멈춘 요청이 신고 단추를 영영 잠그지 않게, 코덱스 11R) */
+export const FRESHNESS_TIMEOUT_MS = 5000;
+
 interface Probe {
   load: () => Promise<string | null>;
   seen: string;
@@ -64,10 +67,15 @@ export function useReportFreshness(target: ReportTarget): ReportFreshness {
     const current = probeOf(target);
     if (!current) return;
     let alive = true;
+    // 기한이 지나면 'unknown' — 그 뒤에 답이 오면 그 값으로 바꾼다(확인된 바뀜·지워짐은 여전히 막는다)
+    const timer = window.setTimeout(() => {
+      if (alive) setResult((prev) => (prev?.key === current.key ? prev : { key: current.key, value: 'unknown' }));
+    }, FRESHNESS_TIMEOUT_MS);
     current.load()
       .then((now) => { if (alive) setResult({ key: current.key, value: judge(current, now) }); })
-      .catch(() => { if (alive) setResult({ key: current.key, value: 'unknown' }); });
-    return () => { alive = false; };
+      .catch(() => { if (alive) setResult({ key: current.key, value: 'unknown' }); })
+      .finally(() => window.clearTimeout(timer));
+    return () => { alive = false; window.clearTimeout(timer); };
     // 대상이 바뀌면(열쇠) 다시 견준다 — 같은 열쇠면 객체가 새로 와도 다시 읽지 않는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
