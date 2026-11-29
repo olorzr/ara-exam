@@ -1,0 +1,53 @@
+import { act, renderHook } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+const m = vi.hoisted(() => ({
+  submit: vi.fn<(...args: unknown[]) => Promise<string>>(async () => 'r1'),
+  announce: vi.fn(async () => undefined),
+}));
+class FakeSubmitError extends Error { code: string; constructor(msg: string, code: string) { super(msg); this.code = code; } }
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
+vi.mock('@/lib/problem-report/queries', () => ({ submitProblemReport: m.submit, ReportSubmitError: FakeSubmitError }));
+vi.mock('@/components/problem-report/report-submit', () => ({
+  announceReport: m.announce,
+  isUnknownOutcome: (e: unknown) => !(e instanceof FakeSubmitError && e.code !== ''),
+}));
+
+const { usePendingReport } = await import('./usePendingReport');
+const input = { category: 'answer' as const, note: '처음 글', problemId: 'p1', requestId: 'req-1' };
+
+describe('usePendingReport', () => {
+  it('남은 저장이 없으면 false', async () => {
+    const { result } = renderHook(() => usePendingReport(vi.fn()));
+    let r: boolean | null = null;
+    await act(async () => { r = await result.current.settle(); });
+    expect(r).toBe(false);
+  });
+
+  it('보낸 그대로 다시 보내 저장돼 있었으면 알리고 닫는다', async () => {
+    const onClose = vi.fn();
+    const { result } = renderHook(() => usePendingReport(onClose));
+    act(() => { result.current.remember(input); });
+    let r: boolean | null = null;
+    await act(async () => { r = await result.current.settle(); });
+    expect(r).toBe(true);
+    expect(m.submit).toHaveBeenLastCalledWith(input);
+    expect(m.announce).toHaveBeenCalledWith('r1', true);
+    expect(onClose).toHaveBeenCalled();
+    expect(result.current.pending).toBeNull();
+  });
+
+  it('또 결과를 모르면 null 이고 남긴다, 서버가 답했으면(저장 안 됨) false 이고 지운다', async () => {
+    const { result } = renderHook(() => usePendingReport(vi.fn()));
+    act(() => { result.current.remember(input); });
+    m.submit.mockRejectedValueOnce(new FakeSubmitError('끊김', ''));
+    let r: boolean | null = false;
+    await act(async () => { r = await result.current.settle(); });
+    expect(r).toBeNull();
+    expect(result.current.pending).toEqual(input);
+    m.submit.mockRejectedValueOnce(new FakeSubmitError('거절', '40001'));
+    await act(async () => { r = await result.current.settle(); });
+    expect(r).toBe(false);
+    expect(result.current.pending).toBeNull();
+  });
+});

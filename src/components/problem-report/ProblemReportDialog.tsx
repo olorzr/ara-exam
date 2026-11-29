@@ -9,16 +9,18 @@ import { sourceLabelWithNumber } from '@/lib/problem-bank/source-label';
 import { useReportFreshness } from '@/hooks/useReportFreshness';
 import { useReportState } from '@/hooks/useReportState';
 import { categoryShowsState, reportSourceInput } from '@/lib/problem-report/display';
-import { notifyProblemReport } from '@/lib/problem-report/notify-client';
 import {
-  REPORT_CONFLICT_CODE, ReportSubmitError, countOpenReports, fetchPaperItemRefs, submitProblemReport, type PaperItemRef,
+  REPORT_CONFLICT_CODE, ReportSubmitError, countOpenReports, fetchPaperItemRefs, submitProblemReport,
+  type PaperItemRef, type ReportInput,
 } from '@/lib/problem-report/queries';
 import {
-  REPORT_CATEGORIES, REPORT_NOTE_MAX, isReportCategory, reportExcerpt, reportNotePlaceholder, type ReportCategory,
+  REPORT_CATEGORIES, REPORT_NOTE_MAX, isReportCategory, reportNotePlaceholder, type ReportCategory,
 } from '@/lib/problem-report/types';
 import ReportCurrentState from './ReportCurrentState';
+import ReportItemPicker from './ReportItemPicker';
+import { announceReport, isUnknownOutcome } from './report-submit';
+import { usePendingReport } from '@/hooks/usePendingReport';
 import ReportFreshnessNotices from './ReportFreshnessNotices';
-import ReportNumberGrid from './ReportNumberGrid';
 import ReportOriginalPage from './ReportOriginalPage';
 import { VisibleText } from './ReportValueParts';
 import { isPinchZoomed } from '@/hooks/useVisualViewportAnchor';
@@ -125,12 +127,20 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   const ready = category !== '' && !stale && !itemStale && !problemGone && freshness !== 'checking' && (fixed || picked !== null)
     && (category !== 'other' || note.trim() !== '') && !(showsState && stateView.loading);
 
+  /** 결과를 모르는 채 남은 저장 — 다음 누름이 판 확인보다 먼저 그대로 다시 보낸다(같은 요청 번호라 서버가 처음 신고를 돌려준다, 38R) */
+  const { pending, remember, settle: settlePending } = usePendingReport(onClose);
+
   const submit = async () => {
-    if (!ready || busy) return;
+    if ((!ready && !pending) || busy) return;
     setBusy(true);
     /** 이번에 실어 보낸 판 — 거절되면 그 사실을 기억한다 */
     let sentSeen: ProblemSeen | undefined;
+    /** 이번에 보낸 내용 — 결과를 모르는 채 끊기면 그대로 남긴다 */
+    let sent: ReportInput | null = null;
     try {
+      const settled = await settlePending();
+      if (settled !== false) return;
+      if (!ready) return;
       // 창을 연 사이 바뀐 것이 있으면 보내지 않고 안내를 보게 한다(쓰던 글은 그대로 — 확인하고 다시 누르면 보낸다)
       const checked = await recheck();
       const { outcome } = checked;
@@ -148,7 +158,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
         setOriginRound((n) => n + 1);
         return;
       }
-      const id = await submitProblemReport({
+      sent = {
         category, note: note.trim(),
         ...(target.kind === 'problem' ? { problemId: target.problemId }
           : target.kind === 'paperItem' ? { paperItemId: target.itemId, paperRevision: target.revision }
@@ -157,13 +167,14 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
         // 선생님이 확인한 판 — RPC 가 스냅샷과 같은 SELECT 에서 다시 견준다(마지막 확인과 저장 사이 틈, sql/118)
         ...(sentSeen ? { seen: sentSeen } : {}),
         requestId,
-      });
-      const notified = await notifyProblemReport(id);
-      if (notified === 'reached') toast.success('신고했어요. 원장님께 알렸어요.');
-      else toast.warning('신고는 저장됐어요. 원장님께 알림은 못 보냈어요(오류 신고 목록에 남아 있어요).');
+      };
+      const id = await submitProblemReport(sent);
+      await announceReport(id);
       onClose();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : '신고하지 못했어요.');
+      // 저장됐는지 모른다 — 보낸 내용을 그대로 남겨 다음 누름이 먼저 확정한다(고친 내용을 같은 번호로 보내지 않게, 38R)
+      if (sent && isUnknownOutcome(e)) remember(sent);
       // 그사이 태그·출처가 바뀌어 거절됐으면 바뀐 값을 다시 띄운다(쓰던 글은 그대로 — 확인하고 다시 누르면 된다)
       if (showsState) stateView.reload();
       // 판이 달라 거절됐으면 바뀐 것을 창에 띄운다 — 확인하고 다시 누르면 새 판으로 보낸다(sql/118).
@@ -195,33 +206,10 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
         >
           <div className="min-w-0 space-y-3 sm:col-start-1">
             {target.kind === 'paper' ? (
-              <div className="space-y-1 text-sm">
-                <span className="text-gray-600">몇 번 문항인가요?</span>
-                {items === null ? (
-                  <p className="text-gray-400">문항을 불러오는 중…</p>
-                ) : stale ? (
-                  <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                    이 문제지가 다른 곳에서 바뀌었어요. 화면을 새로 고친 뒤 다시 신고해 주세요 — 번호가 달라졌을 수 있어요.
-                  </p>
-                ) : items.length === 0 ? (
-                  <p className="text-gray-400">이 문제지에 문항이 없어요.</p>
-                ) : (
-                  <ReportNumberGrid items={items} value={itemId} onChange={setItemId} disabled={busy} />
-                )}
-                {/* 고른 문항을 글로 확인 — 종이의 번호와 맞는지 발문 앞부분으로 본다 */}
-                <div aria-live="polite" className="text-xs break-keep [overflow-wrap:anywhere] text-gray-500">
-                  {picked && (
-                    <>
-                      <p className="font-semibold text-gray-700">
-                        {/* 발문 앞부분은 그대로(드러내면 옛한글·이모지 조합이 깨진다), 방향 제어는 <bdi> 안에 가둔다 */}
-                        {pickedNo}번{reportExcerpt(picked.snapshot) ? <> · <bdi>{reportExcerpt(picked.snapshot)}</bdi></> : null}
-                      </p>
-                      {/* 출처 줄도 드러내 그린다 — 방향 제어 글자가 남으면 뒤의 번호가 뒤집혀 보인다(Stop 게이트) */}
-                      <p>원본: <VisibleText value={pickedOriginLabel} /></p>
-                    </>
-                  )}
-                </div>
-              </div>
+              <ReportItemPicker
+                items={items} stale={stale} itemId={itemId} onChange={setItemId} busy={busy}
+                picked={picked} pickedNo={pickedNo} pickedOriginLabel={pickedOriginLabel}
+              />
             ) : (
               <>
                 <p className="text-sm break-keep [overflow-wrap:anywhere] text-gray-700">
@@ -289,7 +277,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
           </div>
           <DialogFooter className="sm:col-span-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={busy}>취소</Button>
-            <Button type="submit" disabled={busy || !ready}>{busy ? '신고하는 중…' : '신고하기'}</Button>
+            <Button type="submit" disabled={busy || (!ready && !pending)}>{busy ? '신고하는 중…' : '신고하기'}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
