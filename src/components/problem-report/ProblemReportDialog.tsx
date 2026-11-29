@@ -209,7 +209,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
           <div className="min-w-0 space-y-3 sm:col-start-1">
             {target.kind === 'paper' ? (
               <ReportItemPicker
-                items={items} stale={stale} itemId={itemId} onChange={setItemId} busy={busy}
+                items={items} stale={stale} itemId={itemId} onChange={setItemId} busy={busy || pending !== null}
                 picked={picked} pickedNo={pickedNo} pickedOriginLabel={pickedOriginLabel}
               />
             ) : (

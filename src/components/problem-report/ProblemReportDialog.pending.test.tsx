@@ -110,4 +110,15 @@ describe('ProblemReportDialog 결과를 모르는 저장', () => {
     expect(third.note).toBe('고친 글');
     expect(third.requestId).not.toBe((m.submit.mock.calls[0][0] as { requestId: string }).requestId);
   });
+
+  it('문제지에서 결과를 모르는 저장이 남은 동안은 번호판을 잠근다(다시 보내기는 처음 고른 번호를 보낸다)', async () => {
+    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'paper', paperId: 'paper1', revision: 'rev-now' }} />);
+    await screen.findByRole('radiogroup', { name: '신고할 문항 번호' });
+    fireEvent.click(screen.getByRole('radio', { name: '2번' }));
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
+    m.submit.mockRejectedValueOnce(new ReportSubmitError('Failed to fetch', ''));
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '앞의 신고 다시 보내기' })).toHaveProperty('disabled', false));
+    expect(screen.getByRole('radio', { name: '1번' })).toHaveProperty('disabled', true);
+  });
 });
