@@ -37,7 +37,8 @@ LOCK TABLE exam.problem_reports IN ACCESS EXCLUSIVE MODE;
 DO $guard$
 BEGIN
   IF to_regprocedure('exam.report_problem(text,text,uuid,uuid,timestamptz,text,jsonb)') IS NOT NULL
-     OR to_regprocedure('exam.report_problem(text,text,uuid,uuid,timestamptz,text,jsonb,uuid)') IS NOT NULL THEN
+     OR to_regprocedure('exam.report_problem(text,text,uuid,uuid,timestamptz,text,jsonb,uuid)') IS NOT NULL
+     OR to_regprocedure('exam.report_problem(text,text,uuid,uuid,timestamptz,text,jsonb,uuid,uuid)') IS NOT NULL THEN
     RAISE EXCEPTION 'sql/114: sql/118 이 적용된 DB 다 — report_problem 정식 정의는 sql/118. 이 파일을 다시 돌리지 말 것';
   END IF;
 END

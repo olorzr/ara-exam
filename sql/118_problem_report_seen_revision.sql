@@ -12,7 +12,8 @@
 --   · 안 실으면(확인하지 못했다고 알린 뒤 · 배포 전 탭) 대조를 건너뛴다.
 -- · 요청 번호(`p_request_id`, 같은 날 Stop 게이트) — 창 하나가 한 번호를 쓰고, 같은 사람·같은 번호면 새로 저장하지 않고 처음 신고를
 --   돌려준다(저장은 됐는데 응답만 잃은 뒤 다시 누르면 같은 신고가 둘 생겼다). `request_id` 칸 + (user_id, request_id) 유일 색인.
--- ⚠️⚠️ 이제 `exam.report_problem` 의 **정식 정의는 이 파일**이다(인자 여덟). 본문은 sql/114 판에서 판 칸 넷과 대조 한 덩이만 다르다.
+-- · 보낸 계정(`p_expected_user`, 코덱스 45R) — 창이 보낸 계정과 `auth.uid()` 가 다르면 거절한다(다른 탭에서 계정이 바뀐 채 다시 보내면 중복).
+-- ⚠️⚠️ 이제 `exam.report_problem` 의 **정식 정의는 이 파일**이다(인자 아홉). 본문은 sql/114 판에서 판 칸 넷과 대조 한 덩이만 다르다.
 --   sql/114 는 이 파일이 적용된 DB 에서 멈춘다(머리 가드) — 다시 돌리면 옛 여섯 서명이 오버로드로 되살아나 PostgREST 가 못 고른다.
 -- 멱등: 종류 CHECK 를 지우고 다시 걸고(sql/114 와 같은 값), 옛 여섯 서명을 지우고 일곱 서명을 CREATE OR REPLACE. 정의는 한 트랜잭션으로 커밋한 **뒤에** 검증한다(sql/114 와 같은 까닭).
 -- =============================================
@@ -33,6 +34,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS problem_reports_user_request_key
 
 DROP FUNCTION IF EXISTS exam.report_problem(TEXT, TEXT, UUID, UUID, TIMESTAMPTZ, TEXT);
 DROP FUNCTION IF EXISTS exam.report_problem(TEXT, TEXT, UUID, UUID, TIMESTAMPTZ, TEXT, JSONB);
+DROP FUNCTION IF EXISTS exam.report_problem(TEXT, TEXT, UUID, UUID, TIMESTAMPTZ, TEXT, JSONB, UUID);
 CREATE OR REPLACE FUNCTION exam.report_problem(
   p_category       TEXT,
   p_note           TEXT DEFAULT '',
@@ -41,7 +43,8 @@ CREATE OR REPLACE FUNCTION exam.report_problem(
   p_paper_revision TIMESTAMPTZ DEFAULT NULL,
   p_state_token    TEXT DEFAULT NULL,
   p_seen           JSONB DEFAULT NULL,
-  p_request_id     UUID DEFAULT NULL
+  p_request_id     UUID DEFAULT NULL,
+  p_expected_user  UUID DEFAULT NULL
 ) RETURNS UUID
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = exam, pg_temp
@@ -64,6 +67,11 @@ DECLARE
 BEGIN
   IF auth.uid() IS NULL OR NOT exam.is_allowed_domain() THEN
     RAISE EXCEPTION '허용되지 않은 계정입니다' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  -- 창이 보낸 계정과 이 요청의 계정이 다르면 거절(코덱스 45R) — 다른 탭에서 계정이 바뀌면 같은 요청 번호도 다른 사람 것이 되어 중복이 생긴다.
+  -- 창은 이 거절을 '결과 모름' 으로 다뤄 남긴 저장을 지우지 않는다
+  IF p_expected_user IS NOT NULL AND p_expected_user IS DISTINCT FROM auth.uid() THEN
+    RAISE EXCEPTION '계정이 바뀌었어요. 처음 신고한 계정으로 돌아와 다시 보내 주세요' USING ERRCODE = 'insufficient_privilege';
   END IF;
   IF p_category IS NULL OR p_category NOT IN ('answer', 'text', 'passage', 'figure', 'tag', 'source', 'other') THEN
     RAISE EXCEPTION '신고 종류가 올바르지 않습니다' USING ERRCODE = 'check_violation';
@@ -168,8 +176,8 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION exam.report_problem(TEXT, TEXT, UUID, UUID, TIMESTAMPTZ, TEXT, JSONB, UUID) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION exam.report_problem(TEXT, TEXT, UUID, UUID, TIMESTAMPTZ, TEXT, JSONB, UUID) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION exam.report_problem(TEXT, TEXT, UUID, UUID, TIMESTAMPTZ, TEXT, JSONB, UUID, UUID) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION exam.report_problem(TEXT, TEXT, UUID, UUID, TIMESTAMPTZ, TEXT, JSONB, UUID, UUID) TO authenticated, service_role;
 
 NOTIFY pgrst, 'reload schema';
 
@@ -183,8 +191,8 @@ BEGIN
   IF (SELECT count(*) FROM pg_proc WHERE proname = 'report_problem' AND pronamespace = 'exam'::regnamespace) <> 1 THEN
     RAISE EXCEPTION 'sql/118: exam.report_problem 이 하나가 아니다(오버로드)';
   END IF;
-  IF NOT has_function_privilege('authenticated', 'exam.report_problem(text,text,uuid,uuid,timestamptz,text,jsonb,uuid)', 'EXECUTE')
-     OR has_function_privilege('anon', 'exam.report_problem(text,text,uuid,uuid,timestamptz,text,jsonb,uuid)', 'EXECUTE') THEN
+  IF NOT has_function_privilege('authenticated', 'exam.report_problem(text,text,uuid,uuid,timestamptz,text,jsonb,uuid,uuid)', 'EXECUTE')
+     OR has_function_privilege('anon', 'exam.report_problem(text,text,uuid,uuid,timestamptz,text,jsonb,uuid,uuid)', 'EXECUTE') THEN
     RAISE EXCEPTION 'sql/118: report_problem 실행 권한이 authenticated 만이 아니다';
   END IF;
   IF (SELECT pg_get_constraintdef(oid) FROM pg_constraint
@@ -194,7 +202,7 @@ BEGIN
   IF to_regclass('exam.problem_reports_user_request_key') IS NULL THEN
     RAISE EXCEPTION 'sql/118: 요청 번호 유일 색인이 없다';
   END IF;
-  RAISE NOTICE 'sql/118 모양 통과 — 신고 RPC 하나(인자 여덟) · 권한 그대로 · 종류 CHECK · 요청 번호 유일 색인';
+  RAISE NOTICE 'sql/118 모양 통과 — 신고 RPC 하나(인자 아홉) · 권한 그대로 · 종류 CHECK · 요청 번호 유일 색인';
 END
 $shape$;
 
@@ -274,6 +282,13 @@ BEGIN
        OR (SELECT count(*) FROM exam.problem_reports WHERE request_id = v_req) <> 1 THEN
       RAISE EXCEPTION 'sql/118: 같은 요청 번호가 신고를 하나 더 만들었다';
     END IF;
+    -- 창이 보낸 계정과 다르면 거절, 같으면 된다
+    BEGIN
+      PERFORM exam.report_problem('text', '', v_problem, NULL, NULL, NULL, NULL, gen_random_uuid(), gen_random_uuid());
+      RAISE EXCEPTION 'sql118_other_user_passed';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    PERFORM exam.report_problem('text', '', v_problem, NULL, NULL, NULL, NULL, gen_random_uuid(), v_uid);
 
     RAISE EXCEPTION 'sql118_rollback';
   EXCEPTION WHEN raise_exception THEN
@@ -286,6 +301,6 @@ BEGIN
   IF EXISTS (SELECT 1 FROM exam.problem_sources WHERE id = v_src) THEN
     RAISE EXCEPTION 'sql/118: 검증용 행이 되돌아가지 않았다';
   END IF;
-  RAISE NOTICE 'sql/118 실제 검증 통과(검증용 행) — 본 판 그대로 · 안 실음 · 지문 없음(null) 신고됨, 문항·출처·지문 판이 다르면 거절, 실린 칸만 견줌, 같은 요청 번호는 한 건 (전부 되돌림)';
+  RAISE NOTICE 'sql/118 실제 검증 통과(검증용 행) — 본 판 그대로 · 안 실음 · 지문 없음(null) 신고됨, 문항·출처·지문 판이 다르면 거절, 실린 칸만 견줌, 같은 요청 번호는 한 건, 보낸 계정이 다르면 거절 (전부 되돌림)';
 END
 $verify$;

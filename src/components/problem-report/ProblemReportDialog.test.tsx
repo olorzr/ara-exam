@@ -72,7 +72,7 @@ describe('ProblemReportDialog', () => {
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '  정답이 ④예요 ' } });
     fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(m.submit).toHaveBeenCalledWith({ category: 'answer', note: '정답이 ④예요', paperItemId: 'i2', paperRevision: 'rev-now', requestId: expect.any(String) });
+    expect(m.submit).toHaveBeenCalledWith({ category: 'answer', note: '정답이 ④예요', paperItemId: 'i2', paperRevision: 'rev-now', requestId: expect.any(String), expectedUser: 'u-me' });
     expect(m.notify).toHaveBeenCalledWith('r1');
     expect(m.toast.success).toHaveBeenCalled();
   });
@@ -102,7 +102,7 @@ describe('ProblemReportDialog', () => {
     expect(m.state).toHaveBeenCalledWith({ problemId: 'p9' });
     fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(m.submit).toHaveBeenCalledWith({ category: 'tag', note: '', problemId: 'p9', stateToken: 'tok-1', requestId: expect.any(String) });
+    expect(m.submit).toHaveBeenCalledWith({ category: 'tag', note: '', problemId: 'p9', stateToken: 'tok-1', requestId: expect.any(String), expectedUser: 'u-me' });
   });
 
   it('출처 신고는 지금 출처를 보여 주고, 정답 신고는 지문을 싣지 않는다', async () => {
@@ -117,7 +117,7 @@ describe('ProblemReportDialog', () => {
     expect(screen.queryByText('신고될 출처')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
     await waitFor(() => expect(m.submit).toHaveBeenCalled());
-    expect(m.submit).toHaveBeenCalledWith({ category: 'answer', note: '', problemId: 'p9', requestId: expect.any(String) });
+    expect(m.submit).toHaveBeenCalledWith({ category: 'answer', note: '', problemId: 'p9', requestId: expect.any(String), expectedUser: 'u-me' });
   });
 
   it('그사이 바뀌어 거절되면 지금 상태를 다시 읽고 쓰던 글은 남긴다', async () => {
@@ -170,7 +170,7 @@ describe('ProblemReportDialog', () => {
     fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'tag' } });
     expect(await screen.findByText(/신고에 남을 태그·출처를 불러오지 못했어요/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
-    await waitFor(() => expect(m.submit).toHaveBeenCalledWith({ category: 'tag', note: '', problemId: 'p9', requestId: expect.any(String) }));
+    await waitFor(() => expect(m.submit).toHaveBeenCalledWith({ category: 'tag', note: '', problemId: 'p9', requestId: expect.any(String), expectedUser: 'u-me' }));
   });
 
   it('문제지 신고는 고른 항목 기준으로 굳힐 상태를 읽는다(원본이 지워진 항목도)', async () => {
@@ -193,7 +193,7 @@ describe('ProblemReportDialog', () => {
     fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'text' } });
     fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(m.submit).toHaveBeenCalledWith({ category: 'text', note: '', problemId: 'p9', requestId: expect.any(String) });
+    expect(m.submit).toHaveBeenCalledWith({ category: 'text', note: '', problemId: 'p9', requestId: expect.any(String), expectedUser: 'u-me' });
     expect(m.toast.warning).toHaveBeenCalled();
   });
 

@@ -3,13 +3,13 @@ import { notifyProblemReport } from '@/lib/problem-report/notify-client';
 import { ReportSubmitError } from '@/lib/problem-report/queries';
 
 /**
- * 저장됐는지 모르는 실패인가 — 서버가 오류 코드로 답했으면 RPC(한 트랜잭션)가 되돌렸으니 저장되지 않았다.
- * 코드 없이 끊긴 것(연결·응답 유실)만 결과를 모른다(Stop 게이트·코덱스 38R).
+ * 저장됐는지 모르는 실패인가 — **RPC 가 스스로 거절한 코드**(`provesNotSaved`)만 저장되지 않았다는 증거다. 그 밖의 오류는 코드가 있어도
+ * (게이트웨이 시간 초과 등 — DB 는 커밋했을 수 있다) 결과를 모른다(Stop 게이트·코덱스 38·45R).
  * @param e - 저장 실패
  * @returns 결과를 모르면 true
  */
 export function isUnknownOutcome(e: unknown): boolean {
-  return !(e instanceof ReportSubmitError && e.code !== '');
+  return !provesNotSaved(e);
 }
 
 /**

@@ -26,6 +26,8 @@ export interface ReportInput {
   seen?: ProblemSeen;
   /** 신고 창 하나의 요청 번호 — 같은 번호로 다시 보내면(응답을 잃고 다시 누름) 서버가 처음 신고를 돌려준다(sql/118) */
   requestId?: string;
+  /** 창이 보낸 계정 — RPC 가 `auth.uid()` 와 다르면 거절한다(다른 탭에서 계정이 바뀐 채 다시 보내면 중복, sql/118·45R) */
+  expectedUser?: string;
 }
 
 /** 신고 저장 실패 — RPC 오류 코드를 지닌다(`40001` = 판·상태가 바뀌어 거절, sql/114·118) */
@@ -71,6 +73,7 @@ export async function submitProblemReport(input: ReportInput): Promise<string> {
     p_state_token: input.stateToken ?? null,
     p_seen: input.seen ?? null,
     p_request_id: input.requestId ?? null,
+    p_expected_user: input.expectedUser ?? null,
   });
   if (error) throw new ReportSubmitError(error.message, typeof error.code === 'string' ? error.code : '');
   if (typeof data !== 'string') throw new Error('신고를 저장하지 못했어요.');

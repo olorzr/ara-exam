@@ -273,7 +273,7 @@ describe('ProblemReportDialog 판 견주기', () => {
     render(<ProblemReportDialog open onClose={onClose} target={{ kind: 'problem', problemId: 'p-g', label: '3번', seen: { problem: 'u-old' } }} />);
     fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
     await waitFor(() => expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false));
-    m.submit.mockImplementationOnce(async () => { fail = true; throw new ReportSubmitError('게이트웨이 오류', '502'); });
+    m.submit.mockImplementationOnce(async () => { fail = true; throw new ReportSubmitError('검사 위반', '23514'); });
     fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
     await waitFor(() => expect(m.submit).toHaveBeenCalledTimes(1));
     // 판 읽기는 계속 실패 — 처음엔 '확인 못 함' 으로 한 번 멈추고, 그다음엔 보인 판을 실어 다시 보낸다

@@ -138,4 +138,15 @@ describe('ProblemReportDialog 결과를 모르는 저장', () => {
     expect(await screen.findByText(/고쳐졌어요/)).toBeTruthy();
     revisions.impl = null;
   });
+
+  it('보낸 계정을 실어 보낸다(RPC 가 auth.uid() 와 견준다), 다시 보내기도 같은 계정', async () => {
+    m.submit.mockRejectedValueOnce(new ReportSubmitError('Gateway Timeout', '504'));
+    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-acct', label: '3번' }} />);
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(m.submit).toHaveBeenCalled());
+    expect(m.submit.mock.calls[0][0]).toMatchObject({ expectedUser: 'u-me' });
+    // 코드가 있어도(게이트웨이) 결과를 모른다 — 남긴다
+    expect(await screen.findByRole('button', { name: '앞의 신고 다시 보내기' })).toBeTruthy();
+  });
 });

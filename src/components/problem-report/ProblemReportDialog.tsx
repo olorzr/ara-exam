@@ -185,6 +185,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
         // 선생님이 확인한 판 — RPC 가 스냅샷과 같은 SELECT 에서 다시 견준다(마지막 확인과 저장 사이 틈, sql/118)
         ...(sentSeen ? { seen: sentSeen } : {}),
         requestId,
+        ...(sentBy ? { expectedUser: sentBy } : {}),
       };
       const id = await submitProblemReport(sent);
       await announceReport(id);
