@@ -1,0 +1,125 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const revisions = vi.hoisted(() => ({ impl: null as null | ((id: string) => Promise<unknown>) }));
+const m = vi.hoisted(() => ({
+  submit: vi.fn<(...args: unknown[]) => Promise<string>>(async () => 'r1'),
+  notify: vi.fn<(...args: unknown[]) => Promise<'reached' | 'failed'>>(async () => 'reached'),
+  count: vi.fn<(...args: unknown[]) => Promise<number>>(async () => 0),
+  state: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+    tags: { work_titles: ['동백꽃'], unit_path: ['1. 문학'], area_path: [], grammar_paths: ['단어 > 품사'] },
+    source: { source_type: '내신기출', title: '', school_name: '상현중', year: '2026', grade: '중2', semester: '1학기', exam_type: '중간', publisher: '' },
+    number: 7,
+    token: 'tok-1',
+  })),
+  toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
+}));
+vi.mock('sonner', () => ({ toast: m.toast }));
+vi.mock('@/lib/problem-report/notify-client', () => ({ notifyProblemReport: m.notify }));
+vi.mock('@/lib/problem-report/queries', () => ({
+  submitProblemReport: m.submit,
+  countOpenReports: m.count,
+  fetchReportState: m.state,
+  fetchPaperRevision: async (id: string) => (id === 'paper-fail' ? Promise.reject(new Error('x')) : 'rev-now'),
+  fetchProblemRevisions: async (id: string) => (revisions.impl ? revisions.impl(id) : id === 'p-fail' ? Promise.reject(new Error('x')) : id === 'p-gone' ? null : { problem: id === 'p-changed' ? 'u-new' : 'u-old', source: 's1', passage: null }),
+  fetchPaperItemRefs: async (paperId: string, revision: string) => ({
+    stale: revision !== 'rev-now',
+    items: paperId === 'paperRlo' ? [
+      { id: 'r1', problem_id: 'p1', snapshot: { stem_html: '<p>가</p>', number: 3, source: { source_type: '모의고사', title: '가', school_name: '', year: '', grade: '', exam_type: '', publisher: '' } } },
+      { id: 'r2', problem_id: 'p2', snapshot: { stem_html: '<p>나</p>', number: 8, source: { source_type: '모의고사', title: `시험${String.fromCodePoint(0x202e)}`, school_name: '', year: '', grade: '', exam_type: '', publisher: '' } } },
+    ] : [
+      { id: 'i1', problem_id: 'p1', snapshot: { stem_html: '<p>첫 문항</p>', number: 3, source: { school_name: '압구정중학교', year: '2025', grade: '중1', exam_type: '기말' } } },
+      { id: 'i2', problem_id: 'p2', snapshot: { stem_html: '<p>둘째 문항</p>', number: 4, source: { school_name: '압구정중학교', year: '2025', grade: '중1', exam_type: '기말' } } },
+      { id: 'i3', problem_id: null, snapshot: { stem_html: '<p>지워진 문항</p>', number: 5, source: { school_name: '압구정중학교', year: '2025', grade: '중1', exam_type: '기말' } } },
+    ],
+  }),
+}));
+// 원본 쪽은 따로 테스트한다(ReportOriginalPage.test) — 여기서는 어느 문항의 원본을 여는지만 본다
+vi.mock('./ReportOriginalPage', () => ({
+  default: ({ problemId }: { problemId: string | null }) => <p data-testid="origin">원본:{problemId ?? '없음'}</p>,
+}));
+
+const { default: ProblemReportDialog } = await import('./ProblemReportDialog');
+
+beforeEach(() => {
+  m.submit.mockClear();
+  m.notify.mockClear();
+  m.notify.mockResolvedValue('reached');
+  m.count.mockResolvedValue(0);
+  m.state.mockClear();
+  Object.values(m.toast).forEach((f) => f.mockClear());
+});
+
+/** 열 때·보낼 때 판 견주기(`useReportFreshness`) — 창 본 테스트(ProblemReportDialog.test)가 300줄을 넘어 뗐다 */
+describe('ProblemReportDialog 판 견주기', () => {
+  it('저장 항목의 문제지가 그사이 다른 곳에서 고쳐졌으면 열 때 막는다(RPC 가 반드시 거절한다)', async () => {
+    render(
+      <ProblemReportDialog
+        open onClose={() => undefined}
+        target={{ kind: 'paperItem', paperId: 'paper1', itemId: 'i7', revision: 'rev-old', problemId: 'p1', label: '5번' }}
+      />,
+    );
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
+    expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', true);
+  });
+
+  it('목록을 띄운 뒤 문항이 고쳐졌으면 알리되 신고는 막지 않는다', async () => {
+    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-changed', label: '3번', seen: { problem: 'u-old' } }} />);
+    expect(await screen.findByText(/화면을 띄운 뒤 이 문항/)).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
+    expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false);
+  });
+
+  it('목록을 띄운 뒤 문항이 지워졌으면 막는다(신고할 문항이 없다)', async () => {
+    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-gone', label: '3번', seen: { problem: 'u-old' } }} />);
+    expect((await screen.findByRole('alert')).textContent).toContain('지워졌어요');
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
+    expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', true);
+  });
+
+  it('바뀌었는지 확인하지 못하면 막지 않되 그 사실을 보인다', async () => {
+    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-fail', label: '3번', seen: { problem: 'u-old' } }} />);
+    expect(await screen.findByText(/확인하지 못했어요/)).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
+    expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false);
+  });
+
+  it('저장 항목의 문제지 판을 확인하지 못하면 문제지에 담긴 모습이 남는다고 알린다', async () => {
+    render(
+      <ProblemReportDialog
+        open onClose={() => undefined}
+        target={{ kind: 'paperItem', paperId: 'paper-fail', itemId: 'i7', revision: 'rev-now', problemId: 'p1', label: '5번' }}
+      />,
+    );
+    expect(await screen.findByText(/문제지에 담긴 모습이 남고/)).toBeTruthy();
+  });
+
+  it('판이 같으면 아무 안내도 없다', async () => {
+    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p1', label: '3번', seen: { problem: 'u-old' } }} />);
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false));
+    expect(screen.queryByText(/고쳐졌어요/)).toBeNull();
+    expect(screen.queryByText(/확인하지 못했어요/)).toBeNull();
+  });
+
+  it('창을 연 뒤 문항이 고쳐졌으면 보내기 직전에 멈추고 안내를 띄운다 — 다시 누르면 보낸다(쓰던 글은 그대로)', async () => {
+    let rev = 'u-old';
+    revisions.impl = async () => ({ problem: rev, source: 's1', passage: null });
+    const onClose = vi.fn();
+    render(<ProblemReportDialog open onClose={onClose} target={{ kind: 'problem', problemId: 'p-live', label: '3번', seen: { problem: 'u-old' } }} />);
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '정답 틀림' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false));
+    rev = 'u-new';
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(m.toast.warning).toHaveBeenCalled());
+    expect(m.submit).not.toHaveBeenCalled();
+    expect(await screen.findByText(/고쳐졌어요/)).toBeTruthy();
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('정답 틀림');
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(m.submit).toHaveBeenCalledTimes(1);
+    revisions.impl = null;
+  });
+});

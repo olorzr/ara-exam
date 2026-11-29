@@ -74,7 +74,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   // 문항이 미리 정해진 대상인가 — 문제 은행 문항 · 저장된 문제지 항목(고치기 화면). 아니면 문제지에서 번호를 고른다
   const fixed = target.kind !== 'paper';
   // 열 때 판 견주기 — 저장 항목의 문제지가 그사이 고쳐졌으면 막고(RPC 가 반드시 거절한다), 문항이 고쳐졌으면 알린다
-  const freshness = useReportFreshness(target);
+  const { value: freshness, recheck } = useReportFreshness(target);
   const itemStale = freshness === 'stale';
   const problemGone = freshness === 'gone';
   const problemId = target.kind === 'paper' ? picked?.problem_id ?? null : target.problemId;
@@ -113,6 +113,11 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
     if (!ready || busy) return;
     setBusy(true);
     try {
+      // 창을 연 사이 바뀐 것이 있으면 보내지 않고 안내를 보게 한다(쓰던 글은 그대로 — 확인하고 다시 누르면 보낸다)
+      if (await recheck()) {
+        toast.warning('신고 창을 연 사이 바뀐 것이 있어요. 창의 안내를 확인하고 다시 눌러 주세요.');
+        return;
+      }
       const id = await submitProblemReport({
         category, note: note.trim(),
         ...(target.kind === 'problem' ? { problemId: target.problemId }

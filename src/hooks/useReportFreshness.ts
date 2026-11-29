@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchPaperRevision, fetchProblemRevisions } from '@/lib/problem-report/queries';
 import { seenKeys, seenToken, type ReportTarget } from '@/lib/problem-report/report-target';
 
@@ -54,15 +54,42 @@ function judge(probe: Probe, now: string | null): ReportFreshness {
   return now === probe.seen ? 'fresh' : probe.onDiff;
 }
 
+/** 판 상태와 다시 확인 */
+export interface ReportFreshnessView {
+  value: ReportFreshness;
+  /**
+   * 신고를 보내기 직전에 한 번 더 견준다(코덱스 14R — 창을 연 뒤 고쳐진 것은 열 때 확인으로 모른다).
+   * @returns 창이 아직 보여 주지 않은 새 바뀜이 있으면 true — 부르는 쪽은 보내지 말고 안내를 보게 한다(못 읽으면 false)
+   */
+  recheck: () => Promise<boolean>;
+}
+
+/** 기한 안에 안 끝나면 거절 */
+function withDeadline<T>(promise: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error('timeout')), FRESHNESS_TIMEOUT_MS);
+    promise.then(resolve, reject).finally(() => window.clearTimeout(timer));
+  });
+}
+
+interface FreshnessResult {
+  key: string;
+  value: ReportFreshness;
+  /** 마지막으로 읽은 지금 판(못 읽었으면 undefined) — 보내기 직전 확인이 '새 바뀜' 인지 가른다 */
+  now?: string | null;
+}
+
 /**
- * 신고 창을 열 때 한 번 판을 견준다(창은 열 때마다 새로 마운트된다).
+ * 신고 창을 열 때 한 번 판을 견주고(창은 열 때마다 새로 마운트된다), 보내기 직전에 다시 견줄 수 있게 한다.
  * @param target - 신고 대상
- * @returns 판 상태
+ * @returns 판 상태와 다시 확인
  */
-export function useReportFreshness(target: ReportTarget): ReportFreshness {
+export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
   const probe = probeOf(target);
   const key = probe?.key ?? null;
-  const [result, setResult] = useState<{ key: string; value: ReportFreshness } | null>(null);
+  const [result, setResult] = useState<FreshnessResult | null>(null);
+  const resultRef = useRef<FreshnessResult | null>(null);
+  resultRef.current = result;
   useEffect(() => {
     const current = probeOf(target);
     if (!current) return;
@@ -72,13 +99,31 @@ export function useReportFreshness(target: ReportTarget): ReportFreshness {
       if (alive) setResult((prev) => (prev?.key === current.key ? prev : { key: current.key, value: 'unknown' }));
     }, FRESHNESS_TIMEOUT_MS);
     current.load()
-      .then((now) => { if (alive) setResult({ key: current.key, value: judge(current, now) }); })
-      .catch(() => { if (alive) setResult({ key: current.key, value: 'unknown' }); })
+      .then((now) => { if (alive) setResult({ key: current.key, value: judge(current, now), now }); })
+      .catch(() => { if (alive) setResult((prev) => (prev?.key === current.key ? prev : { key: current.key, value: 'unknown' })); })
       .finally(() => window.clearTimeout(timer));
     return () => { alive = false; window.clearTimeout(timer); };
     // 대상이 바뀌면(열쇠) 다시 견준다 — 같은 열쇠면 객체가 새로 와도 다시 읽지 않는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  if (!key) return 'fresh';
-  return result?.key === key ? result.value : 'checking';
+
+  const recheck = useCallback(async () => {
+    const current = probeOf(target);
+    if (!current) return false;
+    let now: string | null;
+    try {
+      now = await withDeadline(current.load());
+    } catch {
+      return false;
+    }
+    const prev = resultRef.current?.key === current.key ? resultRef.current : null;
+    const value = judge(current, now);
+    setResult({ key: current.key, value, now });
+    // 이미 보여 준 바뀜(같은 지금 판)이면 그대로 보낸다 — 선생님이 안내를 보고 다시 누른 것이다
+    return value !== 'fresh' && (prev?.now === undefined || prev.now !== now);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  const value: ReportFreshness = !key ? 'fresh' : result?.key === key ? result.value : 'checking';
+  return { value, recheck };
 }

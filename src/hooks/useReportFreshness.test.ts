@@ -11,45 +11,45 @@ const { FRESHNESS_TIMEOUT_MS, useReportFreshness } = await import('./useReportFr
 
 describe('useReportFreshness', () => {
   it('문제지 번호판·판 없는 문항은 견주지 않는다', () => {
-    expect(renderHook(() => useReportFreshness({ kind: 'paper', paperId: 'x', revision: 'r' })).result.current).toBe('fresh');
-    expect(renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'p', label: '' })).result.current).toBe('fresh');
+    expect(renderHook(() => useReportFreshness({ kind: 'paper', paperId: 'x', revision: 'r' })).result.current.value).toBe('fresh');
+    expect(renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'p', label: '' })).result.current.value).toBe('fresh');
   });
 
   it('저장 항목 — 문제지 판이 다르면 stale, 같으면 fresh(읽는 동안은 checking)', async () => {
     const item = { kind: 'paperItem' as const, paperId: 'pp', itemId: 'i', problemId: null, label: '' };
     const stale = renderHook(() => useReportFreshness({ ...item, revision: 'rev-old' }));
-    expect(stale.result.current).toBe('checking');
-    await waitFor(() => expect(stale.result.current).toBe('stale'));
+    expect(stale.result.current.value).toBe('checking');
+    await waitFor(() => expect(stale.result.current.value).toBe('stale'));
     const fresh = renderHook(() => useReportFreshness({ ...item, revision: 'rev-now' }));
-    await waitFor(() => expect(fresh.result.current).toBe('fresh'));
+    await waitFor(() => expect(fresh.result.current.value).toBe('fresh'));
   });
 
   it('문항 — 카드를 띄운 판과 다르면 changed, 못 읽으면 unknown', async () => {
     const changed = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'p', label: '', seen: { problem: 'u0' } }));
-    await waitFor(() => expect(changed.result.current).toBe('changed'));
+    await waitFor(() => expect(changed.result.current.value).toBe('changed'));
     m.problem.mockRejectedValueOnce(new Error('x'));
     const unknown = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'q', label: '', seen: { problem: 'u0' } }));
-    await waitFor(() => expect(unknown.result.current).toBe('unknown'));
+    await waitFor(() => expect(unknown.result.current.value).toBe('unknown'));
   });
 
   it('화면이 본 칸만 견준다 — 출처가 고쳐졌으면 changed, 카드(지문 안 봄)는 지문만 고쳐져도 fresh, 상세 창은 지문도 본다', async () => {
     const source = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'a', label: '', seen: { problem: 'u1', source: 's0' } }));
-    await waitFor(() => expect(source.result.current).toBe('changed'));
+    await waitFor(() => expect(source.result.current.value).toBe('changed'));
     const card = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'b', label: '', seen: { problem: 'u1', source: 's1' } }));
-    await waitFor(() => expect(card.result.current).toBe('fresh'));
+    await waitFor(() => expect(card.result.current.value).toBe('fresh'));
     const detail = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'c', label: '', seen: { problem: 'u1', source: 's1', passage: 'g0' } }));
-    await waitFor(() => expect(detail.result.current).toBe('changed'));
+    await waitFor(() => expect(detail.result.current.value).toBe('changed'));
     const unlinked = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'd', label: '', seen: { problem: 'u1', source: 's1', passage: null } }));
-    await waitFor(() => expect(unlinked.result.current).toBe('changed'));
+    await waitFor(() => expect(unlinked.result.current.value).toBe('changed'));
   });
 
   it('문항이 지워졌으면 gone(고쳐짐과 가른다), 저장 항목의 문제지가 없으면 stale', async () => {
     m.problem.mockResolvedValueOnce(null);
     const gone = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'g', label: '', seen: { problem: 'u1' } }));
-    await waitFor(() => expect(gone.result.current).toBe('gone'));
+    await waitFor(() => expect(gone.result.current.value).toBe('gone'));
     m.paper.mockResolvedValueOnce(null);
     const missing = renderHook(() => useReportFreshness({ kind: 'paperItem', paperId: 'gone', itemId: 'i', revision: 'r', problemId: null, label: '' }));
-    await waitFor(() => expect(missing.result.current).toBe('stale'));
+    await waitFor(() => expect(missing.result.current.value).toBe('stale'));
   });
 
   it('확인이 멈추면 기한 뒤 unknown(막지 않는다), 늦게 온 답이 바뀜이면 그 값으로 바꾼다', async () => {
@@ -58,13 +58,30 @@ describe('useReportFreshness', () => {
       let resolve: (v: unknown) => void = () => {};
       m.problem.mockImplementationOnce(() => new Promise((r) => { resolve = r; }));
       const hook = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'slow', label: '', seen: { problem: 'u0' } }));
-      expect(hook.result.current).toBe('checking');
+      expect(hook.result.current.value).toBe('checking');
       act(() => { vi.advanceTimersByTime(FRESHNESS_TIMEOUT_MS); });
-      expect(hook.result.current).toBe('unknown');
+      expect(hook.result.current.value).toBe('unknown');
       await act(async () => { resolve(null); });
-      expect(hook.result.current).toBe('gone');
+      expect(hook.result.current.value).toBe('gone');
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('보내기 직전 다시 확인 — 새 바뀜이면 true(보내지 말 것), 이미 보여 준 바뀜이면 false, 못 읽으면 false', async () => {
+    m.problem.mockResolvedValue({ problem: 'u0', source: 's1', passage: 'g1' });
+    const hook = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'r', label: '', seen: { problem: 'u0' } }));
+    await waitFor(() => expect(hook.result.current.value).toBe('fresh'));
+    m.problem.mockResolvedValue({ problem: 'u1', source: 's1', passage: 'g1' });
+    let moved = false;
+    await act(async () => { moved = await hook.result.current.recheck(); });
+    expect(moved).toBe(true);
+    expect(hook.result.current.value).toBe('changed');
+    await act(async () => { moved = await hook.result.current.recheck(); });
+    expect(moved).toBe(false); // 안내를 보고 다시 누른 것
+    m.problem.mockRejectedValueOnce(new Error('x'));
+    await act(async () => { moved = await hook.result.current.recheck(); });
+    expect(moved).toBe(false);
+    m.problem.mockResolvedValue({ problem: 'u1', source: 's1', passage: 'g1' });
   });
 });
