@@ -26,6 +26,24 @@ export interface ReportInput {
   seen?: ProblemSeen;
 }
 
+/** 신고 저장 실패 — RPC 오류 코드를 지닌다(`40001` = 판·상태가 바뀌어 거절, sql/114·118) */
+export class ReportSubmitError extends Error {
+  readonly code: string;
+
+  /**
+   * @param message - RPC 오류 문구
+   * @param code - PostgREST 가 준 오류 코드(없으면 '')
+   */
+  constructor(message: string, code: string) {
+    super(message);
+    this.name = 'ReportSubmitError';
+    this.code = code;
+  }
+}
+
+/** 판·상태가 바뀌어 거절된 것인가 */
+export const REPORT_CONFLICT_CODE = '40001';
+
 /**
  * 신고한다.
  * @param input - 종류·내용·대상
@@ -42,7 +60,7 @@ export async function submitProblemReport(input: ReportInput): Promise<string> {
     p_state_token: input.stateToken ?? null,
     p_seen: input.seen ?? null,
   });
-  if (error) throw new Error(error.message);
+  if (error) throw new ReportSubmitError(error.message, typeof error.code === 'string' ? error.code : '');
   if (typeof data !== 'string') throw new Error('신고를 저장하지 못했어요.');
   return data;
 }

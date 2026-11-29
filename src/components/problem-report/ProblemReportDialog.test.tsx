@@ -16,6 +16,8 @@ const m = vi.hoisted(() => ({
 vi.mock('sonner', () => ({ toast: m.toast }));
 vi.mock('@/lib/problem-report/notify-client', () => ({ notifyProblemReport: m.notify }));
 vi.mock('@/lib/problem-report/queries', () => ({
+  REPORT_CONFLICT_CODE: '40001',
+  ReportSubmitError: class extends Error { code: string; constructor(msg: string, code: string) { super(msg); this.code = code; } },
   submitProblemReport: m.submit,
   countOpenReports: m.count,
   fetchReportState: m.state,

@@ -17,6 +17,8 @@ const m = vi.hoisted(() => ({
 vi.mock('sonner', () => ({ toast: m.toast }));
 vi.mock('@/lib/problem-report/notify-client', () => ({ notifyProblemReport: m.notify }));
 vi.mock('@/lib/problem-report/queries', () => ({
+  REPORT_CONFLICT_CODE: '40001',
+  ReportSubmitError: class extends Error { code: string; constructor(msg: string, code: string) { super(msg); this.code = code; } },
   submitProblemReport: m.submit,
   countOpenReports: m.count,
   fetchReportState: m.state,
@@ -40,6 +42,7 @@ vi.mock('./ReportOriginalPage', () => ({
 }));
 
 const { default: ProblemReportDialog } = await import('./ProblemReportDialog');
+const { ReportSubmitError } = await import('@/lib/problem-report/queries');
 
 beforeEach(() => {
   m.submit.mockClear();
@@ -244,5 +247,38 @@ describe('ProblemReportDialog 판 견주기', () => {
     render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-changed', label: '3번', seen: { problem: 'u-old' }, sourceId: 's9' }} />);
     const link = await screen.findByRole('link', { name: '지금 문항·지문 보기(새 탭)' });
     expect(link.getAttribute('href')).toBe('/problems/sources/s9?item=p-changed');
+  });
+
+  it('판 충돌(40001)로 거절된 뒤 판을 못 읽으면 판을 읽어야 보낼 수 있다고 알리고 안 보낸다 — 다른 실패면 다시 보낸다', async () => {
+    let fail = false;
+    revisions.impl = async () => (fail ? Promise.reject(new Error('x')) : { problem: 'u-old', source: 's1', passage: null });
+    const { unmount } = render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-c', label: '3번', seen: { problem: 'u-old' } }} />);
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false));
+    m.submit.mockImplementationOnce(async () => { fail = true; throw new ReportSubmitError('바뀌었어요', '40001'); });
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    expect(await screen.findByText(/신고가 거절됐는데 바뀐 내용을 아직 읽지 못했어요/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(m.toast.warning).toHaveBeenCalled());
+    expect(m.submit).toHaveBeenCalledTimes(1);
+    unmount();
+
+    m.submit.mockClear();
+    fail = false;
+    const onClose = vi.fn();
+    render(<ProblemReportDialog open onClose={onClose} target={{ kind: 'problem', problemId: 'p-g', label: '3번', seen: { problem: 'u-old' } }} />);
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false));
+    m.submit.mockImplementationOnce(async () => { fail = true; throw new ReportSubmitError('게이트웨이 오류', '502'); });
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(m.submit).toHaveBeenCalledTimes(1));
+    // 판 읽기는 계속 실패 — 처음엔 '확인 못 함' 으로 한 번 멈추고, 그다음엔 보인 판을 실어 다시 보낸다
+    await waitFor(() => expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false));
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(m.toast.warning).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(m.submit).toHaveBeenCalledTimes(2));
+    expect(m.submit.mock.calls[1][0]).toMatchObject({ seen: { problem: 'u-old' } });
+    revisions.impl = null;
   });
 });

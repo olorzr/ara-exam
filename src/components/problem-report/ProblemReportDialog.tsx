@@ -11,7 +11,7 @@ import { useReportState } from '@/hooks/useReportState';
 import { categoryShowsState, reportSourceInput } from '@/lib/problem-report/display';
 import { notifyProblemReport } from '@/lib/problem-report/notify-client';
 import {
-  countOpenReports, fetchPaperItemRefs, submitProblemReport, type PaperItemRef,
+  REPORT_CONFLICT_CODE, ReportSubmitError, countOpenReports, fetchPaperItemRefs, submitProblemReport, type PaperItemRef,
 } from '@/lib/problem-report/queries';
 import {
   REPORT_CATEGORIES, REPORT_NOTE_MAX, isReportCategory, reportExcerpt, reportNotePlaceholder, type ReportCategory,
@@ -163,7 +163,8 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
       // 판이 달라 거절됐으면 바뀐 것을 창에 띄운다 — 확인하고 다시 누르면 새 판으로 보낸다(sql/118).
       // 판을 실어 보냈다 거절되면 판을 제대로 읽기 전엔 판 없이 다시 보내지 않는다(24R)
       if (target.kind === 'problem') {
-        if (sentSeen) markConflict();
+        // 판 충돌(40001)로 거절됐을 때만 — 일시적 연결 오류면 다음 누름이 보인 판으로 다시 보낸다(서버가 다시 견준다, 31R)
+        if (sentSeen && e instanceof ReportSubmitError && e.code === REPORT_CONFLICT_CODE) markConflict();
         void recheck();
       }
     } finally {

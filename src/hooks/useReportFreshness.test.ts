@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 const m = vi.hoisted(() => ({
@@ -7,7 +7,7 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/problem-report/queries', () => ({ fetchPaperRevision: m.paper, fetchProblemRevisions: m.problem }));
 
-const { FRESHNESS_TIMEOUT_MS, useReportFreshness } = await import('./useReportFreshness');
+const { useReportFreshness } = await import('./useReportFreshness');
 
 describe('useReportFreshness', () => {
   it('문제지 번호판·판 없는 문항은 견주지 않는다', () => {
