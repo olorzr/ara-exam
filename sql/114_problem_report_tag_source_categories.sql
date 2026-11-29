@@ -29,14 +29,15 @@
 -- 들고 있으면, 그 문제지에서 항목을 지우는 선생님(문제지 행 잠금 → 신고 참조 SET NULL 로 이 표를 기다림)과 교착해 한쪽이 죽는다.
 BEGIN;
 
--- ⚠️ sql/118(2026-11-29)이 report_problem 을 인자 일곱으로 바꿨다 — 그 DB 에서 이 파일을 다시 돌리면 옛 여섯 서명이 오버로드로
+-- ⚠️ sql/118(2026-11-29)이 report_problem 을 인자 일곱·여덟로 바꿨다 — 그 DB 에서 이 파일을 다시 돌리면 옛 여섯 서명이 오버로드로
 --   되살아나 PostgREST 가 못 고른다. 그래서 여기서 멈춘다(정식 정의는 sql/118 — 종류 CHECK 도 sql/118 이 지우고 다시 건다).
 --   가드는 **트랜잭션 안, sql/118 과 같은 표 잠금 뒤**에 둔다(코덱스 34R) — 밖에 두면 오류 뒤에도 계속 도는 실행기(`psql -f`)가 아래를
 --   커밋하고, sql/118 과 겹치면 새 함수가 보이기 전에 가드를 지나친다. 여기서 멈추면 이 트랜잭션은 통째로 되돌아간다
 LOCK TABLE exam.problem_reports IN ACCESS EXCLUSIVE MODE;
 DO $guard$
 BEGIN
-  IF to_regprocedure('exam.report_problem(text,text,uuid,uuid,timestamptz,text,jsonb)') IS NOT NULL THEN
+  IF to_regprocedure('exam.report_problem(text,text,uuid,uuid,timestamptz,text,jsonb)') IS NOT NULL
+     OR to_regprocedure('exam.report_problem(text,text,uuid,uuid,timestamptz,text,jsonb,uuid)') IS NOT NULL THEN
     RAISE EXCEPTION 'sql/114: sql/118 이 적용된 DB 다 — report_problem 정식 정의는 sql/118. 이 파일을 다시 돌리지 말 것';
   END IF;
 END

@@ -10,7 +10,9 @@
 --   · `p_seen` = { problem, source?, passage? } — 각 표의 `updated_at`(PostgREST 글자 그대로). 실린 칸만 견준다. passage 가 JSON null 이면
 --     '지문 없던 문항' 을 본 것이다. 문제지 항목 신고는 그대로 문제지 판(`p_paper_revision`)으로 견준다(스냅샷이 굳어 있다).
 --   · 안 실으면(확인하지 못했다고 알린 뒤 · 배포 전 탭) 대조를 건너뛴다.
--- ⚠️⚠️ 이제 `exam.report_problem` 의 **정식 정의는 이 파일**이다(인자 일곱). 본문은 sql/114 판에서 판 칸 넷과 대조 한 덩이만 다르다.
+-- · 요청 번호(`p_request_id`, 같은 날 Stop 게이트) — 창 하나가 한 번호를 쓰고, 같은 사람·같은 번호면 새로 저장하지 않고 처음 신고를
+--   돌려준다(저장은 됐는데 응답만 잃은 뒤 다시 누르면 같은 신고가 둘 생겼다). `request_id` 칸 + (user_id, request_id) 유일 색인.
+-- ⚠️⚠️ 이제 `exam.report_problem` 의 **정식 정의는 이 파일**이다(인자 여덟). 본문은 sql/114 판에서 판 칸 넷과 대조 한 덩이만 다르다.
 --   sql/114 는 이 파일이 적용된 DB 에서 멈춘다(머리 가드) — 다시 돌리면 옛 여섯 서명이 오버로드로 되살아나 PostgREST 가 못 고른다.
 -- 멱등: 종류 CHECK 를 지우고 다시 걸고(sql/114 와 같은 값), 옛 여섯 서명을 지우고 일곱 서명을 CREATE OR REPLACE. 정의는 한 트랜잭션으로 커밋한 **뒤에** 검증한다(sql/114 와 같은 까닭).
 -- =============================================
@@ -23,7 +25,14 @@ ALTER TABLE exam.problem_reports DROP CONSTRAINT IF EXISTS problem_reports_categ
 ALTER TABLE exam.problem_reports ADD CONSTRAINT problem_reports_category_check
   CHECK (category IN ('answer', 'text', 'passage', 'figure', 'tag', 'source', 'other'));
 
+-- 신고 창 하나의 요청 번호(코덱스 Stop 게이트) — 저장은 됐는데 응답만 잃으면 창이 다시 보내 같은 신고가 둘 생겼다.
+-- 같은 사람·같은 번호면 새로 저장하지 않고 처음 신고를 돌려준다(원장 알림은 `notified_at` 으로 이미 한 번만 간다)
+ALTER TABLE exam.problem_reports ADD COLUMN IF NOT EXISTS request_id UUID;
+CREATE UNIQUE INDEX IF NOT EXISTS problem_reports_user_request_key
+  ON exam.problem_reports (user_id, request_id) WHERE request_id IS NOT NULL;
+
 DROP FUNCTION IF EXISTS exam.report_problem(TEXT, TEXT, UUID, UUID, TIMESTAMPTZ, TEXT);
+DROP FUNCTION IF EXISTS exam.report_problem(TEXT, TEXT, UUID, UUID, TIMESTAMPTZ, TEXT, JSONB);
 CREATE OR REPLACE FUNCTION exam.report_problem(
   p_category       TEXT,
   p_note           TEXT DEFAULT '',
@@ -31,7 +40,8 @@ CREATE OR REPLACE FUNCTION exam.report_problem(
   p_paper_item_id  UUID DEFAULT NULL,
   p_paper_revision TIMESTAMPTZ DEFAULT NULL,
   p_state_token    TEXT DEFAULT NULL,
-  p_seen           JSONB DEFAULT NULL
+  p_seen           JSONB DEFAULT NULL,
+  p_request_id     UUID DEFAULT NULL
 ) RETURNS UUID
   LANGUAGE plpgsql SECURITY DEFINER
   SET search_path = exam, pg_temp
@@ -66,6 +76,13 @@ BEGIN
   END IF;
   IF (p_problem_id IS NULL) = (p_paper_item_id IS NULL) THEN
     RAISE EXCEPTION '문제지 항목이나 문항 중 하나만 골라 주세요' USING ERRCODE = 'check_violation';
+  END IF;
+  -- 같은 창이 다시 보낸 것(응답을 잃고 다시 누름)이면 처음 신고를 돌려준다 — 판·상태 대조보다 먼저(이미 저장된 신고다)
+  IF p_request_id IS NOT NULL THEN
+    SELECT r.id INTO v_id FROM exam.problem_reports r WHERE r.user_id = auth.uid() AND r.request_id = p_request_id;
+    IF v_id IS NOT NULL THEN
+      RETURN v_id;
+    END IF;
   END IF;
 
   IF p_paper_item_id IS NOT NULL THEN
@@ -134,17 +151,22 @@ BEGIN
   END IF;
 
   INSERT INTO exam.problem_reports
-    (problem_id, paper_id, paper_item_id, snapshot, paper_title, printed_no, source_label, category, note, user_id, tags)
+    (problem_id, paper_id, paper_item_id, snapshot, paper_title, printed_no, source_label, category, note, user_id, tags, request_id)
   VALUES
     (v_problem_id, v_paper_id, p_paper_item_id, v_snapshot, v_paper_title, v_printed_no,
-     exam.paper_source_label(v_snapshot -> 'source'), p_category, v_note, auth.uid(), v_tags)
+     exam.paper_source_label(v_snapshot -> 'source'), p_category, v_note, auth.uid(), v_tags, p_request_id)
+  ON CONFLICT (user_id, request_id) WHERE request_id IS NOT NULL DO NOTHING
   RETURNING id INTO v_id;
+  -- 겹친 두 요청이 같은 번호로 동시에 왔다 — 먼저 들어간 신고를 돌려준다
+  IF v_id IS NULL THEN
+    SELECT r.id INTO v_id FROM exam.problem_reports r WHERE r.user_id = auth.uid() AND r.request_id = p_request_id;
+  END IF;
   RETURN v_id;
 END;
 $$;
 
-REVOKE ALL ON FUNCTION exam.report_problem(TEXT, TEXT, UUID, UUID, TIMESTAMPTZ, TEXT, JSONB) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION exam.report_problem(TEXT, TEXT, UUID, UUID, TIMESTAMPTZ, TEXT, JSONB) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION exam.report_problem(TEXT, TEXT, UUID, UUID, TIMESTAMPTZ, TEXT, JSONB, UUID) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION exam.report_problem(TEXT, TEXT, UUID, UUID, TIMESTAMPTZ, TEXT, JSONB, UUID) TO authenticated, service_role;
 
 NOTIFY pgrst, 'reload schema';
 
@@ -158,15 +180,18 @@ BEGIN
   IF (SELECT count(*) FROM pg_proc WHERE proname = 'report_problem' AND pronamespace = 'exam'::regnamespace) <> 1 THEN
     RAISE EXCEPTION 'sql/118: exam.report_problem 이 하나가 아니다(오버로드)';
   END IF;
-  IF NOT has_function_privilege('authenticated', 'exam.report_problem(text,text,uuid,uuid,timestamptz,text,jsonb)', 'EXECUTE')
-     OR has_function_privilege('anon', 'exam.report_problem(text,text,uuid,uuid,timestamptz,text,jsonb)', 'EXECUTE') THEN
+  IF NOT has_function_privilege('authenticated', 'exam.report_problem(text,text,uuid,uuid,timestamptz,text,jsonb,uuid)', 'EXECUTE')
+     OR has_function_privilege('anon', 'exam.report_problem(text,text,uuid,uuid,timestamptz,text,jsonb,uuid)', 'EXECUTE') THEN
     RAISE EXCEPTION 'sql/118: report_problem 실행 권한이 authenticated 만이 아니다';
   END IF;
   IF (SELECT pg_get_constraintdef(oid) FROM pg_constraint
        WHERE conrelid = 'exam.problem_reports'::regclass AND conname = 'problem_reports_category_check') NOT LIKE '%''source''%' THEN
     RAISE EXCEPTION 'sql/118: 종류 CHECK 가 이상하다';
   END IF;
-  RAISE NOTICE 'sql/118 모양 통과 — 신고 RPC 하나(인자 일곱) · 권한 그대로 · 종류 CHECK';
+  IF to_regclass('exam.problem_reports_user_request_key') IS NULL THEN
+    RAISE EXCEPTION 'sql/118: 요청 번호 유일 색인이 없다';
+  END IF;
+  RAISE NOTICE 'sql/118 모양 통과 — 신고 RPC 하나(인자 여덟) · 권한 그대로 · 종류 CHECK · 요청 번호 유일 색인';
 END
 $shape$;
 
@@ -182,6 +207,7 @@ DECLARE
   v_bare    UUID;
   v_seen    JSONB;
   v_id      UUID;
+  v_req     UUID;
 BEGIN
   SELECT s.user_id INTO v_uid FROM exam.problem_sources s LIMIT 1;
   IF v_uid IS NULL THEN
@@ -238,6 +264,14 @@ BEGIN
     -- 실린 칸만 견준다 — 카드(문항·출처만)는 지문 판이 달라도 된다
     PERFORM exam.report_problem('answer', '', v_problem, NULL, NULL, NULL, v_seen - 'passage');
 
+    -- 같은 요청 번호로 다시 보내면(응답을 잃고 다시 누름) 새로 저장하지 않고 처음 신고를 돌려준다 — 판이 그사이 달라졌어도
+    v_req := gen_random_uuid();
+    v_id := exam.report_problem('text', '오타', v_problem, NULL, NULL, NULL, v_seen, v_req);
+    IF exam.report_problem('text', '오타', v_problem, NULL, NULL, NULL, v_seen || jsonb_build_object('problem', '2000-01-01T00:00:00Z'), v_req) IS DISTINCT FROM v_id
+       OR (SELECT count(*) FROM exam.problem_reports WHERE request_id = v_req) <> 1 THEN
+      RAISE EXCEPTION 'sql/118: 같은 요청 번호가 신고를 하나 더 만들었다';
+    END IF;
+
     RAISE EXCEPTION 'sql118_rollback';
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM <> 'sql118_rollback' THEN RAISE; END IF;
@@ -249,6 +283,6 @@ BEGIN
   IF EXISTS (SELECT 1 FROM exam.problem_sources WHERE id = v_src) THEN
     RAISE EXCEPTION 'sql/118: 검증용 행이 되돌아가지 않았다';
   END IF;
-  RAISE NOTICE 'sql/118 실제 검증 통과(검증용 행) — 본 판 그대로 · 안 실음 · 지문 없음(null) 신고됨, 문항·출처·지문 판이 다르면 거절, 실린 칸만 견줌 (전부 되돌림)';
+  RAISE NOTICE 'sql/118 실제 검증 통과(검증용 행) — 본 판 그대로 · 안 실음 · 지문 없음(null) 신고됨, 문항·출처·지문 판이 다르면 거절, 실린 칸만 견줌, 같은 요청 번호는 한 건 (전부 되돌림)';
 END
 $verify$;

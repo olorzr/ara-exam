@@ -50,6 +50,11 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   const [note, setNote] = useState('');
   const [openCount, setOpenCount] = useState(0);
   const [busy, setBusy] = useState(false);
+  /**
+   * 이 창의 요청 번호 — 다시 눌러도 같은 번호다. 저장은 됐는데 응답만 잃고 다시 보내면 서버가 처음 신고를 돌려줘 신고가 둘 생기지 않는다
+   * (sql/118, Stop 게이트). 창은 열 때마다 새로 마운트되므로 새 신고는 새 번호다
+   */
+  const [requestId] = useState(() => crypto.randomUUID());
   /** 보내기 직전 바뀜을 잡을 때마다 올린다 — 원본 쪽 미리보기를 새로 읽게(코덱스 16R) */
   const [originRound, setOriginRound] = useState(0);
   // 손가락으로 확대한 채 열면 첫 칸 대신 창 자신에 초점 — base-ui 가 창에 줄 때는 화면을 옮기지 않아(preventScroll)
@@ -151,6 +156,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
         ...(showsState && stateView.state ? { stateToken: stateView.state.token } : {}),
         // 선생님이 확인한 판 — RPC 가 스냅샷과 같은 SELECT 에서 다시 견준다(마지막 확인과 저장 사이 틈, sql/118)
         ...(sentSeen ? { seen: sentSeen } : {}),
+        requestId,
       });
       const notified = await notifyProblemReport(id);
       if (notified === 'reached') toast.success('신고했어요. 원장님께 알렸어요.');

@@ -70,7 +70,7 @@ describe('ProblemReportDialog', () => {
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '  정답이 ④예요 ' } });
     fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(m.submit).toHaveBeenCalledWith({ category: 'answer', note: '정답이 ④예요', paperItemId: 'i2', paperRevision: 'rev-now' });
+    expect(m.submit).toHaveBeenCalledWith({ category: 'answer', note: '정답이 ④예요', paperItemId: 'i2', paperRevision: 'rev-now', requestId: expect.any(String) });
     expect(m.notify).toHaveBeenCalledWith('r1');
     expect(m.toast.success).toHaveBeenCalled();
   });
@@ -100,7 +100,7 @@ describe('ProblemReportDialog', () => {
     expect(m.state).toHaveBeenCalledWith({ problemId: 'p9' });
     fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(m.submit).toHaveBeenCalledWith({ category: 'tag', note: '', problemId: 'p9', stateToken: 'tok-1' });
+    expect(m.submit).toHaveBeenCalledWith({ category: 'tag', note: '', problemId: 'p9', stateToken: 'tok-1', requestId: expect.any(String) });
   });
 
   it('출처 신고는 지금 출처를 보여 주고, 정답 신고는 지문을 싣지 않는다', async () => {
@@ -115,7 +115,7 @@ describe('ProblemReportDialog', () => {
     expect(screen.queryByText('신고될 출처')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
     await waitFor(() => expect(m.submit).toHaveBeenCalled());
-    expect(m.submit).toHaveBeenCalledWith({ category: 'answer', note: '', problemId: 'p9' });
+    expect(m.submit).toHaveBeenCalledWith({ category: 'answer', note: '', problemId: 'p9', requestId: expect.any(String) });
   });
 
   it('그사이 바뀌어 거절되면 지금 상태를 다시 읽고 쓰던 글은 남긴다', async () => {
@@ -168,7 +168,7 @@ describe('ProblemReportDialog', () => {
     fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'tag' } });
     expect(await screen.findByText(/신고에 남을 태그·출처를 불러오지 못했어요/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
-    await waitFor(() => expect(m.submit).toHaveBeenCalledWith({ category: 'tag', note: '', problemId: 'p9' }));
+    await waitFor(() => expect(m.submit).toHaveBeenCalledWith({ category: 'tag', note: '', problemId: 'p9', requestId: expect.any(String) }));
   });
 
   it('문제지 신고는 고른 항목 기준으로 굳힐 상태를 읽는다(원본이 지워진 항목도)', async () => {
@@ -191,7 +191,7 @@ describe('ProblemReportDialog', () => {
     fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'text' } });
     fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(m.submit).toHaveBeenCalledWith({ category: 'text', note: '', problemId: 'p9' });
+    expect(m.submit).toHaveBeenCalledWith({ category: 'text', note: '', problemId: 'p9', requestId: expect.any(String) });
     expect(m.toast.warning).toHaveBeenCalled();
   });
 
@@ -265,5 +265,24 @@ describe('ProblemReportDialog', () => {
     // 터치 화면에서는 폭과 상관없이 16px(가로로 돌린 아이폰도, 23R)
     expect(select.className).toContain('[@media(hover:none)]:text-base');
     expect(select.className).not.toContain('md:text-sm');
+  });
+
+  it('다시 눌러도 같은 요청 번호를 싣는다(응답을 잃은 뒤 다시 보내도 신고가 둘 생기지 않게) — 새 창은 새 번호', async () => {
+    m.submit.mockRejectedValueOnce(new Error('연결이 끊겼어요'));
+    const { unmount } = render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p9', label: '3번' }} />);
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(m.submit).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false));
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(m.submit).toHaveBeenCalledTimes(2));
+    const first = (m.submit.mock.calls[0][0] as { requestId: string }).requestId;
+    expect((m.submit.mock.calls[1][0] as { requestId: string }).requestId).toBe(first);
+    unmount();
+    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p9', label: '3번' }} />);
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(m.submit).toHaveBeenCalledTimes(3));
+    expect((m.submit.mock.calls[2][0] as { requestId: string }).requestId).not.toBe(first);
   });
 });
