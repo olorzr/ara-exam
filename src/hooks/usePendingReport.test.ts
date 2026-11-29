@@ -88,7 +88,10 @@ describe('usePendingReport', () => {
     const mem = new Map<string, string>();
     Object.defineProperty(window, 'localStorage', {
       configurable: true,
-      value: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v); }, removeItem: (k: string) => { mem.delete(k); } },
+      value: {
+        get length() { return mem.size; }, key: (i: number) => [...mem.keys()][i] ?? null,
+        getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v); }, removeItem: (k: string) => { mem.delete(k); },
+      },
     });
     const scope = { userId: 'u-me', targetKey: 'p:p1' };
     const first = renderHook(() => usePendingReport(vi.fn(), scope));
@@ -102,7 +105,7 @@ describe('usePendingReport', () => {
     let r: { outcome: string } = { outcome: '' };
     await act(async () => { r = await again.result.current.settle(); });
     expect(r.outcome).toBe('saved');
-    expect(mem.has('ara-report-pending:u-me:p:p1')).toBe(false);
+    expect(mem.has('ara-report-pending:u-me:p:p1:req-1')).toBe(false);
     if (original) Object.defineProperty(window, 'localStorage', original);
   });
 });
