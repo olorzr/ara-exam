@@ -142,6 +142,8 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
   const apply = (seq: number, probeKey: string, value: ReportFreshness, read: ProbeRead | null) => {
     if (seq <= appliedRef.current) return;
     appliedRef.current = seq;
+    // 판을 제대로 읽었다 — 거절 뒤의 막힘을 푼다(늦게 온 읽기여도 화면에 뜨고, 다음 누름은 그 판을 실어 보낸다, 27R)
+    if (read) conflictRef.current = false;
     const now = read?.token ?? null;
     const next: FreshnessResult = { key: probeKey, value, now, raw: read?.raw };
     arrivedRef.current = next;
@@ -175,11 +177,13 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
     if (!current) return { outcome: 'ok' as const };
     // 누른 순간 화면에 보이던 판과 그때까지 도착한 읽기 — 기다리는 사이 도착한 것과 가르려고 await 전에 잡는다(15·21R)
     const prev = resultRef.current?.key === current.key ? resultRef.current : null;
-    const arrivedAtClick = arrivedRef.current;
-    /** 기다리는 사이 도착한, 보여 준 적 없는 바뀜(늦게 온 열 때 확인) */
+    /**
+     * 도착했지만 화면에 보인 적 없는 바뀜 — 누르기 전에 도착했어도 아직 안 그려졌으면 새 바뀜이다(27R). 그래서 '언제 도착했나' 가 아니라
+     * 누른 순간 **화면에 보인 판**(`prev.now`)과 견준다
+     */
     const lateChange = (exceptNow?: string | null) => {
       const late = arrivedRef.current;
-      if (!late || late === arrivedAtClick || late.key !== current.key || late.value === 'fresh') return null;
+      if (!late || late.key !== current.key || late.value === 'fresh') return null;
       if (late.now === undefined || late.now === prev?.now || late.now === exceptNow) return null;
       return late;
     };
@@ -197,7 +201,8 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
       if (lateChange()) return { outcome: 'moved' as const };
       // 이미 '확인 못 함' 을 보이는 중이면 그대로 보낸다 — 판을 안 실어 서버 대조도 건너뛴다(선생님이 안내를 봤다).
       // 단 판을 실은 신고가 거절된 뒤라면 판을 제대로 읽기 전엔 보내지 않는다(24R)
-      if (!conflictRef.current && (prev?.value === 'unknown' || prev?.unverified)) return { outcome: 'ok' as const };
+      // 화면에 보인 판이 있으면 그 판을 싣는다 — 그사이 또 바뀌었으면 RPC 가 거절한다(27R)
+      if (!conflictRef.current && (prev?.value === 'unknown' || prev?.unverified)) return { outcome: 'ok' as const, seen: prev?.raw };
       // 확인된 상태(바뀜·머리 줄)는 그대로 두고 '확인 못 함' 만 덧붙여 한 번 멈춘다(18·21R)
       setResult(prev ? { ...prev, unverified: true } : { key: current.key, value: 'unknown' });
       return conflictRef.current ? { outcome: 'unverified' as const, needsRead: true } : { outcome: 'unverified' as const };
