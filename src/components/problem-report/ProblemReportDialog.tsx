@@ -53,6 +53,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   const [note, setNote] = useState('');
   const [openCount, setOpenCount] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [retargetHint, setRetargetHint] = useState(''); // 되살린 신고의 원래 번호가 지금 문제지에 없을 때(58R)
   const { user } = useAuth();
   // 이 창의 요청 번호 — 응답만 잃고 다시 보내도 서버가 처음 신고를 돌려준다(sql/118). 창은 열 때마다 새로 마운트된다
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
@@ -80,10 +81,8 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   const picked = items?.find((i) => i.id === itemId) ?? null;
   const pickedNo = picked && items ? items.indexOf(picked) + 1 : 0;
   const fixed = target.kind !== 'paper'; // 문항이 미리 정해졌나(문제 은행 문항 · 저장 항목) — 아니면 번호를 고른다
-  // 열 때 판 견주기 — 저장 항목의 문제지가 그사이 고쳐졌으면 막고(RPC 가 반드시 거절한다), 문항이 고쳐졌으면 알린다
   const { value: freshness, recheck, changedAt, unverified, markConflict, needsRead, currentSourceId, clickAck } = useReportFreshness(target);
-  const itemStale = freshness === 'stale';
-  const problemGone = freshness === 'gone';
+  const itemStale = freshness === 'stale', problemGone = freshness === 'gone'; // 막는 두 경우(문제지 바뀜 · 문항 지워짐)
   const problemId = target.kind === 'paper' ? picked?.problem_id ?? null : target.problemId;
   // 원본을 보여 줄 문항이 정해졌나 — 문제지는 번호를 골라야 한다(원본이 지워진 항목이면 problemId 가 null 이라 그 사실을 알린다)
   const originChosen = fixed || picked !== null;
@@ -144,10 +143,11 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
         if (settled.outcome === 'notSaved') {
           setRequestId(crypto.randomUUID());
           if (category === '') setCategory(pending.category); // 되살린 종류·내용을 빈 칸에만 되돌린다(56R)
-          // 문제지 번호는 원래 항목이 지금 문제지에 있을 때만 다시 고른다 — 없으면 원래 대상을 글에 남겨 새로 고르게 한다(57R)
+          // 문제지 번호는 원래 항목이 지금 문제지에 있을 때만 다시 고른다 — 없으면 원래 번호를 보이며 새로 고르게 한다(57·58R)
           const sameItem = items?.some((i) => i.id === pending.paperItemId) ? pending.paperItemId : undefined;
           if (sameItem && !itemId) setItemId(sameItem);
-          if (!note.trim()) setNote(target.kind === 'paper' && !sameItem && pendingLabel ? `(앞 신고: ${pendingLabel}) ${pending.note}` : pending.note);
+          if (!note.trim()) setNote(pending.note);
+          if (target.kind === 'paper' && !sameItem) setRetargetHint(pendingLabel);
           toast.warning('앞에서 보낸 신고는 저장되지 않았어요. 지금 내용으로 보내려면 신고하기를 눌러 주세요.');
           afterRejection(settled.error, pending.seen); // 판 충돌이면 처음 보내기와 똑같이(44R)
         }
@@ -219,7 +219,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
             {target.kind === 'paper' ? (
               <ReportItemPicker
                 items={items} stale={stale} itemId={itemId} onChange={setItemId} busy={busy || pending !== null}
-                picked={picked} pickedNo={pickedNo} pickedOriginLabel={pickedOriginLabel}
+                picked={picked} pickedNo={pickedNo} pickedOriginLabel={pickedOriginLabel} retargetHint={retargetHint}
               />
             ) : (
               <>

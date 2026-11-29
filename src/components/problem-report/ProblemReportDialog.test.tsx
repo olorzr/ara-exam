@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installMemoryStorage } from './test-storage';
 
 const me = vi.hoisted(() => ({ id: 'u-me' as string | null }));
 const m = vi.hoisted(() => ({
@@ -45,7 +46,10 @@ vi.mock('./ReportOriginalPage', () => ({
 
 const { default: ProblemReportDialog } = await import('./ProblemReportDialog');
 
+let restoreStorage = () => {};
+afterEach(() => { restoreStorage(); });
 beforeEach(() => {
+  restoreStorage = installMemoryStorage();
   m.submit.mockClear();
   m.notify.mockClear();
   m.notify.mockResolvedValue('reached');

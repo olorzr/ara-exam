@@ -16,6 +16,8 @@ interface ReportItemPickerProps {
   picked: PaperItemRef | null;
   pickedNo: number;
   pickedOriginLabel: string;
+  /** 되살린 신고의 원래 번호가 지금 문제지에 없다 — 그 번호를 보이며 다시 고르게 한다(글에 붙이면 1,000자 상한을 넘는다, 58R) */
+  retargetHint?: string;
 }
 
 /**
@@ -24,7 +26,7 @@ interface ReportItemPickerProps {
  * @returns 번호 고르기 칸
  */
 export default function ReportItemPicker({
-  items, stale, itemId, onChange, busy, picked, pickedNo, pickedOriginLabel,
+  items, stale, itemId, onChange, busy, picked, pickedNo, pickedOriginLabel, retargetHint,
 }: ReportItemPickerProps) {
   return (
   <div className="space-y-1 text-sm">
@@ -39,6 +41,11 @@ export default function ReportItemPicker({
       <p className="text-gray-400">이 문제지에 문항이 없어요.</p>
     ) : (
       <ReportNumberGrid items={items} value={itemId} onChange={onChange} disabled={busy} />
+    )}
+    {retargetHint && !itemId && (
+      <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
+        앞 신고는 <bdi>{retargetHint}</bdi> 문항이었는데 이 문제지에서 그 문항을 찾지 못했어요. 신고할 번호를 다시 골라 주세요.
+      </p>
     )}
     {/* 고른 문항을 글로 확인 — 종이의 번호와 맞는지 발문 앞부분으로 본다 */}
     <div aria-live="polite" className="text-xs break-keep [overflow-wrap:anywhere] text-gray-500">
