@@ -10,7 +10,7 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: v
 vi.mock('@/lib/problem-report/queries', () => ({ submitProblemReport: m.submit, ReportSubmitError: FakeSubmitError }));
 vi.mock('@/components/problem-report/report-submit', () => ({
   announceReport: m.announce,
-  isUnknownOutcome: (e: unknown) => !(e instanceof FakeSubmitError && e.code !== ''),
+  provesNotSaved: (e: unknown) => e instanceof FakeSubmitError && ['40001', '23514', 'P0002'].includes(e.code),
 }));
 
 const { usePendingReport } = await import('./usePendingReport');
@@ -42,6 +42,11 @@ describe('usePendingReport', () => {
     act(() => { result.current.remember(input); });
     m.submit.mockRejectedValueOnce(new FakeSubmitError('끊김', ''));
     let r: boolean | null = false;
+    await act(async () => { r = await result.current.settle(); });
+    expect(r).toBeNull();
+    expect(result.current.pending).toEqual(input);
+    // 인증 만료 같은 코드는 앞 저장에 대해 아무것도 말하지 않는다 — 남긴다
+    m.submit.mockRejectedValueOnce(new FakeSubmitError('JWT expired', 'PGRST301'));
     await act(async () => { r = await result.current.settle(); });
     expect(r).toBeNull();
     expect(result.current.pending).toEqual(input);

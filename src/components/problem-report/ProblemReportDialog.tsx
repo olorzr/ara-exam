@@ -14,7 +14,7 @@ import {
   type PaperItemRef, type ReportInput,
 } from '@/lib/problem-report/queries';
 import {
-  REPORT_CATEGORIES, REPORT_NOTE_MAX, isReportCategory, reportNotePlaceholder, type ReportCategory,
+  REPORT_CATEGORIES, REPORT_CATEGORY_LABELS, REPORT_NOTE_MAX, isReportCategory, reportNotePlaceholder, type ReportCategory,
 } from '@/lib/problem-report/types';
 import ReportCurrentState from './ReportCurrentState';
 import ReportItemPicker from './ReportItemPicker';
@@ -275,9 +275,19 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
               />
             </label>
           </div>
+          {/* 결과를 모르는 저장이 남았다 — 단추는 그 내용을 그대로 다시 보낸다(지금 고친 내용이 아니다, 39R) */}
+          {pending && (
+            <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-xs break-keep [overflow-wrap:anywhere] text-amber-900 sm:col-span-2">
+              앞에서 보낸 신고가 저장됐는지 모르는 채 연결이 끊겼어요. 아래 단추는 그때 보낸 내용
+              ({REPORT_CATEGORY_LABELS[pending.category]}{pending.note ? <> · <bdi>{pending.note}</bdi></> : null})을 그대로 다시 보내요.
+              이미 저장돼 있었으면 새로 저장하지 않아요.
+            </p>
+          )}
           <DialogFooter className="sm:col-span-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={busy}>취소</Button>
-            <Button type="submit" disabled={busy || (!ready && !pending)}>{busy ? '신고하는 중…' : '신고하기'}</Button>
+            <Button type="submit" disabled={busy || (!ready && !pending)}>
+              {busy ? '신고하는 중…' : pending ? '앞의 신고 다시 보내기' : '신고하기'}
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>

@@ -63,9 +63,11 @@ describe('ProblemReportDialog 결과를 모르는 저장', () => {
     m.submit.mockRejectedValueOnce(new ReportSubmitError('Failed to fetch', ''));
     fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
     await waitFor(() => expect(m.submit).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false));
+    await waitFor(() => expect(screen.getByRole('button', { name: '앞의 신고 다시 보내기' })).toHaveProperty('disabled', false));
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '고친 글' } });
-    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    // 단추가 앞 내용을 다시 보낸다는 것을 보이고 그 내용을 적는다
+    expect(screen.getByRole('status').textContent).toContain('처음 글');
+    fireEvent.click(screen.getByRole('button', { name: '앞의 신고 다시 보내기' }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(m.submit).toHaveBeenCalledTimes(2);
     expect(m.submit.mock.calls[1][0]).toEqual(m.submit.mock.calls[0][0]);
@@ -83,8 +85,8 @@ describe('ProblemReportDialog 결과를 모르는 저장', () => {
     fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
     await waitFor(() => expect(m.submit).toHaveBeenCalledTimes(1));
     expect(await screen.findByText(/지워졌어요/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false);
-    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    expect(screen.getByRole('button', { name: '앞의 신고 다시 보내기' })).toHaveProperty('disabled', false);
+    fireEvent.click(screen.getByRole('button', { name: '앞의 신고 다시 보내기' }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     revisions.impl = null;
   });

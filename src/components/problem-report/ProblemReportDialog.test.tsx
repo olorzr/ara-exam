@@ -273,8 +273,8 @@ describe('ProblemReportDialog', () => {
     fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
     fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
     await waitFor(() => expect(m.submit).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false));
-    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '앞의 신고 다시 보내기' })).toHaveProperty('disabled', false));
+    fireEvent.click(screen.getByRole('button', { name: '앞의 신고 다시 보내기' }));
     await waitFor(() => expect(m.submit).toHaveBeenCalledTimes(2));
     const first = (m.submit.mock.calls[0][0] as { requestId: string }).requestId;
     expect((m.submit.mock.calls[1][0] as { requestId: string }).requestId).toBe(first);

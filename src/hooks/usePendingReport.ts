@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
-import { announceReport, isUnknownOutcome } from '@/components/problem-report/report-submit';
+import { announceReport, provesNotSaved } from '@/components/problem-report/report-submit';
 import { submitProblemReport, type ReportInput } from '@/lib/problem-report/queries';
 
 /** 결과를 모르는 저장 다루기 */
@@ -37,13 +37,14 @@ export function usePendingReport(onClose: () => void): PendingReportView {
       onClose();
       return true;
     } catch (e) {
-      if (isUnknownOutcome(e)) {
-        toast.error('앞에서 보낸 신고가 저장됐는지 아직 확인하지 못했어요. 연결을 확인하고 다시 눌러 주세요.');
-        return null;
+      // RPC 가 스스로 거절했으면 앞 신고는 저장되지 않았다(같은 번호면 이미 저장된 신고를 먼저 돌려준다) — 지금 내용으로 새로 보낸다
+      if (provesNotSaved(e)) {
+        setPending(null);
+        return false;
       }
-      // 서버가 답했다 — 앞 신고는 저장되지 않았다(RPC 한 트랜잭션). 지금 내용으로 새로 보낸다
-      setPending(null);
-      return false;
+      // 끊김·인증 만료 등 — 앞 신고에 대해 아무것도 모른다. 남긴다(39R)
+      toast.error('앞에서 보낸 신고가 저장됐는지 아직 확인하지 못했어요. 연결·로그인을 확인하고 다시 눌러 주세요.');
+      return null;
     }
   }, [pending, onClose]);
   return { pending, remember, settle };
