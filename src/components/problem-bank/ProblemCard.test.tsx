@@ -45,6 +45,11 @@ describe('ProblemCard — 오류 신고', () => {
     expect(screen.getByRole('button', { name: '2026 상현중 17번 「다른 물음」 문항 오류 신고' })).toBeTruthy();
   });
 
+  it('쪽 번호가 있으면 단추 이름에 넣는다', () => {
+    render(<ProblemCard problem={{ ...problem, page_no: 4 } as never} onReport={vi.fn()} />);
+    expect(screen.getByRole('button', { name: '2026 상현중 17번 4쪽 「물음」 문항 오류 신고' })).toBeTruthy();
+  });
+
   it('onReport 가 없거나 선택 모드면 단추가 없다', () => {
     render(<ProblemCard problem={problem} onOpen={vi.fn()} />);
     expect(screen.queryByRole('button', { name: /오류 신고/ })).toBeNull();

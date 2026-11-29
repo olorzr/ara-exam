@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import PassageGroupCard from '@/components/problem-bank/PassageGroupCard';
 import { splitByWorkSpan } from '@/lib/problem-bank/passage-groups';
 import type { ArchiveRow } from '@/hooks/useProblemArchive';
+import type { Passage } from '@/types/problem-bank';
 import { usePassageGroups } from '@/hooks/usePassageGroups';
 import { useSignedImageUrls } from '@/hooks/useSignedImageUrls';
 
@@ -24,7 +25,11 @@ interface ArchiveListProps {
    * **부르는 쪽이** 만든다. 목록이 카드 props 를 전부 받아 나르면 두 화면의 규약이
    * 이 파일에 섞인다.
    */
-  renderCard: (row: ArchiveRow) => React.ReactNode;
+  /**
+   * 카드 한 장. `passage` 는 그 묶음이 **본문까지 보여 준** 지문(작품별 보기)일 때만 온다 — 오류 신고가 화면이 본 지문 판을
+   * 견주게(머리만 보여 준 묶음·지문 없는 문항은 없다)
+   */
+  renderCard: (row: ArchiveRow, passage?: Passage) => React.ReactNode;
   /**
    * 작품으로 훑는 중이면 그 작품명.
    *
@@ -91,12 +96,14 @@ export default function ArchiveList({
         if (!passageId && mode === 'list') {
           return (
             <div key={groupRows[0].id} className="space-y-2">
-              {groupRows.map(renderCard)}
+              {groupRows.map((row) => renderCard(row))}
             </div>
           );
         }
 
         const full = passage && 'html' in passage ? passage : null;
+        // ⚠️ `map(renderCard)` 로 넘기지 말 것 — 둘째 인자로 배열 차례가 지문 자리에 들어간다
+        const cardOf = (row: ArchiveRow) => renderCard(row, full ?? undefined);
         return (
           <PassageGroupCard
             // ⚠️ 키를 지문 id 로 삼지 말 것 — 지문 없는 묶음이 여럿이라 키가 겹친다
@@ -114,8 +121,8 @@ export default function ArchiveList({
             figureUrls={passageImages.urls}
           >
             {workTitle
-              ? <WorkSpanSections rows={groupRows} workTitle={workTitle} card={renderCard} />
-              : <div className="space-y-2">{groupRows.map(renderCard)}</div>}
+              ? <WorkSpanSections rows={groupRows} workTitle={workTitle} card={cardOf} />
+              : <div className="space-y-2">{groupRows.map(cardOf)}</div>}
           </PassageGroupCard>
         );
       })}
@@ -135,17 +142,17 @@ function WorkSpanSections({ rows, workTitle, card }: {
   card: (row: ArchiveRow) => React.ReactNode;
 }) {
   const { only, shared } = splitByWorkSpan(rows, workTitle);
-  if (shared.length === 0) return <div className="space-y-2">{rows.map(card)}</div>;
+  if (shared.length === 0) return <div className="space-y-2">{rows.map((row) => card(row))}</div>;
 
   return (
     <div className="space-y-3">
-      {only.length > 0 && <div className="space-y-2">{only.map(card)}</div>}
+      {only.length > 0 && <div className="space-y-2">{only.map((row) => card(row))}</div>}
       <div className="space-y-2">
         <p className="flex items-center gap-1.5 text-xs font-medium text-gray-500">
           <Layers className="h-3.5 w-3.5 shrink-0" />
           다른 작품과 함께 묻는 문항 {shared.length}
         </p>
-        {shared.map(card)}
+        {shared.map((row) => card(row))}
       </div>
     </div>
   );

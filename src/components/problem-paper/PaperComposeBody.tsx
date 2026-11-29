@@ -176,7 +176,7 @@ export default function PaperComposeBody({
             hidePaperId={hidePaperId}
             onAdd={(row) => paper.add(row)}
             onOpen={setOpenId}
-            onReport={(row) => report.show(reportTargetOf(row, row.source))}
+            onReport={(row, passage) => report.show(reportTargetOf(row, row.source, passage))}
             onOpenMix={mix.openDialog}
             dragHandlersFor={(row) => ({
               ...drag.handlers,

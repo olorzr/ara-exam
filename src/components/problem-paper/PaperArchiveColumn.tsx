@@ -11,6 +11,7 @@ import PaperPickBar from '@/components/problem-paper/PaperPickBar';
 import PassageAddButton from '@/components/problem-paper/PassageAddButton';
 import type { usePaperBulkAdd } from '@/hooks/usePaperBulkAdd';
 import type { ArchiveRow, useProblemArchive } from '@/hooks/useProblemArchive';
+import type { Passage } from '@/types/problem-bank';
 
 interface PaperArchiveColumnProps {
   archive: ReturnType<typeof useProblemArchive>;
@@ -25,8 +26,8 @@ interface PaperArchiveColumnProps {
   hidePaperId?: string;
   onAdd: (row: ArchiveRow) => void;
   onOpen: (problemId: string) => void;
-  /** 이 행을 오류 신고 — 창은 조합 몸통이 한 벌 둔다 */
-  onReport: (row: ArchiveRow) => void;
+  /** 이 행을 오류 신고 — 창은 조합 몸통이 한 벌 둔다. `passage` 는 목록이 본문까지 보여 준 지문(판을 견준다) */
+  onReport: (row: ArchiveRow, passage?: Passage) => void;
   onOpenMix: () => void;
   /** 이 행을 캔버스로 끌어 담는 손잡이 */
   dragHandlersFor: (row: ArchiveRow) => HTMLAttributes<HTMLElement>;
@@ -88,7 +89,7 @@ export default function PaperArchiveColumn({
             rows={archive.rows}
             loading={archive.loading}
             workTitle={archive.filters.work_title}
-            renderCard={(row) => (
+            renderCard={(row, passage) => (
               <ProblemCard
                 key={row.id}
                 problem={row}
@@ -99,7 +100,7 @@ export default function PaperArchiveColumn({
                 selected={bulk.selection.isSelected(row.id)}
                 onToggleSelect={() => bulk.selection.toggle(row.id)}
                 onOpen={() => onOpen(row.id)}
-                onReport={() => onReport(row)}
+                onReport={() => onReport(row, passage)}
                 // ⚠️ 선택 모드에서는 ＋ 와 끌기를 내주지 않는다. 카드 전체가 이미 선택
                 //    토글이라, 손잡이를 잡으면 끌기와 선택이 같은 포인터를 두고 다툰다
                 onAdd={bulk.selection.selectMode ? undefined : () => onAdd(row)}

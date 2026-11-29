@@ -64,6 +64,19 @@ describe('ArchiveList', () => {
     await waitFor(() => expect(bodies).toHaveBeenCalledWith(['g1']));
   });
 
+  it('카드에는 본문까지 보여 준 지문만 넘긴다(신고가 그 판을 견준다) — 머리만 보여 준 묶음은 안 넘기고, 배열 차례도 안 샌다', async () => {
+    const seen = vi.fn((r: ArchiveRow, passage?: unknown) => <div key={r.id} data-testid={`card-${r.id}`}>{String(passage === undefined)}</div>);
+    bodies.mockResolvedValue([{ id: 'g1', html: '<p>본문</p>', updated_at: 'g-rev', render_mode: 'text', image_path: '', figure_paths: [], works: [], label: '', title: '', author: '' }]);
+    const { unmount } = render(<ArchiveList rows={[row('a', 'g1'), row('b', 'g1')]} loading={false} renderCard={seen} workTitle="진달래꽃" />);
+    await waitFor(() => expect(seen).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }), expect.objectContaining({ updated_at: 'g-rev' })));
+    unmount();
+    seen.mockClear();
+    heads.mockResolvedValue([head('g1')]);
+    render(<ArchiveList rows={[row('a', 'g1'), row('b', 'g1')]} loading={false} renderCard={seen} />);
+    expect(await screen.findByText('문항 2')).toBeTruthy();
+    for (const call of seen.mock.calls) expect(call[1]).toBeUndefined();
+  });
+
   it('지문 없는 문항은 머리 없이 카드만 그린다', async () => {
     heads.mockResolvedValue([]);
     render(<ArchiveList rows={[row('a', null)]} loading={false} renderCard={card} />);

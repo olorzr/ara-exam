@@ -61,10 +61,11 @@ export default function ProblemCard({
   const reportable = Boolean(onReport) && !selectMode;
   /**
    * 단추 이름 — 출처 + 원래 번호 + 발문 앞부분. 같은 쪽에 다른 시험의 17번이 함께 있고(코덱스 7R), 평가문제집·프린트는 한
-   * 출처 안에서 번호를 다시 센다(8R) — 화면 읽기로 단추만 훑어도 어느 문항인지 갈리게
+   * 출처 안에서 번호를 다시 센다(8R, 9R 은 쪽까지) — 화면 읽기로 단추만 훑어도 어느 문항인지 갈리게
    */
   const stemHint = excerptHtml(problem.stem_html, NAME_EXCERPT_LENGTH);
-  const placeLabel = [sourceLabelWithNumber(problem.source, problem.number), stemHint && `「${stemHint}」`]
+  const pageHint = typeof problem.page_no === 'number' ? `${problem.page_no}쪽` : '';
+  const placeLabel = [sourceLabelWithNumber(problem.source, problem.number), pageHint, stemHint && `「${stemHint}」`]
     .filter(Boolean).join(' ') || '이';
 
   /**

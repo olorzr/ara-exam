@@ -134,7 +134,7 @@ function ArchiveContent() {
             loading={archive.loading}
             // 작품을 고른 동안에는 묶음 안에서 '함께 묻는 문항' 까지 갈라 세운다
             workTitle={archive.filters.work_title}
-            renderCard={(row) => (
+            renderCard={(row, passage) => (
               <ProblemCard
                 key={row.id}
                 problem={row}
@@ -143,7 +143,7 @@ function ArchiveContent() {
                 selected={selection.isSelected(row.id)}
                 onToggleSelect={() => bulk.toggleOne(row.id)}
                 onOpen={() => setOpenId(row.id)}
-                onReport={() => report.show(reportTargetOf(row, row.source))}
+                onReport={() => report.show(reportTargetOf(row, row.source, passage))}
               />
             )}
           />
