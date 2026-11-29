@@ -76,14 +76,15 @@ export async function fetchProblemsOfPassage(
  * 그 화면에서 본문을 펼쳐 보는 것은 작품으로 훑을 때뿐이고, 한 문항을 자세히 볼 때는
  * 상세 창이 따로 읽어 그린다.
  */
-export type PassageHead = Pick<Passage, 'id' | 'label' | 'works' | 'title' | 'author'>;
+export type PassageHead = Pick<Passage, 'id' | 'label' | 'works' | 'title' | 'author' | 'updated_at'>;
 
 /**
  * 묶음 머리용 컬럼.
  * ⚠️ **한 줄이어야 한다** — `+` 로 이으면 리터럴 타입이 `string` 으로 넓어져
  *    PostgREST 행 타입 추론이 통째로 풀린다(이 저장소의 오랜 규약).
+ * `updated_at` 은 머리(라벨·작품)를 보여 준 카드의 오류 신고가 그사이 지문이 고쳐졌는지 견주는 판이다.
  */
-const PASSAGE_HEAD_COLUMNS = 'id, label, works, title, author';
+const PASSAGE_HEAD_COLUMNS = 'id, label, works, title, author, updated_at';
 
 /**
  * 지문 여러 건의 **머리만** id 로 읽는다 (목록의 지문 묶음).

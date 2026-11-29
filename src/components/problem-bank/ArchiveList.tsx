@@ -5,7 +5,6 @@ import { Card, CardContent } from '@/components/ui/card';
 import PassageGroupCard from '@/components/problem-bank/PassageGroupCard';
 import { splitByWorkSpan } from '@/lib/problem-bank/passage-groups';
 import type { ArchiveRow } from '@/hooks/useProblemArchive';
-import type { Passage } from '@/types/problem-bank';
 import { usePassageGroups } from '@/hooks/usePassageGroups';
 import { useSignedImageUrls } from '@/hooks/useSignedImageUrls';
 
@@ -26,10 +25,10 @@ interface ArchiveListProps {
    * 이 파일에 섞인다.
    */
   /**
-   * 카드 한 장. `passage` 는 그 묶음이 **본문까지 보여 준** 지문(작품별 보기)일 때만 온다 — 오류 신고가 화면이 본 지문 판을
-   * 견주게(머리만 보여 준 묶음·지문 없는 문항은 없다)
+   * 카드 한 장. `passage` 는 그 묶음이 보여 준 지문의 판 — 머리(라벨·작품)만 보여 줬어도 화면에 보인 것이라 싣는다(Stop 게이트).
+   * 오류 신고가 그사이 지문이 고쳐졌는지 견준다. 지문 없는 문항·아직 못 읽은 묶음은 없다
    */
-  renderCard: (row: ArchiveRow, passage?: Passage) => React.ReactNode;
+  renderCard: (row: ArchiveRow, passage?: { updated_at: string }) => React.ReactNode;
   /**
    * 작품으로 훑는 중이면 그 작품명.
    *
@@ -103,7 +102,8 @@ export default function ArchiveList({
 
         const full = passage && 'html' in passage ? passage : null;
         // ⚠️ `map(renderCard)` 로 넘기지 말 것 — 둘째 인자로 배열 차례가 지문 자리에 들어간다
-        const cardOf = (row: ArchiveRow) => renderCard(row, full ?? undefined);
+        const shown = passage && 'updated_at' in passage && passage.updated_at ? { updated_at: passage.updated_at } : undefined;
+        const cardOf = (row: ArchiveRow) => renderCard(row, shown);
         return (
           <PassageGroupCard
             // ⚠️ 키를 지문 id 로 삼지 말 것 — 지문 없는 묶음이 여럿이라 키가 겹친다
