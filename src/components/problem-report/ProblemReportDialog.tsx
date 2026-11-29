@@ -195,7 +195,9 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
                   {/* 못 읽었거나 기한을 넘겼으면 막지 않되 말없이 넘어가지 않는다(Stop 게이트) */}
                   {freshness === 'unknown' && (
                     <p className="rounded-md bg-gray-50 px-3 py-2 text-xs text-gray-600">
-                      그사이 문항이 바뀌었는지 확인하지 못했어요. 신고에는 지금 내용이 남아요 — 원본 쪽과 함께 한 번 확인해 주세요.
+                      {target.kind === 'paperItem'
+                        ? '이 문제지가 그사이 바뀌었는지 확인하지 못했어요. 신고에는 문제지에 담긴 모습이 남고, 다른 곳에서 바뀌었으면 신고가 거절돼요.'
+                        : '그사이 문항이 바뀌었는지 확인하지 못했어요. 신고에는 지금 내용이 남아요 — 원본 쪽과 함께 한 번 확인해 주세요.'}
                     </p>
                   )}
                   {freshness === 'changed' && (

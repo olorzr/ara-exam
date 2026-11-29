@@ -19,7 +19,7 @@ vi.mock('@/lib/problem-report/queries', () => ({
   submitProblemReport: m.submit,
   countOpenReports: m.count,
   fetchReportState: m.state,
-  fetchPaperRevision: async () => 'rev-now',
+  fetchPaperRevision: async (id: string) => (id === 'paper-fail' ? Promise.reject(new Error('x')) : 'rev-now'),
   fetchProblemRevisions: async (id: string) => (id === 'p-fail' ? Promise.reject(new Error('x')) : id === 'p-gone' ? null : { problem: id === 'p-changed' ? 'u-new' : 'u-old', source: 's1', passage: null }),
   fetchPaperItemRefs: async (paperId: string, revision: string) => ({
     stale: revision !== 'rev-now',
@@ -280,6 +280,16 @@ describe('ProblemReportDialog', () => {
     expect(await screen.findByText(/확인하지 못했어요/)).toBeTruthy();
     fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
     expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false);
+  });
+
+  it('저장 항목의 문제지 판을 확인하지 못하면 문제지에 담긴 모습이 남는다고 알린다', async () => {
+    render(
+      <ProblemReportDialog
+        open onClose={() => undefined}
+        target={{ kind: 'paperItem', paperId: 'paper-fail', itemId: 'i7', revision: 'rev-now', problemId: 'p1', label: '5번' }}
+      />,
+    );
+    expect(await screen.findByText(/문제지에 담긴 모습이 남고/)).toBeTruthy();
   });
 
   it('판이 같으면 아무 안내도 없다', async () => {
