@@ -8,9 +8,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { sourceLabelWithNumber } from '@/lib/problem-bank/source-label';
 import { useReportFreshness } from '@/hooks/useReportFreshness';
 import { useReportState } from '@/hooks/useReportState';
+import { useAuth } from '@/lib/auth-context';
 import { categoryShowsState, reportSourceInput } from '@/lib/problem-report/display';
 import {
-  REPORT_CONFLICT_CODE, ReportSubmitError, countOpenReports, currentUserId, fetchPaperItemRefs, submitProblemReport,
+  REPORT_CONFLICT_CODE, ReportSubmitError, countOpenReports, fetchPaperItemRefs, submitProblemReport,
   type PaperItemRef, type ReportInput,
 } from '@/lib/problem-report/queries';
 import {
@@ -46,13 +47,13 @@ interface ProblemReportDialogProps {
  */
 export default function ProblemReportDialog({ open, onClose, target }: ProblemReportDialogProps) {
   const [items, setItems] = useState<PaperItemRef[] | null>(target.kind === 'paper' ? null : []);
-  // 화면이 보고 있는 판과 지금 판이 다르다 — 그대로 고르면 화면의 번호와 다른 문항이 신고된다(코덱스 1R)
-  const [stale, setStale] = useState(false);
+  const [stale, setStale] = useState(false); // 화면이 본 판과 지금 판이 다르다 — 고르면 다른 문항이 신고된다(1R)
   const [itemId, setItemId] = useState('');
   const [category, setCategory] = useState<ReportCategory | ''>('');
   const [note, setNote] = useState('');
   const [openCount, setOpenCount] = useState(0);
   const [busy, setBusy] = useState(false);
+  const { user } = useAuth();
   // 이 창의 요청 번호 — 응답만 잃고 다시 보내도 서버가 처음 신고를 돌려준다(sql/118). 창은 열 때마다 새로 마운트된다
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   /** 보내기 직전 바뀜을 잡을 때마다 올린다 — 원본 쪽 미리보기를 새로 읽게(코덱스 16R) */
@@ -78,8 +79,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
 
   const picked = items?.find((i) => i.id === itemId) ?? null;
   const pickedNo = picked && items ? items.indexOf(picked) + 1 : 0;
-  // 문항이 미리 정해진 대상인가 — 문제 은행 문항 · 저장된 문제지 항목(고치기 화면). 아니면 문제지에서 번호를 고른다
-  const fixed = target.kind !== 'paper';
+  const fixed = target.kind !== 'paper'; // 문항이 미리 정해졌나(문제 은행 문항 · 저장 항목) — 아니면 번호를 고른다
   // 열 때 판 견주기 — 저장 항목의 문제지가 그사이 고쳐졌으면 막고(RPC 가 반드시 거절한다), 문항이 고쳐졌으면 알린다
   const { value: freshness, recheck, changedAt, unverified, markConflict, needsRead, currentSourceId, clickAck } = useReportFreshness(target);
   const itemStale = freshness === 'stale';
@@ -155,9 +155,9 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
         return;
       }
       if (!ready) return;
-      // 누른 순간의 확인한 판과 계정 — 기다리는 사이 바뀌어도 이 값으로 견주고 이 계정으로만 보낸다(46·47R)
+      // 누른 순간의 확인한 판과 계정(그려진 로그인 정보에서 동기로 — getSession 은 기다리는 사이 다른 탭 계정을 읽는다, 46·47·48R)
       const ackAtClick = clickAck();
-      sentBy = await currentUserId();
+      sentBy = user?.id ?? null;
       if (!sentBy) { toast.error('로그인이 풀렸어요. 다시 로그인한 뒤 신고해 주세요.'); return; }
       // 창을 연 사이 바뀐 것이 있으면 보내지 않고 안내를 보게 한다(쓰던 글은 그대로 — 확인하고 다시 누르면 보낸다)
       const checked = await recheck(true, ackAtClick);

@@ -14,6 +14,7 @@ const m = vi.hoisted(() => ({
   })),
   toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
 }));
+vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: me.id ? { id: me.id } : null }) }));
 vi.mock('sonner', () => ({ toast: m.toast }));
 vi.mock('@/lib/problem-report/notify-client', () => ({ notifyProblemReport: m.notify }));
 vi.mock('@/lib/problem-report/queries', () => ({
