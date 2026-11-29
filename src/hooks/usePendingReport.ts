@@ -25,6 +25,10 @@ export interface PendingReportView {
   remember: (input: ReportInput, userId: string | null, label?: string) => void;
   /** 남은 저장이 무엇이었는지 보여 줄 글(없으면 '') */
   pendingLabel: string;
+  /** 보내기 전에 보관만 한다(54R) */
+  stage: (input: ReportInput, userId: string | null, label?: string) => void;
+  /** 결과가 확정된 보내기의 보관분을 지운다 */
+  unstage: (input: ReportInput) => void;
   /**
    * 남은 저장을 먼저 확정한다(판 확인보다 먼저 — 그사이 문항이 지워지거나 문제지가 바뀌어도 이미 저장된 신고를 찾는다, 38R).
    * 보낸 계정과 지금 계정이 다르면 보내지 않는다(44R).
@@ -48,8 +52,10 @@ export function usePendingReport(onClose: () => void, scope?: PendingScope): Pen
   // 계정이 늦게 읽혀(창을 연 뒤 로그인 정보가 옴) 열쇠가 생기면 그때 되살린다 — 렌더 중 파생 상태(효과 안에서 상태를 안 바꾼다)
   const [seenStore, setSeenStore] = useState(store);
   if (seenStore !== store) {
+    // 범위(계정·대상)가 바뀌면 그 범위의 보관분으로 바꾼다 — 다른 탭에서 계정이 A → B 로 바뀌면 A 의 남은 저장을 B 에게 보이지 않는다
+    // (A 의 보관분은 그대로 — A 로 돌아오면 되살아난다, 54R)
     setSeenStore(store);
-    if (store && !entry) setEntry(loadPending(store));
+    setEntry(store ? loadPending(store) : null);
   }
   // 열릴 때마다 기한 지난 칸을 지운다(다시 안 여는 대상의 신고 내용까지, 53R)
   useEffect(() => { prunePending(); }, []);
@@ -58,6 +64,14 @@ export function usePendingReport(onClose: () => void, scope?: PendingScope): Pen
     const next: PendingEntry = { input, userId, ...(label ? { label } : {}) };
     setEntry(next);
     if (store) savePending(store, next);
+  }, [store]);
+  /** 보내기 **전에** 보관만 한다(화면 상태는 그대로) — 응답 전에 탭을 닫아도 다시 열면 그 요청 번호로 확정할 수 있게(54R) */
+  const stage = useCallback((input: ReportInput, userId: string | null, label?: string) => {
+    if (store) savePending(store, { input, userId, ...(label ? { label } : {}) });
+  }, [store]);
+  /** 결과가 확정된 보내기의 보관분을 지운다(저장됨·RPC 가 거절) */
+  const unstage = useCallback((input: ReportInput) => {
+    if (store) clearPending(store, input.requestId);
   }, [store]);
   /** 확정된 저장을 놓는다 — 그 요청 번호 칸만 지운다(다른 탭의 남은 저장은 그대로, 53R) */
   const release = useCallback((done: PendingEntry) => {
@@ -94,5 +108,5 @@ export function usePendingReport(onClose: () => void, scope?: PendingScope): Pen
     if (store && hasPending(store, pending.requestId)) return true;
     return window.confirm('앞에서 보낸 신고가 저장됐는지 아직 몰라요. 창을 닫으면 다시 확인할 수 없어요(다시 신고하면 두 번 들어갈 수 있어요). 닫을까요?');
   }, [pending, store]);
-  return { pending, remember, settle, confirmDiscard, pendingLabel: entry?.label ?? '' };
+  return { pending, remember, stage, unstage, settle, confirmDiscard, pendingLabel: entry?.label ?? '' };
 }

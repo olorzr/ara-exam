@@ -123,7 +123,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
     && (category !== 'other' || note.trim() !== '') && !(showsState && stateView.loading);
 
   /** 결과를 모르는 채 남은 저장 — 다음 누름이 판 확인보다 먼저 그대로 다시 보낸다(같은 요청 번호라 서버가 처음 신고를 돌려준다, 38R) */
-  const { pending, pendingLabel, remember, settle: settlePending, confirmDiscard } = usePendingReport(onClose, { userId: user?.id ?? null, targetKey: reportTargetKey(target) });
+  const { pending, pendingLabel, remember, stage, unstage, settle: settlePending, confirmDiscard } = usePendingReport(onClose, { userId: user?.id ?? null, targetKey: reportTargetKey(target) });
 
   // 거절 뒤처리(처음 보내기·다시 보내기 공용, 44R) — 태그·출처·판이 바뀌었으면 다시 띄우고, 판을 실어 보냈다 판 충돌(40001)로 거절되면
   // 판을 제대로 읽기 전엔 다시 안 보낸다(24·31R). 자동 다시 읽기는 띄우기만 한다(확인한 판은 선생님이 누를 때, 43R)
@@ -140,6 +140,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
     let sentSeen: ProblemSeen | undefined; // 이번에 실어 보낸 판 — 거절되면 그 사실을 기억한다
     let sent: ReportInput | null = null; // 이번에 보낸 내용 — 결과를 모르는 채 끊기면 그대로 남긴다
     let sentBy: string | null = null;
+    const sentLabel = target.kind === 'paper' ? `${pickedNo}번` : headerLabel; // 남은 저장에 보여 줄 글
     try {
       if (pending) {
         // '앞의 신고 다시 보내기' 는 그 내용만 보낸다 — 거절되면 이 누름은 여기서 끝(지금 내용은 '신고하기' 로 따로, 40R)
@@ -184,13 +185,15 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
         requestId,
         expectedUser: sentBy,
       };
+      stage(sent, sentBy, sentLabel); // 보내기 전에 보관 — 응답 전에 탭을 닫아도 다시 열면 확정한다(54R)
       const id = await submitProblemReport(sent);
+      unstage(sent);
       await announceReport(id);
       onClose();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : '신고하지 못했어요.');
-      // 저장됐는지 모른다 — 보낸 내용을 그대로 남겨 다음 누름이 먼저 확정한다(고친 내용을 같은 번호로 보내지 않게, 38R)
-      if (sent && isUnknownOutcome(e)) remember(sent, sentBy, target.kind === 'paper' ? `${pickedNo}번` : headerLabel);
+      if (sent && isUnknownOutcome(e)) remember(sent, sentBy, sentLabel); // 결과 모름 — 보낸 그대로 남겨 다음 누름이 먼저 확정(38R)
+      else if (sent) unstage(sent); // RPC 가 거절했다 — 저장되지 않았다
       afterRejection(e, sentSeen);
     } finally {
       setBusy(false);

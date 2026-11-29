@@ -106,6 +106,21 @@ describe('usePendingReport', () => {
     await act(async () => { r = await again.result.current.settle(); });
     expect(r.outcome).toBe('saved');
     expect(mem.has('ara-report-pending:u-me:p:p1:req-1')).toBe(false);
+    // 보내기 전에 보관만(화면 상태는 그대로) — 응답 전에 탭을 닫아도 다시 열면 되살아난다, 결과가 나면 지운다(54R)
+    act(() => { again.result.current.stage({ ...input, requestId: 'req-2' }, 'u-me'); });
+    expect(again.result.current.pending).toBeNull();
+    const reopened = renderHook(() => usePendingReport(vi.fn(), scope));
+    expect(reopened.result.current.pending?.requestId).toBe('req-2');
+    act(() => { again.result.current.unstage({ ...input, requestId: 'req-2' }); });
+    expect(mem.has('ara-report-pending:u-me:p:p1:req-2')).toBe(false);
     if (original) Object.defineProperty(window, 'localStorage', original);
+  });
+
+  it('범위(계정)가 바뀌면 메모리의 남은 저장도 그 범위 것으로 바꾼다(A 의 것을 B 에게 안 보인다)', () => {
+    const { result, rerender } = renderHook(({ uid }) => usePendingReport(vi.fn(), { userId: uid, targetKey: 'p:z' }), { initialProps: { uid: 'u-a' } });
+    act(() => { result.current.remember(input, 'u-a'); });
+    expect(result.current.pending).toEqual(input);
+    rerender({ uid: 'u-b' });
+    expect(result.current.pending).toBeNull();
   });
 });
