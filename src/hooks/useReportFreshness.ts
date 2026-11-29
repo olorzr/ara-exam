@@ -69,6 +69,9 @@ function judge(probe: Probe, read: ProbeRead | null): ReportFreshness {
   return read.token === probe.seen ? 'fresh' : probe.onDiff;
 }
 
+/** 확인한 판(없으면 null) */
+export type AckSnapshot = { now: string | null; raw?: ProblemSeen } | null;
+
 /** 보내기 직전 확인의 결과 */
 export type RecheckOutcome = 'ok' | 'moved' | 'unverified';
 
@@ -89,7 +92,9 @@ export interface ReportFreshnessView {
    * @returns `moved` = 창이 아직 보여 주지 않은 새 바뀜, `unverified` = 이번에 처음 확인하지 못함(안내를 띄운다, 18R),
    *   `ok` = 보내도 된다(안 바뀜 · 이미 보여 준 바뀜 · 이미 알린 '확인 못 함'). `ok` 가 아니면 보내지 말고 안내를 보게 한다
    */
-  recheck: (acknowledge?: boolean) => Promise<RecheckResult>;
+  recheck: (acknowledge?: boolean, ackAtClick?: AckSnapshot) => Promise<RecheckResult>;
+  /** 누른 순간의 확인한 판 — 누름 처리가 다른 것을 기다리는 사이(계정 읽기) 바뀌지 않게 먼저 잡아 `recheck` 에 넘긴다(47R) */
+  clickAck: () => AckSnapshot;
   /**
    * 판을 실은 신고가 거절됐다 — 판을 한 번 제대로 읽을 때까지는 판 없이 보내지 않는다(다시 확인을 못 읽어도 `ok` 를 주지 않는다, 24R).
    * 거절된 그 판을 판 없이 다시 보내면 선생님이 바뀐 것을 못 본 채 저장된다
@@ -197,10 +202,10 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  const recheckInner = useCallback(async (acknowledge: boolean): Promise<RecheckResult> => {
+  const recheckInner = useCallback(async (acknowledge: boolean, given: AckSnapshot | undefined): Promise<RecheckResult> => {
     const current = probeOf(target);
-    // 누른 순간의 확인한 판 — 기다리는 사이 다른 확인(거절 뒤 자동 다시 읽기)이 바꿔도 이 값으로 견준다(43R)
-    const ackAtClick = ackRef.current;
+    // 누른 순간의 확인한 판 — 기다리는 사이 다른 확인(거절 뒤 자동 다시 읽기)이 바꿔도 이 값으로 견준다(43·47R)
+    const ackAtClick = given !== undefined ? given : ackRef.current;
     /** 멈추고 안내한 판을 확인한 판으로 둔다 — 선생님 누름일 때만(자동 다시 읽기는 아무도 안 눌렀다) */
     const acknowledgeRead = (now: string | null | undefined, raw: ProblemSeen | undefined) => {
       if (acknowledge) ackRef.current = { now: now ?? null, raw };
@@ -270,10 +275,10 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  const recheck = useCallback(async (acknowledge = true) => {
+  const recheck = useCallback(async (acknowledge = true, ackAtClick?: AckSnapshot) => {
     inflightRef.current = true;
     try {
-      return await recheckInner(acknowledge);
+      return await recheckInner(acknowledge, ackAtClick);
     } finally {
       inflightRef.current = false;
     }
@@ -282,10 +287,11 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
   const value: ReportFreshness = !key ? 'fresh' : result?.key === key ? result.value : 'checking';
   const changedAt = value === 'changed' && result?.now ? result.now : '';
   const unverified = Boolean(key && result?.key === key && result.unverified);
+  const clickAck = useCallback((): AckSnapshot => ackRef.current, []);
   const markConflict = useCallback(() => {
     conflictRef.current = true;
     conflictSeqRef.current = seqRef.current;
   }, []);
   const currentSourceId = key && result?.key === key ? result.sourceId : undefined;
-  return { value, recheck, changedAt, unverified, markConflict, needsRead, currentSourceId };
+  return { value, recheck, changedAt, unverified, markConflict, needsRead, currentSourceId, clickAck };
 }

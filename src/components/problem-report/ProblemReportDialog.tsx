@@ -57,8 +57,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   /** 보내기 직전 바뀜을 잡을 때마다 올린다 — 원본 쪽 미리보기를 새로 읽게(코덱스 16R) */
   const [originRound, setOriginRound] = useState(0);
-  // 손가락으로 확대한 채 열면 첫 칸 대신 창 자신에 초점 — base-ui 가 창에 줄 때는 화면을 옮기지 않아(preventScroll)
-  // 읽던 자리가 그대로다(코덱스 20·23R). 확대하지 않았으면 보통대로 첫 칸에
+  // 손가락으로 확대한 채 열면 첫 칸 대신 창 자신에 초점(base-ui 는 그때 화면을 안 옮겨 읽던 자리가 그대로다, 20·23R), 아니면 첫 칸
   const popupRef = useRef<HTMLDivElement>(null);
   const initialFocus = () => (isPinchZoomed() ? popupRef.current : true);
 
@@ -82,7 +81,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   // 문항이 미리 정해진 대상인가 — 문제 은행 문항 · 저장된 문제지 항목(고치기 화면). 아니면 문제지에서 번호를 고른다
   const fixed = target.kind !== 'paper';
   // 열 때 판 견주기 — 저장 항목의 문제지가 그사이 고쳐졌으면 막고(RPC 가 반드시 거절한다), 문항이 고쳐졌으면 알린다
-  const { value: freshness, recheck, changedAt, unverified, markConflict, needsRead, currentSourceId } = useReportFreshness(target);
+  const { value: freshness, recheck, changedAt, unverified, markConflict, needsRead, currentSourceId, clickAck } = useReportFreshness(target);
   const itemStale = freshness === 'stale';
   const problemGone = freshness === 'gone';
   const problemId = target.kind === 'paper' ? picked?.problem_id ?? null : target.problemId;
@@ -156,11 +155,12 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
         return;
       }
       if (!ready) return;
-      // 누른 순간의 계정 — 판 확인이 도는 사이 다른 탭에서 바뀌어도 이 계정으로만 보낸다(RPC 가 auth.uid() 와 견준다, 46R)
+      // 누른 순간의 확인한 판과 계정 — 기다리는 사이 바뀌어도 이 값으로 견주고 이 계정으로만 보낸다(46·47R)
+      const ackAtClick = clickAck();
       sentBy = await currentUserId();
       if (!sentBy) { toast.error('로그인이 풀렸어요. 다시 로그인한 뒤 신고해 주세요.'); return; }
       // 창을 연 사이 바뀐 것이 있으면 보내지 않고 안내를 보게 한다(쓰던 글은 그대로 — 확인하고 다시 누르면 보낸다)
-      const checked = await recheck();
+      const checked = await recheck(true, ackAtClick);
       const { outcome } = checked;
       sentSeen = target.kind === 'problem' ? checked.seen : undefined;
       if (outcome === 'unverified') {

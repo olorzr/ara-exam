@@ -243,4 +243,23 @@ describe('useReportFreshness 다시 확인', () => {
     await act(async () => { outcome = (await hook.result.current.recheck()).outcome; });
     expect(outcome).toBe('ok');
   });
+
+  it('누른 순간 잡은 확인한 판으로 견준다 — 그 뒤 늦게 커밋된 바뀜은 확인한 것이 아니다', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveOpen: (v: unknown) => void = () => {};
+      m.problem.mockImplementationOnce(() => new Promise((r) => { resolveOpen = r; }));
+      const hook = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'click-ack', label: '', seen: { problem: 'u0' } }));
+      act(() => { vi.advanceTimersByTime(FRESHNESS_TIMEOUT_MS); });
+      const snap = hook.result.current.clickAck();
+      await act(async () => { resolveOpen({ problem: 'u1' }); });
+      expect(hook.result.current.value).toBe('changed');
+      m.problem.mockResolvedValueOnce({ problem: 'u1' });
+      let outcome = '';
+      await act(async () => { outcome = (await hook.result.current.recheck(true, snap)).outcome; });
+      expect(outcome).toBe('moved');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
