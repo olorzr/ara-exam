@@ -43,6 +43,15 @@ export class ReportSubmitError extends Error {
   }
 }
 
+/**
+ * 지금 로그인한 계정 id — 결과를 모르는 저장을 다시 보낼 때 같은 계정인지 본다(다른 탭에서 계정이 바뀌면 같은 요청 번호도 다른 사람 것이다, 44R).
+ * @returns 계정 id(로그인 안 됐으면 null)
+ */
+export async function currentUserId(): Promise<string | null> {
+  const { data } = await supabase.auth.getSession();
+  return data.session?.user.id ?? null;
+}
+
 /** 판·상태가 바뀌어 거절된 것인가 */
 export const REPORT_CONFLICT_CODE = '40001';
 

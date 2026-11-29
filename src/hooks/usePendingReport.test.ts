@@ -4,10 +4,13 @@ import { describe, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({
   submit: vi.fn<(...args: unknown[]) => Promise<string>>(async () => 'r1'),
   announce: vi.fn(async () => undefined),
+  user: 'u-me' as string | null,
 }));
 class FakeSubmitError extends Error { code: string; constructor(msg: string, code: string) { super(msg); this.code = code; } }
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
-vi.mock('@/lib/problem-report/queries', () => ({ submitProblemReport: m.submit, ReportSubmitError: FakeSubmitError }));
+vi.mock('@/lib/problem-report/queries', () => ({
+  submitProblemReport: m.submit, ReportSubmitError: FakeSubmitError, currentUserId: async () => m.user,
+}));
 vi.mock('@/components/problem-report/report-submit', () => ({
   announceReport: m.announce,
   provesNotSaved: (e: unknown) => e instanceof FakeSubmitError && ['40001', '23514', 'P0002'].includes(e.code),
@@ -17,20 +20,20 @@ const { usePendingReport } = await import('./usePendingReport');
 const input = { category: 'answer' as const, note: '처음 글', problemId: 'p1', requestId: 'req-1' };
 
 describe('usePendingReport', () => {
-  it('남은 저장이 없으면 false', async () => {
+  it('남은 저장이 없으면 unknown(보낼 것이 없다)', async () => {
     const { result } = renderHook(() => usePendingReport(vi.fn()));
-    let r: boolean | null = null;
+    let r: unknown = null;
     await act(async () => { r = await result.current.settle(); });
-    expect(r).toBe(false);
+    expect(r).toEqual({ outcome: 'unknown' });
   });
 
   it('보낸 그대로 다시 보내 저장돼 있었으면 알리고 닫는다', async () => {
     const onClose = vi.fn();
     const { result } = renderHook(() => usePendingReport(onClose));
-    act(() => { result.current.remember(input); });
-    let r: boolean | null = null;
+    act(() => { result.current.remember(input, 'u-me'); });
+    let r: unknown = null;
     await act(async () => { r = await result.current.settle(); });
-    expect(r).toBe(true);
+    expect(r).toEqual({ outcome: 'saved' });
     expect(m.submit).toHaveBeenLastCalledWith(input);
     expect(m.announce).toHaveBeenCalledWith('r1', true);
     expect(onClose).toHaveBeenCalled();
@@ -39,20 +42,20 @@ describe('usePendingReport', () => {
 
   it('또 결과를 모르면 null 이고 남긴다, 서버가 답했으면(저장 안 됨) false 이고 지운다', async () => {
     const { result } = renderHook(() => usePendingReport(vi.fn()));
-    act(() => { result.current.remember(input); });
+    act(() => { result.current.remember(input, 'u-me'); });
     m.submit.mockRejectedValueOnce(new FakeSubmitError('끊김', ''));
-    let r: boolean | null = false;
+    let r: { outcome: string } = { outcome: '' };
     await act(async () => { r = await result.current.settle(); });
-    expect(r).toBeNull();
+    expect(r.outcome).toBe('unknown');
     expect(result.current.pending).toEqual(input);
     // 인증 만료 같은 코드는 앞 저장에 대해 아무것도 말하지 않는다 — 남긴다
     m.submit.mockRejectedValueOnce(new FakeSubmitError('JWT expired', 'PGRST301'));
     await act(async () => { r = await result.current.settle(); });
-    expect(r).toBeNull();
+    expect(r.outcome).toBe('unknown');
     expect(result.current.pending).toEqual(input);
     m.submit.mockRejectedValueOnce(new FakeSubmitError('거절', '40001'));
     await act(async () => { r = await result.current.settle(); });
-    expect(r).toBe(false);
+    expect(r.outcome).toBe('notSaved');
     expect(result.current.pending).toBeNull();
   });
 
@@ -61,9 +64,22 @@ describe('usePendingReport', () => {
     const { result } = renderHook(() => usePendingReport(vi.fn()));
     expect(result.current.confirmDiscard()).toBe(true);
     expect(confirm).not.toHaveBeenCalled();
-    act(() => { result.current.remember(input); });
+    act(() => { result.current.remember(input, 'u-me'); });
     expect(result.current.confirmDiscard()).toBe(false);
     expect(confirm).toHaveBeenCalledTimes(1);
     confirm.mockRestore();
+  });
+
+  it('보낸 계정과 지금 계정이 다르면 다시 보내지 않고 남긴다', async () => {
+    const { result } = renderHook(() => usePendingReport(vi.fn()));
+    act(() => { result.current.remember(input, 'u-me'); });
+    m.user = 'u-other';
+    m.submit.mockClear();
+    let r: { outcome: string } = { outcome: '' };
+    await act(async () => { r = await result.current.settle(); });
+    expect(r.outcome).toBe('unknown');
+    expect(m.submit).not.toHaveBeenCalled();
+    expect(result.current.pending).toEqual(input);
+    m.user = 'u-me';
   });
 });

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const revisions = vi.hoisted(() => ({ impl: null as null | ((id: string) => Promise<unknown>) }));
+const me = vi.hoisted(() => ({ id: 'u-me' as string | null }));
 const m = vi.hoisted(() => ({
   submit: vi.fn<(...args: unknown[]) => Promise<string>>(async () => 'r1'),
   notify: vi.fn<(...args: unknown[]) => Promise<'reached' | 'failed'>>(async () => 'reached'),
@@ -18,6 +19,7 @@ vi.mock('sonner', () => ({ toast: m.toast }));
 vi.mock('@/lib/problem-report/notify-client', () => ({ notifyProblemReport: m.notify }));
 vi.mock('@/lib/problem-report/queries', () => ({
   REPORT_CONFLICT_CODE: '40001',
+  currentUserId: async () => me.id,
   ReportSubmitError: class extends Error { code: string; constructor(msg: string, code: string) { super(msg); this.code = code; } },
   submitProblemReport: m.submit,
   countOpenReports: m.count,
@@ -120,5 +122,20 @@ describe('ProblemReportDialog 결과를 모르는 저장', () => {
     fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
     await waitFor(() => expect(screen.getByRole('button', { name: '앞의 신고 다시 보내기' })).toHaveProperty('disabled', false));
     expect(screen.getByRole('radio', { name: '1번' })).toHaveProperty('disabled', true);
+  });
+
+  it('앞의 신고 다시 보내기가 판 충돌로 거절되면 처음 보내기와 똑같이 판을 다시 읽는다', async () => {
+    let rev = 'u-old';
+    revisions.impl = async () => ({ problem: rev, source: 's1', passage: null });
+    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-pc', label: '3번', seen: { problem: 'u-old' } }} />);
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false));
+    m.submit.mockRejectedValueOnce(new ReportSubmitError('Failed to fetch', ''));
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '앞의 신고 다시 보내기' })).toHaveProperty('disabled', false));
+    m.submit.mockImplementationOnce(async () => { rev = 'u-new'; throw new ReportSubmitError('바뀌었어요', '40001'); });
+    fireEvent.click(screen.getByRole('button', { name: '앞의 신고 다시 보내기' }));
+    expect(await screen.findByText(/고쳐졌어요/)).toBeTruthy();
+    revisions.impl = null;
   });
 });

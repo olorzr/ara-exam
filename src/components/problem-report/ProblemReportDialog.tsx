@@ -10,14 +10,15 @@ import { useReportFreshness } from '@/hooks/useReportFreshness';
 import { useReportState } from '@/hooks/useReportState';
 import { categoryShowsState, reportSourceInput } from '@/lib/problem-report/display';
 import {
-  REPORT_CONFLICT_CODE, ReportSubmitError, countOpenReports, fetchPaperItemRefs, submitProblemReport,
+  REPORT_CONFLICT_CODE, ReportSubmitError, countOpenReports, currentUserId, fetchPaperItemRefs, submitProblemReport,
   type PaperItemRef, type ReportInput,
 } from '@/lib/problem-report/queries';
 import {
-  REPORT_CATEGORIES, REPORT_CATEGORY_LABELS, REPORT_NOTE_MAX, isReportCategory, reportNotePlaceholder, type ReportCategory,
+  REPORT_CATEGORIES, REPORT_NOTE_MAX, isReportCategory, reportNotePlaceholder, type ReportCategory,
 } from '@/lib/problem-report/types';
 import ReportCurrentState from './ReportCurrentState';
 import ReportItemPicker from './ReportItemPicker';
+import PendingReportNotice from './PendingReportNotice';
 import { announceReport, isUnknownOutcome } from './report-submit';
 import { usePendingReport } from '@/hooks/usePendingReport';
 import ReportFreshnessNotices from './ReportFreshnessNotices';
@@ -127,18 +128,32 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   /** 결과를 모르는 채 남은 저장 — 다음 누름이 판 확인보다 먼저 그대로 다시 보낸다(같은 요청 번호라 서버가 처음 신고를 돌려준다, 38R) */
   const { pending, remember, settle: settlePending, confirmDiscard } = usePendingReport(onClose);
 
+  /**
+   * 거절 뒤처리 — 처음 보내기와 '앞의 신고 다시 보내기' 가 같이 쓴다(44R). 태그·출처가 바뀌었으면 다시 띄우고(쓰던 글은 그대로),
+   * 판이 달라 거절됐으면 바뀐 것을 띄운다(sql/118). 판을 실어 보냈다 **판 충돌(40001)** 로 거절되면 판을 제대로 읽기 전엔 다시 보내지
+   * 않는다(24·31R — 일시적 연결 오류는 해당 없음). 자동 다시 읽기는 띄우기만 한다(확인한 판은 선생님이 누를 때, 43R)
+   */
+  const afterRejection = (e: unknown, sentSeen: ProblemSeen | undefined) => {
+    if (showsState) stateView.reload();
+    if (target.kind !== 'problem') return;
+    if (sentSeen && e instanceof ReportSubmitError && e.code === REPORT_CONFLICT_CODE) markConflict();
+    void recheck(false);
+  };
+
   const submit = async () => {
     if ((!ready && !pending) || busy) return;
     setBusy(true);
     let sentSeen: ProblemSeen | undefined; // 이번에 실어 보낸 판 — 거절되면 그 사실을 기억한다
     let sent: ReportInput | null = null; // 이번에 보낸 내용 — 결과를 모르는 채 끊기면 그대로 남긴다
+    let sentBy: string | null = null;
     try {
       if (pending) {
         // '앞의 신고 다시 보내기' 는 그 내용만 보낸다 — 거절되면 이 누름은 여기서 끝(지금 내용은 '신고하기' 로 따로, 40R)
         const settled = await settlePending();
-        if (settled === false) {
+        if (settled.outcome === 'notSaved') {
           setRequestId(crypto.randomUUID());
           toast.warning('앞에서 보낸 신고는 저장되지 않았어요. 지금 내용으로 보내려면 신고하기를 눌러 주세요.');
+          afterRejection(settled.error, pending.seen); // 판 충돌이면 처음 보내기와 똑같이(44R)
         }
         return;
       }
@@ -160,6 +175,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
         setOriginRound((n) => n + 1);
         return;
       }
+      sentBy = await currentUserId(); // 결과를 모르는 채 끊기면 같은 계정일 때만 다시 보낸다(44R)
       sent = {
         category, note: note.trim(),
         ...(target.kind === 'problem' ? { problemId: target.problemId }
@@ -176,16 +192,8 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
     } catch (e) {
       toast.error(e instanceof Error ? e.message : '신고하지 못했어요.');
       // 저장됐는지 모른다 — 보낸 내용을 그대로 남겨 다음 누름이 먼저 확정한다(고친 내용을 같은 번호로 보내지 않게, 38R)
-      if (sent && isUnknownOutcome(e)) remember(sent);
-      // 그사이 태그·출처가 바뀌어 거절됐으면 바뀐 값을 다시 띄운다(쓰던 글은 그대로 — 확인하고 다시 누르면 된다)
-      if (showsState) stateView.reload();
-      // 판이 달라 거절됐으면 바뀐 것을 창에 띄운다 — 확인하고 다시 누르면 새 판으로 보낸다(sql/118).
-      // 판을 실어 보냈다 거절되면 판을 제대로 읽기 전엔 판 없이 다시 보내지 않는다(24R)
-      if (target.kind === 'problem') {
-        // 판 충돌(40001)로 거절됐을 때만 — 일시적 연결 오류면 다음 누름이 보인 판으로 다시 보낸다(서버가 다시 견준다, 31R)
-        if (sentSeen && e instanceof ReportSubmitError && e.code === REPORT_CONFLICT_CODE) markConflict();
-        void recheck(false); // 띄우기만 — 확인한 판은 선생님이 다시 누를 때 정한다(43R)
-      }
+      if (sent && isUnknownOutcome(e)) remember(sent, sentBy);
+      afterRejection(e, sentSeen);
     } finally {
       setBusy(false);
     }
@@ -277,14 +285,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
               />
             </label>
           </div>
-          {/* 결과를 모르는 저장이 남았다 — 단추는 그 내용을 그대로 다시 보낸다(지금 고친 내용이 아니다, 39R) */}
-          {pending && (
-            <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-xs break-keep [overflow-wrap:anywhere] text-amber-900 sm:col-span-2">
-              앞에서 보낸 신고가 저장됐는지 모르는 채 연결이 끊겼어요. 아래 단추는 그때 보낸 내용
-              ({REPORT_CATEGORY_LABELS[pending.category]}{pending.note ? <> · <bdi>{pending.note}</bdi></> : null})을 그대로 다시 보내요.
-              이미 저장돼 있었으면 새로 저장하지 않아요.
-            </p>
-          )}
+          {pending && <PendingReportNotice input={pending} />}
           <DialogFooter className="sm:col-span-2">
             <Button type="button" variant="outline" onClick={() => { if (confirmDiscard()) onClose(); }} disabled={busy}>취소</Button>
             <Button type="submit" disabled={busy || (!ready && !pending)}>

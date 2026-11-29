@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const revisions = vi.hoisted(() => ({ impl: null as null | ((id: string) => Promise<unknown>) }));
+const me = vi.hoisted(() => ({ id: 'u-me' as string | null }));
 const m = vi.hoisted(() => ({
   submit: vi.fn<(...args: unknown[]) => Promise<string>>(async () => 'r1'),
   notify: vi.fn<(...args: unknown[]) => Promise<'reached' | 'failed'>>(async () => 'reached'),
@@ -18,6 +19,7 @@ vi.mock('sonner', () => ({ toast: m.toast }));
 vi.mock('@/lib/problem-report/notify-client', () => ({ notifyProblemReport: m.notify }));
 vi.mock('@/lib/problem-report/queries', () => ({
   REPORT_CONFLICT_CODE: '40001',
+  currentUserId: async () => me.id,
   ReportSubmitError: class extends Error { code: string; constructor(msg: string, code: string) { super(msg); this.code = code; } },
   submitProblemReport: m.submit,
   countOpenReports: m.count,
