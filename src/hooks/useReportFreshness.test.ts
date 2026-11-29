@@ -148,4 +148,27 @@ describe('useReportFreshness', () => {
     const hook = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'ch', label: '', seen: { problem: 'u0' } }));
     await waitFor(() => expect(hook.result.current.changedAt).toBe(JSON.stringify(['u9'])));
   });
+
+  it('늦게 온 열 때 확인과 실패한 다시 확인이 한 묶음에 와도 바뀜을 놓치지 않는다', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveOpen: (v: unknown) => void = () => {};
+      m.problem.mockImplementationOnce(() => new Promise((r) => { resolveOpen = r; }));
+      const hook = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'batch', label: '', seen: { problem: 'u0' } }));
+      act(() => { vi.advanceTimersByTime(FRESHNESS_TIMEOUT_MS); });
+      let rejectRe: (e: unknown) => void = () => {};
+      m.problem.mockImplementationOnce(() => new Promise((_r, j) => { rejectRe = j; }));
+      let pending: Promise<string> = Promise.resolve('ok');
+      act(() => { pending = hook.result.current.recheck(); });
+      let outcome = '';
+      await act(async () => {
+        resolveOpen({ problem: 'u1' });
+        rejectRe(new Error('x'));
+        outcome = await pending;
+      });
+      expect(outcome).toBe('moved');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

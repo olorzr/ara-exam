@@ -98,6 +98,8 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
   resultRef.current = result;
   /** 보내기 직전 확인이 한 번이라도 읽었으면 그 뒤 도착한 열 때 확인은 버린다 — 더 옛 읽기가 확인된 막힘을 덮지 않게(코덱스 17R) */
   const recheckedRef = useRef(false);
+  /** 마지막으로 **도착한** 읽기 — 렌더를 거치지 않고 도착하는 순간 적는다(같은 묶음에 갱신되면 resultRef 는 아직 옛 값이다, 20R) */
+  const arrivedRef = useRef<FreshnessResult | null>(null);
   useEffect(() => {
     const current = probeOf(target);
     if (!current) return;
@@ -107,7 +109,12 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
       if (alive) setResult((prev) => (prev?.key === current.key ? prev : { key: current.key, value: 'unknown' }));
     }, FRESHNESS_TIMEOUT_MS);
     current.load()
-      .then((now) => { if (alive && !recheckedRef.current) setResult({ key: current.key, value: judge(current, now), now }); })
+      .then((now) => {
+        if (!alive || recheckedRef.current) return;
+        const next = { key: current.key, value: judge(current, now), now };
+        arrivedRef.current = next;
+        setResult(next);
+      })
       .catch(() => { if (alive) setResult((prev) => (prev?.key === current.key ? prev : { key: current.key, value: 'unknown' })); })
       .finally(() => window.clearTimeout(timer));
     return () => { alive = false; window.clearTimeout(timer); };
@@ -125,7 +132,7 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
       now = await withDeadline(current.load());
     } catch {
       // 다시 확인은 못 읽었어도, 기다리는 사이 열 때 확인이 늦게 바뀜을 내놨으면 그것은 새 바뀜이다(코덱스 16R)
-      const latest = resultRef.current?.key === current.key ? resultRef.current : null;
+      const latest = arrivedRef.current?.key === current.key ? arrivedRef.current : null;
       if (latest && latest.value !== 'fresh' && latest.now !== undefined && latest.now !== prev?.now) return 'moved' as const;
       // 처음 확인하지 못했으면 '확인하지 못했어요' 를 보이고 한 번 멈춘다 — 이미 보이는 중이면 그대로 보낸다(18R)
       if (prev?.value === 'unknown') return 'ok' as const;
@@ -134,6 +141,7 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
     }
     const value = judge(current, now);
     recheckedRef.current = true;
+    arrivedRef.current = { key: current.key, value, now };
     setResult({ key: current.key, value, now });
     // 이미 보여 준 바뀜(같은 지금 판)이면 그대로 보낸다 — 선생님이 안내를 보고 다시 누른 것이다
     return value !== 'fresh' && (prev?.now === undefined || prev.now !== now) ? 'moved' as const : 'ok' as const;
