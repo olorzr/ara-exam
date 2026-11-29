@@ -149,4 +149,14 @@ describe('ProblemReportDialog 결과를 모르는 저장', () => {
     // 코드가 있어도(게이트웨이) 결과를 모른다 — 남긴다
     expect(await screen.findByRole('button', { name: '앞의 신고 다시 보내기' })).toBeTruthy();
   });
+
+  it('누른 순간 계정을 못 읽으면(로그인 풀림) 보내지 않는다', async () => {
+    me.id = null;
+    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-nouser', label: '3번' }} />);
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(m.toast.error).toHaveBeenCalledWith(expect.stringContaining('로그인')));
+    expect(m.submit).not.toHaveBeenCalled();
+    me.id = 'u-me';
+  });
 });

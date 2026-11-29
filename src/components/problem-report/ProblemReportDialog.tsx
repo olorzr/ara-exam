@@ -101,10 +101,8 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   const stateSubject = target.kind === 'problem' ? { problemId: target.problemId }
     : target.kind === 'paperItem' ? { paperItemId: target.itemId }
       : picked ? { paperItemId: picked.id } : null;
-  // 바뀜을 보여 주는 동안은 종류와 상관없이 지금 출처·번호를 읽어 머리 줄을 바꾼다 — 신고는 지금 값을 굳힌다(코덱스 18R).
-  // 지문(stateToken)은 여전히 태그·출처 종류에만 싣는다
-  // 요청 열쇠에 잡은 바뀜의 판(`changedAt`)도 넣는다 — 열 때 확인이 늦게 바뀜을 잡으면 태그·출처를 새로 읽어 안내와 값이 함께 온다(19R)
-  // 머리 줄만 새로 읽는 요청은 열쇠를 따로('header') — 출처 신고를 고르면 그 실패를 물려받지 않고 새로 읽는다(24R)
+  // 바뀜을 보여 주는 동안은 종류와 상관없이 지금 출처·번호를 읽어 머리 줄을 바꾼다(18R, 지문은 태그·출처 종류에만). 요청 열쇠에
+  // 잡은 바뀜의 판(19R)과, 머리 줄만 읽는 요청은 따로인 'header'(24R)를 넣는다 — 늦은 바뀜에 새로 읽고, 출처 신고가 그 실패를 안 물려받게
   const baseMode = showsState ? category : target.kind === 'problem' && freshness === 'changed' ? 'header' : null;
   const stateMode = baseMode ? `${baseMode}|${changedAt}` : null;
   const stateView = useReportState(stateSubject, stateMode);
@@ -158,6 +156,9 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
         return;
       }
       if (!ready) return;
+      // 누른 순간의 계정 — 판 확인이 도는 사이 다른 탭에서 바뀌어도 이 계정으로만 보낸다(RPC 가 auth.uid() 와 견준다, 46R)
+      sentBy = await currentUserId();
+      if (!sentBy) { toast.error('로그인이 풀렸어요. 다시 로그인한 뒤 신고해 주세요.'); return; }
       // 창을 연 사이 바뀐 것이 있으면 보내지 않고 안내를 보게 한다(쓰던 글은 그대로 — 확인하고 다시 누르면 보낸다)
       const checked = await recheck();
       const { outcome } = checked;
@@ -175,7 +176,6 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
         setOriginRound((n) => n + 1);
         return;
       }
-      sentBy = await currentUserId(); // 결과를 모르는 채 끊기면 같은 계정일 때만 다시 보낸다(44R)
       sent = {
         category, note: note.trim(),
         ...(target.kind === 'problem' ? { problemId: target.problemId }
@@ -185,7 +185,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
         // 선생님이 확인한 판 — RPC 가 스냅샷과 같은 SELECT 에서 다시 견준다(마지막 확인과 저장 사이 틈, sql/118)
         ...(sentSeen ? { seen: sentSeen } : {}),
         requestId,
-        ...(sentBy ? { expectedUser: sentBy } : {}),
+        expectedUser: sentBy,
       };
       const id = await submitProblemReport(sent);
       await announceReport(id);
