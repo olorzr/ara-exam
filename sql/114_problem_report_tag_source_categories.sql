@@ -26,7 +26,7 @@
 -- =============================================
 
 -- ⚠️ sql/118(2026-11-29)이 report_problem 을 인자 일곱으로 바꿨다 — 그 DB 에서 이 파일을 다시 돌리면 옛 여섯 서명이 오버로드로
---   되살아나 PostgREST 가 못 고른다. 그래서 여기서 멈춘다(정식 정의는 sql/118). 종류 CHECK 를 다시 걸어야 하면 sql/118 을 돌린다.
+--   되살아나 PostgREST 가 못 고른다. 그래서 여기서 멈춘다(정식 정의는 sql/118). 종류 CHECK 를 다시 걸어야 하면 sql/118 을 돌린다(sql/118 이 같은 CHECK 를 지우고 다시 건다).
 DO $guard$
 BEGIN
   IF to_regprocedure('exam.report_problem(text,text,uuid,uuid,timestamptz,text,jsonb)') IS NOT NULL THEN

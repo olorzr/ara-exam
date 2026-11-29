@@ -10,12 +10,17 @@ interface ReportFreshnessNoticesProps {
   unverified: boolean;
   /** 판을 실은 신고가 거절된 뒤 다시 읽기도 못 했다 — 판을 읽어야만 보낼 수 있다(30R) */
   needsRead?: boolean;
+  /** 판 확인이 읽은 지금 출처 id — 문항이 다른 출처로 옮겨졌을 수 있어 카드의 출처보다 먼저 쓴다(32R) */
+  currentSourceId?: string;
 }
 
-/** 지금 문항을 볼 곳 — 출처를 알면 지문 본문까지 보이는 원본 대조 화면, 아니면 문항 편집 화면(26R) */
-function currentProblemHref(target: Extract<ReportTarget, { kind: 'problem' }>): string {
-  return target.sourceId
-    ? `/problems/sources/${target.sourceId}?item=${target.problemId}`
+/**
+ * 지금 문항을 볼 곳 — 지금 출처를 알면 지문 본문까지 보이는 원본 대조 화면, 아니면 문항 편집 화면(26·32R).
+ * 바뀜을 보여 줄 때는 판 확인이 읽은 지금 출처만 쓴다(카드의 출처는 옮겨지기 전일 수 있다)
+ */
+function currentProblemHref(target: Extract<ReportTarget, { kind: 'problem' }>, sourceId: string | undefined): string {
+  return sourceId
+    ? `/problems/sources/${sourceId}?item=${target.problemId}`
     : `/problems/edit/${target.problemId}`;
 }
 
@@ -25,7 +30,9 @@ function currentProblemHref(target: Extract<ReportTarget, { kind: 'problem' }>):
  * @param props - 대상 · 판 상태 · 확인 못 함
  * @returns 안내 구역
  */
-export default function ReportFreshnessNotices({ target, freshness, unverified, needsRead = false }: ReportFreshnessNoticesProps) {
+export default function ReportFreshnessNotices({
+  target, freshness, unverified, needsRead = false, currentSourceId,
+}: ReportFreshnessNoticesProps) {
   return (
     <div aria-live="polite" className="space-y-2">
       {freshness === 'stale' && (
@@ -58,7 +65,7 @@ export default function ReportFreshnessNotices({ target, freshness, unverified, 
             <>
               {' '}
               {/* 새 탭 — 이 창을 닫지 않아 쓰던 글이 남는다(25R) */}
-              <a href={currentProblemHref(target)} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2">
+              <a href={currentProblemHref(target, currentSourceId)} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2">
                 지금 문항·지문 보기(새 탭)
               </a>
             </>

@@ -243,10 +243,12 @@ describe('ProblemReportDialog 판 견주기', () => {
     expect(link.getAttribute('target')).toBe('_blank');
   });
 
-  it('출처를 알면 지문 본문까지 보이는 원본 대조 화면으로 잇는다', async () => {
-    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-changed', label: '3번', seen: { problem: 'u-old' }, sourceId: 's9' }} />);
+  it('판 확인이 읽은 지금 출처로 원본 대조 화면을 잇는다(카드의 옛 출처가 아니라)', async () => {
+    revisions.impl = async () => ({ problem: 'u-new', source: 's1', passage: null, sourceId: 's-now' });
+    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-moved', label: '3번', seen: { problem: 'u-old' }, sourceId: 's-old' }} />);
     const link = await screen.findByRole('link', { name: '지금 문항·지문 보기(새 탭)' });
-    expect(link.getAttribute('href')).toBe('/problems/sources/s9?item=p-changed');
+    expect(link.getAttribute('href')).toBe('/problems/sources/s-now?item=p-moved');
+    revisions.impl = null;
   });
 
   it('판 충돌(40001)로 거절된 뒤 판을 못 읽으면 판을 읽어야 보낼 수 있다고 알리고 안 보낸다 — 다른 실패면 다시 보낸다', async () => {

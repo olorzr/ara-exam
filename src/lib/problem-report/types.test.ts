@@ -16,6 +16,8 @@ describe('신고 종류', () => {
     const values = (list: string) => list.split(',').map((s) => s.trim().replace(/'/g, ''));
     const expected = REPORT_CATEGORIES.map((c) => c.value);
     const check = /problem_reports_category_check\s+CHECK \(category IN \(([^)]*)\)\)/.exec(sql)?.[1] ?? '';
+    const check118 = /problem_reports_category_check\s+CHECK \(category IN \(([^)]*)\)\)/.exec(rpcSql)?.[1] ?? '';
+    expect(values(check118)).toEqual(expected);
     const rpc = /p_category NOT IN \(([^)]*)\)/.exec(rpcSql)?.[1] ?? '';
     expect(values(check)).toEqual(expected);
     expect(values(rpc)).toEqual(expected);

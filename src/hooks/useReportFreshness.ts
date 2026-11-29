@@ -23,6 +23,8 @@ interface ProbeRead {
   token: string;
   /** 문항 신고면 화면이 본 칸만 고른 판들 — RPC 에 싣는다(sql/118) */
   raw?: ProblemSeen;
+  /** 문항 신고면 지금 출처 id */
+  sourceId?: string;
 }
 
 interface Probe {
@@ -54,7 +56,7 @@ function probeOf(target: ReportTarget): Probe | null {
       const raw: ProblemSeen = { problem: now.problem };
       if (keys.includes('source')) raw.source = now.source;
       if (keys.includes('passage')) raw.passage = now.passage ?? null;
-      return { token: seenToken(now, keys), raw };
+      return { token: seenToken(now, keys), raw, sourceId: now.sourceId };
     };
     return { load, seen: token, onDiff: 'changed', onMissing: 'gone', key: `problem:${problemId}:${token}` };
   }
@@ -98,6 +100,8 @@ export interface ReportFreshnessView {
   unverified: boolean;
   /** 판을 실은 신고가 거절된 뒤 다시 읽기도 못 했다 — 판을 읽어야만 보낼 수 있다(창이 바로 알린다, 30R) */
   needsRead: boolean;
+  /** 마지막으로 읽은 지금 출처 id(문항 신고, 못 읽었으면 undefined) */
+  currentSourceId?: string;
 }
 
 /** 기한 안에 안 끝나면 거절 */
@@ -115,6 +119,8 @@ interface FreshnessResult {
   now?: string | null;
   /** 그 판들(문항 신고) */
   raw?: ProblemSeen;
+  /** 읽은 순간의 출처 id(문항 신고) */
+  sourceId?: string;
   /** 보내기 직전 확인을 못 읽어 그 사실을 보이는 중 */
   unverified?: boolean;
 }
@@ -149,7 +155,7 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
     // 판을 제대로 읽었다 — 거절 뒤의 막힘을 푼다(늦게 온 읽기여도 화면에 뜨고, 다음 누름은 그 판을 실어 보낸다, 27R)
     if (read) { conflictRef.current = false; setNeedsRead(false); }
     const now = read?.token ?? null;
-    const next: FreshnessResult = { key: probeKey, value, now, raw: read?.raw };
+    const next: FreshnessResult = { key: probeKey, value, now, raw: read?.raw, sourceId: read?.sourceId };
     arrivedRef.current = next;
     // 같은 판을 늦게 확인했을 뿐이면 '다시 누르면 보냄' 표시를 지킨다(지우면 느린 연결에서 계속 멈춘다, 23R)
     setResult((prev) => (prev?.unverified && prev.key === probeKey && prev.now === now && prev.value === value
@@ -235,5 +241,6 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
   const changedAt = value === 'changed' && result?.now ? result.now : '';
   const unverified = Boolean(key && result?.key === key && result.unverified);
   const markConflict = useCallback(() => { conflictRef.current = true; }, []);
-  return { value, recheck, changedAt, unverified, markConflict, needsRead };
+  const currentSourceId = key && result?.key === key ? result.sourceId : undefined;
+  return { value, recheck, changedAt, unverified, markConflict, needsRead, currentSourceId };
 }

@@ -12,10 +12,16 @@
 --   · 안 실으면(확인하지 못했다고 알린 뒤 · 배포 전 탭) 대조를 건너뛴다.
 -- ⚠️⚠️ 이제 `exam.report_problem` 의 **정식 정의는 이 파일**이다(인자 일곱). 본문은 sql/114 판에서 판 칸 넷과 대조 한 덩이만 다르다.
 --   sql/114 는 이 파일이 적용된 DB 에서 멈춘다(머리 가드) — 다시 돌리면 옛 여섯 서명이 오버로드로 되살아나 PostgREST 가 못 고른다.
--- 멱등: 옛 여섯 서명을 지우고 일곱 서명을 CREATE OR REPLACE. 정의는 한 트랜잭션으로 커밋한 **뒤에** 검증한다(sql/114 와 같은 까닭).
+-- 멱등: 종류 CHECK 를 지우고 다시 걸고(sql/114 와 같은 값), 옛 여섯 서명을 지우고 일곱 서명을 CREATE OR REPLACE. 정의는 한 트랜잭션으로 커밋한 **뒤에** 검증한다(sql/114 와 같은 까닭).
 -- =============================================
 
 BEGIN;
+
+-- 종류 CHECK 도 여기서 다시 건다(코덱스 32R) — sql/114 는 이 파일이 적용된 DB 에서 멈추므로, CHECK 를 다시 걸 길이 이 파일이어야 한다.
+-- 값은 sql/114 와 같다(앱 REPORT_CATEGORIES 와 1:1 — types.test 가 이 파일의 RPC 목록과 대조한다)
+ALTER TABLE exam.problem_reports DROP CONSTRAINT IF EXISTS problem_reports_category_check;
+ALTER TABLE exam.problem_reports ADD CONSTRAINT problem_reports_category_check
+  CHECK (category IN ('answer', 'text', 'passage', 'figure', 'tag', 'source', 'other'));
 
 DROP FUNCTION IF EXISTS exam.report_problem(TEXT, TEXT, UUID, UUID, TIMESTAMPTZ, TEXT);
 CREATE OR REPLACE FUNCTION exam.report_problem(
@@ -156,7 +162,11 @@ BEGIN
      OR has_function_privilege('anon', 'exam.report_problem(text,text,uuid,uuid,timestamptz,text,jsonb)', 'EXECUTE') THEN
     RAISE EXCEPTION 'sql/118: report_problem 실행 권한이 authenticated 만이 아니다';
   END IF;
-  RAISE NOTICE 'sql/118 모양 통과 — 신고 RPC 하나(인자 일곱) · 권한 그대로';
+  IF (SELECT pg_get_constraintdef(oid) FROM pg_constraint
+       WHERE conrelid = 'exam.problem_reports'::regclass AND conname = 'problem_reports_category_check') NOT LIKE '%''source''%' THEN
+    RAISE EXCEPTION 'sql/118: 종류 CHECK 가 이상하다';
+  END IF;
+  RAISE NOTICE 'sql/118 모양 통과 — 신고 RPC 하나(인자 일곱) · 권한 그대로 · 종류 CHECK';
 END
 $shape$;
 

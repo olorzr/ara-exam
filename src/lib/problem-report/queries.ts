@@ -165,18 +165,24 @@ export async function fetchPaperRevision(paperId: string): Promise<string | null
 }
 
 /**
- * 문항·출처·지문의 지금 판들 — 문항 신고 창이 열 때 화면이 본 판과 견준다(신고는 셋 다 굳힌다).
+ * 문항·출처·지문의 지금 판들과 지금 출처 id — 문항 신고 창이 열 때 화면이 본 판과 견준다(신고는 셋 다 굳힌다).
  * @param problemId - 문항 id
  * @returns 지금 판들(문항이 없으면 null)
  * @throws 조회 실패 시
  */
-export async function fetchProblemRevisions(problemId: string): Promise<ProblemSeen | null> {
+export async function fetchProblemRevisions(problemId: string): Promise<(ProblemSeen & { sourceId?: string }) | null> {
   const { data, error } = await supabase.from('problems')
-    .select('updated_at, source:problem_sources(updated_at), passage:passages(updated_at)').eq('id', problemId).maybeSingle();
+    .select('updated_at, source_id, source:problem_sources(updated_at), passage:passages(updated_at)').eq('id', problemId).maybeSingle();
   if (error) throw error;
-  const row = data as { updated_at?: string; source?: { updated_at?: string } | null; passage?: { updated_at?: string } | null } | null;
+  const row = data as {
+    updated_at?: string; source_id?: string; source?: { updated_at?: string } | null; passage?: { updated_at?: string } | null;
+  } | null;
   if (!row?.updated_at) return null;
-  return { problem: row.updated_at, source: row.source?.updated_at, passage: row.passage?.updated_at ?? null };
+  return {
+    problem: row.updated_at, source: row.source?.updated_at, passage: row.passage?.updated_at ?? null,
+    // 지금 출처 — 바뀜 안내의 '지금 문항·지문 보기' 링크가 쓴다(문항이 다른 출처로 옮겨졌을 수 있다, 32R)
+    ...(row.source_id ? { sourceId: row.source_id } : {}),
+  };
 }
 
 /**
