@@ -110,13 +110,14 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
   const recheck = useCallback(async () => {
     const current = probeOf(target);
     if (!current) return false;
+    // 누른 순간 화면에 보이던 판 — 기다리는 사이 늦게 온 안내를 '이미 본 것' 으로 치지 않게 await 전에 잡는다(코덱스 15R)
+    const prev = resultRef.current?.key === current.key ? resultRef.current : null;
     let now: string | null;
     try {
       now = await withDeadline(current.load());
     } catch {
       return false;
     }
-    const prev = resultRef.current?.key === current.key ? resultRef.current : null;
     const value = judge(current, now);
     setResult({ key: current.key, value, now });
     // 이미 보여 준 바뀜(같은 지금 판)이면 그대로 보낸다 — 선생님이 안내를 보고 다시 누른 것이다

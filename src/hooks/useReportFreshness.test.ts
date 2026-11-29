@@ -84,4 +84,26 @@ describe('useReportFreshness', () => {
     expect(moved).toBe(false);
     m.problem.mockResolvedValue({ problem: 'u1', source: 's1', passage: 'g1' });
   });
+
+  it('누른 순간 보이던 판으로 견준다 — 기다리는 사이 늦게 온 안내는 새 바뀜이다', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveOpen: (v: unknown) => void = () => {};
+      m.problem.mockImplementationOnce(() => new Promise((r) => { resolveOpen = r; }));
+      const hook = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'late', label: '', seen: { problem: 'u0' } }));
+      act(() => { vi.advanceTimersByTime(FRESHNESS_TIMEOUT_MS); });
+      expect(hook.result.current.value).toBe('unknown');
+      let resolveRe: (v: unknown) => void = () => {};
+      m.problem.mockImplementationOnce(() => new Promise((r) => { resolveRe = r; }));
+      let pending: Promise<boolean> = Promise.resolve(false);
+      act(() => { pending = hook.result.current.recheck(); });
+      await act(async () => { resolveOpen({ problem: 'u1' }); });
+      expect(hook.result.current.value).toBe('changed');
+      let moved = false;
+      await act(async () => { resolveRe({ problem: 'u1' }); moved = await pending; });
+      expect(moved).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

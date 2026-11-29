@@ -116,6 +116,8 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
       // 창을 연 사이 바뀐 것이 있으면 보내지 않고 안내를 보게 한다(쓰던 글은 그대로 — 확인하고 다시 누르면 보낸다)
       if (await recheck()) {
         toast.warning('신고 창을 연 사이 바뀐 것이 있어요. 창의 안내를 확인하고 다시 눌러 주세요.');
+        // 태그·출처 칸도 새로 읽는다 — 옛 값·옛 지문 그대로면 다시 눌렀을 때 RPC 가 또 거절한다(코덱스 15R)
+        if (showsState) stateView.reload();
         return;
       }
       const id = await submitProblemReport({

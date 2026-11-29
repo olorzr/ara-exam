@@ -122,4 +122,18 @@ describe('ProblemReportDialog 판 견주기', () => {
     expect(m.submit).toHaveBeenCalledTimes(1);
     revisions.impl = null;
   });
+
+  it('보내기 직전 바뀜을 잡으면 태그·출처 칸도 새로 읽는다(옛 지문으로 다시 거절되지 않게)', async () => {
+    let rev = 'u-old';
+    revisions.impl = async () => ({ problem: rev, source: 's1', passage: null });
+    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-tag', label: '3번', seen: { problem: 'u-old' } }} />);
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'tag' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false));
+    const reads = m.state.mock.calls.length;
+    rev = 'u-new';
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(m.state.mock.calls.length).toBeGreaterThan(reads));
+    expect(m.submit).not.toHaveBeenCalled();
+    revisions.impl = null;
+  });
 });
