@@ -56,7 +56,8 @@ export default function ProblemCard({
   const openable = Boolean(onOpen) && !selectable;
   const editable = showEditLink && !selectMode;
   const reportable = Boolean(onReport) && !selectMode;
-  const noLabel = problem.number !== null ? `${problem.number}번 ` : '';
+  /** 단추 이름 — 출처 + 원래 번호(같은 화면에 다른 시험의 17번이 함께 있어도 갈리게, 코덱스 7R) */
+  const placeLabel = sourceLabelWithNumber(problem.source, problem.number) || '이';
 
   /**
    * 카드를 눌렀다 — 상세 창을 연다.
@@ -153,14 +154,14 @@ export default function ProblemCard({
               {openable && (
                 <button
                   type="button"
-                  aria-label={`${noLabel}문항 자세히 보기`}
+                  aria-label={`${placeLabel} 문항 자세히 보기`}
                   onClick={(e) => { stop(e); onOpen?.(); }}
                   className="shrink-0 rounded px-1 py-0.5 text-[11px] font-semibold text-gray-500 hover:bg-gray-100 hover:text-ink focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
                 >
                   자세히
                 </button>
               )}
-              {reportable && onReport && <ReportFlagButton label={`${noLabel}문항 오류 신고`} onClick={onReport} />}
+              {reportable && onReport && <ReportFlagButton label={`${placeLabel} 문항 오류 신고`} onClick={onReport} />}
               {editable && (
                 <Link
                   href={`/problems/edit/${problem.id}`}

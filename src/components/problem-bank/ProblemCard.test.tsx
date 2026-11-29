@@ -14,7 +14,7 @@ describe('ProblemCard — 오류 신고', () => {
     const onOpen = vi.fn();
     const onReport = vi.fn();
     render(<ProblemCard problem={problem} onOpen={onOpen} onReport={onReport} />);
-    fireEvent.click(screen.getByRole('button', { name: '17번 문항 오류 신고' }));
+    fireEvent.click(screen.getByRole('button', { name: '2026 상현중 17번 문항 오류 신고' }));
     expect(onReport).toHaveBeenCalledTimes(1);
     expect(onOpen).not.toHaveBeenCalled();
   });
@@ -22,9 +22,9 @@ describe('ProblemCard — 오류 신고', () => {
   it('카드는 단추 역할이 아니고, 자세히 보기·신고·편집이 형제 조작으로 따로 잡힌다(화면 읽기 프로그램)', () => {
     const onOpen = vi.fn();
     render(<ProblemCard problem={problem} onOpen={onOpen} onReport={vi.fn()} />);
-    const report = screen.getByRole('button', { name: '17번 문항 오류 신고' });
+    const report = screen.getByRole('button', { name: '2026 상현중 17번 문항 오류 신고' });
     expect(report.parentElement?.closest('[role="button"], button')).toBeNull();
-    const detail = screen.getByRole('button', { name: '17번 문항 자세히 보기' });
+    const detail = screen.getByRole('button', { name: '2026 상현중 17번 문항 자세히 보기' });
     expect(detail.textContent).toBe('자세히'); // 보이는 글자가 이름에 든다(음성 조작)
     expect(detail.parentElement).toBe(report.parentElement);
     fireEvent.click(detail);
@@ -47,7 +47,7 @@ describe('ProblemCard — 오류 신고', () => {
 
   it('편집 링크와 나란히 놓인다', () => {
     render(<ProblemCard problem={problem} onReport={vi.fn()} />);
-    const report = screen.getByRole('button', { name: '17번 문항 오류 신고' });
+    const report = screen.getByRole('button', { name: '2026 상현중 17번 문항 오류 신고' });
     expect(report.parentElement?.querySelector('a[href="/problems/edit/p1"]')).toBeTruthy();
   });
 });
