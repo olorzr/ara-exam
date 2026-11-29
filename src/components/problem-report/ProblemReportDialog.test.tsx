@@ -20,7 +20,7 @@ vi.mock('@/lib/problem-report/queries', () => ({
   countOpenReports: m.count,
   fetchReportState: m.state,
   fetchPaperRevision: async () => 'rev-now',
-  fetchProblemRevisions: async (id: string) => (id === 'p-gone' ? null : { problem: id === 'p-changed' ? 'u-new' : 'u-old', source: 's1', passage: null }),
+  fetchProblemRevisions: async (id: string) => (id === 'p-fail' ? Promise.reject(new Error('x')) : id === 'p-gone' ? null : { problem: id === 'p-changed' ? 'u-new' : 'u-old', source: 's1', passage: null }),
   fetchPaperItemRefs: async (paperId: string, revision: string) => ({
     stale: revision !== 'rev-now',
     items: paperId === 'paperRlo' ? [
@@ -275,11 +275,19 @@ describe('ProblemReportDialog', () => {
     expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', true);
   });
 
+  it('바뀌었는지 확인하지 못하면 막지 않되 그 사실을 보인다', async () => {
+    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-fail', label: '3번', seen: { problem: 'u-old' } }} />);
+    expect(await screen.findByText(/확인하지 못했어요/)).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
+    expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false);
+  });
+
   it('판이 같으면 아무 안내도 없다', async () => {
     render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p1', label: '3번', seen: { problem: 'u-old' } }} />);
     fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
     await waitFor(() => expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false));
     expect(screen.queryByText(/고쳐졌어요/)).toBeNull();
+    expect(screen.queryByText(/확인하지 못했어요/)).toBeNull();
   });
 
   it('원본 문항이 지워진 문제지 항목은 원본 칸이 그 사실을 알린다(번호는 고를 수 있다)', async () => {
