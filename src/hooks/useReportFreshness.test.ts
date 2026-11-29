@@ -106,4 +106,24 @@ describe('useReportFreshness', () => {
       vi.useRealTimers();
     }
   });
+
+  it('다시 확인이 실패해도 기다리는 사이 늦게 온 바뀜이면 true', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveOpen: (v: unknown) => void = () => {};
+      m.problem.mockImplementationOnce(() => new Promise((r) => { resolveOpen = r; }));
+      const hook = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'late2', label: '', seen: { problem: 'u0' } }));
+      act(() => { vi.advanceTimersByTime(FRESHNESS_TIMEOUT_MS); });
+      let rejectRe: (e: unknown) => void = () => {};
+      m.problem.mockImplementationOnce(() => new Promise((_r, j) => { rejectRe = j; }));
+      let pending: Promise<boolean> = Promise.resolve(false);
+      act(() => { pending = hook.result.current.recheck(); });
+      await act(async () => { resolveOpen({ problem: 'u1' }); });
+      let moved = false;
+      await act(async () => { rejectRe(new Error('x')); moved = await pending; });
+      expect(moved).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

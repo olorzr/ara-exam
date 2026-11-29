@@ -136,4 +136,18 @@ describe('ProblemReportDialog 판 견주기', () => {
     expect(m.submit).not.toHaveBeenCalled();
     revisions.impl = null;
   });
+
+  it('보내기 직전 바뀜을 잡으면 원본 쪽 미리보기를 새로 마운트한다(새 원본으로 확인하게)', async () => {
+    let rev = 'u-old';
+    revisions.impl = async () => ({ problem: rev, source: 's1', passage: null });
+    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-orig', label: '3번', seen: { problem: 'u-old' } }} />);
+    const before = screen.getByTestId('origin');
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false));
+    rev = 'u-new';
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(m.toast.warning).toHaveBeenCalled());
+    expect(screen.getByTestId('origin')).not.toBe(before);
+    revisions.impl = null;
+  });
 });

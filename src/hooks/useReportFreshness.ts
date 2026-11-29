@@ -116,7 +116,9 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
     try {
       now = await withDeadline(current.load());
     } catch {
-      return false;
+      // 다시 확인은 못 읽었어도, 기다리는 사이 열 때 확인이 늦게 바뀜을 내놨으면 그것은 새 바뀜이다(코덱스 16R)
+      const latest = resultRef.current?.key === current.key ? resultRef.current : null;
+      return Boolean(latest && latest.value !== 'fresh' && latest.now !== undefined && latest.now !== prev?.now);
     }
     const value = judge(current, now);
     setResult({ key: current.key, value, now });

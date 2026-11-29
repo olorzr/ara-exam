@@ -49,6 +49,8 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   const [note, setNote] = useState('');
   const [openCount, setOpenCount] = useState(0);
   const [busy, setBusy] = useState(false);
+  /** 보내기 직전 바뀜을 잡을 때마다 올린다 — 원본 쪽 미리보기를 새로 읽게(코덱스 16R) */
+  const [originRound, setOriginRound] = useState(0);
   // 손가락으로 확대한 채 열면 첫 칸 대신 창 자신에 초점 — base-ui 가 창에 줄 때는 화면을 옮기지 않아(preventScroll)
   // 읽던 자리가 그대로다(코덱스 20·23R). 확대하지 않았으면 보통대로 첫 칸에
   const popupRef = useRef<HTMLDivElement>(null);
@@ -118,6 +120,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
         toast.warning('신고 창을 연 사이 바뀐 것이 있어요. 창의 안내를 확인하고 다시 눌러 주세요.');
         // 태그·출처 칸도 새로 읽는다 — 옛 값·옛 지문 그대로면 다시 눌렀을 때 RPC 가 또 거절한다(코덱스 15R)
         if (showsState) stateView.reload();
+        setOriginRound((n) => n + 1);
         return;
       }
       const id = await submitProblemReport({
@@ -224,7 +227,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
 
           <div className="min-w-0 sm:col-start-2 sm:row-span-2 sm:row-start-1">
             {originChosen ? (
-              <ReportOriginalPage key={problemId ?? `gone:${target.kind === 'paperItem' ? target.itemId : itemId}`} problemId={problemId} />
+              <ReportOriginalPage key={`${problemId ?? `gone:${target.kind === 'paperItem' ? target.itemId : itemId}`}:${originRound}`} problemId={problemId} />
             ) : (
               <p className="rounded-md bg-gray-50 px-3 py-6 text-center text-xs text-gray-500">
                 번호를 고르면 원본 시험지 쪽이 여기 보여요.
