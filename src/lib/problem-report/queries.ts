@@ -131,6 +131,30 @@ export async function fetchPaperItemRefs(paperId: string, revision: string): Pro
 }
 
 /**
+ * 문제지의 지금 판(`updated_at`, 글자 그대로) — 저장 항목 신고 창이 열 때 화면의 판과 견준다.
+ * @param paperId - 문제지 id
+ * @returns 지금 판(문제지가 없으면 null)
+ * @throws 조회 실패 시
+ */
+export async function fetchPaperRevision(paperId: string): Promise<string | null> {
+  const { data, error } = await supabase.from('problem_papers').select('updated_at').eq('id', paperId).maybeSingle();
+  if (error) throw error;
+  return (data as { updated_at?: string } | null)?.updated_at ?? null;
+}
+
+/**
+ * 문항의 지금 판(`updated_at`, 글자 그대로) — 문항 신고 창이 열 때 카드를 띄운 때의 판과 견준다.
+ * @param problemId - 문항 id
+ * @returns 지금 판(문항이 없으면 null)
+ * @throws 조회 실패 시
+ */
+export async function fetchProblemRevision(problemId: string): Promise<string | null> {
+  const { data, error } = await supabase.from('problems').select('updated_at').eq('id', problemId).maybeSingle();
+  if (error) throw error;
+  return (data as { updated_at?: string } | null)?.updated_at ?? null;
+}
+
+/**
  * 문항들의 출처 id — 신고 목록의 '시험지에서 보기' 링크가 쓴다.
  * @param problemIds - 문항 id 들
  * @returns 문항 id → 출처 id (못 읽으면 빈 지도)

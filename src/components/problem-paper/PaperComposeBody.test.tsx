@@ -112,13 +112,13 @@ describe('PaperComposeBody 오류 신고', () => {
     } as never;
     render(
       <PaperComposeBody
-        withWorkbook={false} paper={paper} header={<h1>머리</h1>} saving={false} onSave={vi.fn()} reportRevision="rev-1"
+        withWorkbook={false} paper={paper} header={<h1>머리</h1>} saving={false} onSave={vi.fn()} reportPaper={{ id: 'paper1', revision: 'rev-1' }}
       />,
     );
     const targetFor = canvasProps.reportTargetFor as (item: unknown) => Record<string, unknown> | null;
     expect(targetFor({ problemId: 'n1', passageId: null })).toMatchObject({ kind: 'problem', problemId: 'n1' });
     expect(targetFor({ problemId: 's1', passageId: null, itemId: 'i1' }))
-      .toMatchObject({ kind: 'paperItem', itemId: 'i1', revision: 'rev-1', problemId: 's1' });
+      .toMatchObject({ kind: 'paperItem', paperId: 'paper1', itemId: 'i1', revision: 'rev-1', problemId: 's1' });
     expect(targetFor({ problemId: 'item:i2', passageId: null, itemId: 'i2' }))
       .toMatchObject({ kind: 'paperItem', itemId: 'i2', problemId: null });
     // '최신 지문으로' 바꿔 항목 id 를 뗀 자리도 화면은 저장 스냅샷을 그리므로 그 항목으로

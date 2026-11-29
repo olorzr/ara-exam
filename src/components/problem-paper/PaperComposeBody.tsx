@@ -45,8 +45,8 @@ interface PaperComposeBodyProps {
   edit?: PaperToolbarEditMode;
   /** 고치기 화면이면 그 문제지 id — 빼기 고르기에서 자신을 숨긴다 */
   hidePaperId?: string;
-  /** 고치기 화면이 읽은 문제지 판(`updated_at`, 글자 그대로) — 저장된 항목을 그 항목으로 신고할 때 싣는다 */
-  reportRevision?: string;
+  /** 고치기 화면의 문제지 id 와 읽은 판(`updated_at`, 글자 그대로) — 저장된 항목을 그 항목으로 신고할 때 싣는다 */
+  reportPaper?: { id: string; revision: string };
 }
 
 /**
@@ -59,7 +59,7 @@ interface PaperComposeBodyProps {
  * @returns 조합 화면
  */
 export default function PaperComposeBody({
-  withWorkbook, paper, header, saving, onSave, edit, hidePaperId, reportRevision,
+  withWorkbook, paper, header, saving, onSave, edit, hidePaperId, reportPaper,
 }: PaperComposeBodyProps) {
   const archive = useProblemArchive(withWorkbook ? WITH_WORKBOOK_FILTERS : COMPOSE_FILTERS);
   const bulk = usePaperBulkAdd(archive, paper);
@@ -142,7 +142,7 @@ export default function PaperComposeBody({
     const origin = originOf(item);
     if (!origin) return null;
     if (origin.kind === 'row') return reportTargetOf(origin.row, origin.row.source);
-    return reportRevision ? reportTargetOfStored(origin.stored, reportRevision) : null;
+    return reportPaper ? reportTargetOfStored(origin.stored, reportPaper) : null;
   };
 
   return (

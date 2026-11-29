@@ -19,6 +19,11 @@ describe('reportTargetOf', () => {
     expect(target.label.endsWith('17번')).toBe(true);
   });
 
+  it('화면이 읽은 판이 있으면 실어 창이 그사이 고쳐졌는지 보게 한다', () => {
+    expect(reportTargetOf({ id: 'p1', number: 1, updated_at: 'u1' }, source).seenAt).toBe('u1');
+    expect(reportTargetOf({ id: 'p1', number: 1 }, source)).not.toHaveProperty('seenAt');
+  });
+
   it('원래 번호가 없으면 출처만', () => {
     expect(reportTargetOf({ id: 'p1', number: null }, source).label).not.toMatch(/번$/);
   });
@@ -26,17 +31,17 @@ describe('reportTargetOf', () => {
 
 describe('reportTargetOfStored', () => {
   it('저장 항목은 그 항목 + 화면이 읽은 판으로 신고한다(스냅샷이 굳는다) — 머리 줄은 스냅샷의 출처 + 원래 번호', () => {
-    const target = reportTargetOfStored(stored('p9'), 'rev-1');
-    expect(target).toMatchObject({ kind: 'paperItem', itemId: 'i1', revision: 'rev-1', problemId: 'p9' });
+    const target = reportTargetOfStored(stored('p9'), { id: 'paper1', revision: 'rev-1' });
+    expect(target).toMatchObject({ kind: 'paperItem', paperId: 'paper1', itemId: 'i1', revision: 'rev-1', problemId: 'p9' });
     expect(target.label).toBe(reportTargetOf({ id: 'p9', number: 17 }, source).label);
   });
 
   it('원본이 지워진 항목도 스냅샷으로 신고할 수 있다(원본 쪽만 없다)', () => {
-    expect(reportTargetOfStored(stored(null), 'rev-1')).toMatchObject({ kind: 'paperItem', itemId: 'i1', problemId: null });
+    expect(reportTargetOfStored(stored(null), { id: 'paper1', revision: 'rev-1' })).toMatchObject({ kind: 'paperItem', itemId: 'i1', problemId: null });
   });
 
   it('스냅샷 출처를 못 읽으면 원래 번호만', () => {
-    expect(reportTargetOfStored(stored('p9', { source: null as never }), 'r').label).toBe('17번');
-    expect(reportTargetOfStored(stored('p9', { source: null as never, number: null }), 'r').label).toBe('');
+    expect(reportTargetOfStored(stored('p9', { source: null as never }), { id: 'p', revision: 'r' }).label).toBe('17번');
+    expect(reportTargetOfStored(stored('p9', { source: null as never, number: null }), { id: 'p', revision: 'r' }).label).toBe('');
   });
 });

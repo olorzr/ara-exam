@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { sourceLabelWithNumber } from '@/lib/problem-bank/source-label';
+import { useReportFreshness } from '@/hooks/useReportFreshness';
 import { useReportState } from '@/hooks/useReportState';
 import { categoryShowsState, reportSourceInput } from '@/lib/problem-report/display';
 import { notifyProblemReport } from '@/lib/problem-report/notify-client';
@@ -72,6 +73,9 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   const pickedNo = picked && items ? items.indexOf(picked) + 1 : 0;
   // 문항이 미리 정해진 대상인가 — 문제 은행 문항 · 저장된 문제지 항목(고치기 화면). 아니면 문제지에서 번호를 고른다
   const fixed = target.kind !== 'paper';
+  // 열 때 판 견주기 — 저장 항목의 문제지가 그사이 고쳐졌으면 막고(RPC 가 반드시 거절한다), 문항이 고쳐졌으면 알린다
+  const freshness = useReportFreshness(target);
+  const itemStale = freshness === 'stale';
   const problemId = target.kind === 'paper' ? picked?.problem_id ?? null : target.problemId;
   // 원본을 보여 줄 문항이 정해졌나 — 문제지는 번호를 골라야 한다(원본이 지워진 항목이면 problemId 가 null 이라 그 사실을 알린다)
   const originChosen = fixed || picked !== null;
@@ -101,7 +105,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
     : target.kind !== 'paper' ? target.label : '';
 
   // 지금 상태를 읽는 동안은 기다린다 — 보여 준 값과 실어 보낼 지문이 짝이어야 한다(못 읽었으면 지문 없이 보낸다)
-  const ready = category !== '' && !stale && (fixed || picked !== null)
+  const ready = category !== '' && !stale && !itemStale && freshness !== 'checking' && (fixed || picked !== null)
     && (category !== 'other' || note.trim() !== '') && !stateView.loading;
 
   const submit = async () => {
@@ -173,7 +177,19 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
                 </div>
               </div>
             ) : (
-              <p className="text-sm break-keep [overflow-wrap:anywhere] text-gray-700"><VisibleText value={headerLabel} /></p>
+              <>
+                <p className="text-sm break-keep [overflow-wrap:anywhere] text-gray-700"><VisibleText value={headerLabel} /></p>
+                {itemStale && (
+                  <p role="alert" className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    이 문제지가 다른 곳에서 바뀌었어요. 화면을 새로 고친 뒤 다시 신고해 주세요.
+                  </p>
+                )}
+                {freshness === 'changed' && (
+                  <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    목록을 띄운 뒤 이 문항이 고쳐졌어요. 신고에는 지금 문항이 남아요 — 오류가 아직 있는지 원본·상세 창에서 확인해 주세요.
+                  </p>
+                )}
+              </>
             )}
             {shownCount > 0 && (
               <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
