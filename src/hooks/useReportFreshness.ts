@@ -1,15 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { fetchPaperRevision, fetchProblemRevision } from '@/lib/problem-report/queries';
-import type { ReportTarget } from '@/lib/problem-report/report-target';
+import { fetchPaperRevision, fetchProblemRevisions } from '@/lib/problem-report/queries';
+import { seenKeys, seenToken, type ReportTarget } from '@/lib/problem-report/report-target';
 
 /**
  * 신고 창을 열 때 화면이 본 판이 아직 지금 판인가.
  * - `checking`: 읽는 중
  * - `fresh`: 같다 · 견줄 판이 없다(문제지 번호판은 창이 따로 본다)
  * - `stale`: 저장 항목의 문제지가 다른 곳에서 고쳐졌다 — RPC 가 반드시 거절하므로 창이 먼저 막는다
- * - `changed`: 카드를 띄운 뒤 문항이 고쳐졌다 — 신고는 지금 문항을 굳히므로 알리기만 한다(이미 고쳐진 오류일 수 있다)
+ * - `changed`: 카드·상세 창을 띄운 뒤 문항·출처·(본 화면이면) 지문이 고쳐졌다 — 신고는 지금 문항을 굳히므로 알리기만 한다(이미 고쳐진 오류일 수 있다)
  * - `gone`: 카드를 띄운 뒤 문항이 지워졌다 — 신고할 문항이 없어 RPC 가 거절하므로 막는다
  * - `unknown`: 못 읽었다 — 막지 않는다(서버가 판을 다시 본다)
  */
@@ -31,9 +31,16 @@ function probeOf(target: ReportTarget): Probe | null {
     const { paperId, revision } = target;
     return { load: () => fetchPaperRevision(paperId), seen: revision, onDiff: 'stale', onMissing: 'stale', key: `paper:${paperId}:${revision}` };
   }
-  if (target.kind === 'problem' && target.seenAt) {
-    const { problemId, seenAt } = target;
-    return { load: () => fetchProblemRevision(problemId), seen: seenAt, onDiff: 'changed', onMissing: 'gone', key: `problem:${problemId}:${seenAt}` };
+  if (target.kind === 'problem' && target.seen) {
+    const { problemId, seen } = target;
+    const keys = seenKeys(seen);
+    const token = seenToken(seen, keys);
+    // 화면이 본 칸만 견준다 — 카드는 지문을 안 보여 줘, 지문만 고쳐졌다고 '본 것과 다르다' 하지 않는다
+    const load = async () => {
+      const now = await fetchProblemRevisions(problemId);
+      return now ? seenToken(now, keys) : null;
+    };
+    return { load, seen: token, onDiff: 'changed', onMissing: 'gone', key: `problem:${problemId}:${token}` };
   }
   return null;
 }

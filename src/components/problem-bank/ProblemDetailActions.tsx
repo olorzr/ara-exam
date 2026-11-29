@@ -5,7 +5,7 @@ import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { countUnadded } from '@/lib/problem-paper/bulk-add';
 import type { ArchiveRow } from '@/hooks/useProblemArchive';
-import type { Problem, ProblemSource } from '@/types/problem-bank';
+import type { Passage, Problem, ProblemSource } from '@/types/problem-bank';
 import ProblemReportButton from '@/components/problem-report/ProblemReportButton';
 import { reportTargetOf } from '@/lib/problem-report/report-target';
 
@@ -13,6 +13,8 @@ interface ProblemDetailActionsProps {
   /** 지금 보고 있는 문항 (형제를 눌러 옮겨 다닐 수 있다) */
   shown: Problem;
   source: ProblemSource;
+  /** 상세 창이 보여 준 지문(없던 문항이면 null) — 신고 창이 그사이 고쳐졌는지 견준다 */
+  passage?: Passage | null;
   /** 같은 지문의 문항 전부 (자기 자신 포함). 지문이 없으면 자기 하나뿐 */
   siblings: Problem[];
   /** 문제지에 담기 — **문제지 조합 화면만** 넘긴다. 없으면 담기 단추가 아예 없다 */
@@ -35,7 +37,7 @@ interface ProblemDetailActionsProps {
  *    알리면 같은 일에 화면마다 다른 말을 하게 된다. 알림은 `usePaperBulkAdd.addRows` 한 곳이다.
  */
 export default function ProblemDetailActions({
-  shown, source, siblings, onAdd, addedIds,
+  shown, source, passage, siblings, onAdd, addedIds,
 }: ProblemDetailActionsProps) {
   const alreadyAdded = addedIds?.has(shown.id) ?? false;
   const passageRows = siblings.length > 1 ? siblings : [];
@@ -54,7 +56,7 @@ export default function ProblemDetailActions({
       </Link>
       <ProblemReportButton
         look="link"
-        target={reportTargetOf(shown, source)}
+        target={reportTargetOf(shown, source, passage)}
       />
 
       {onAdd && (

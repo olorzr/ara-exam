@@ -180,21 +180,24 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
             ) : (
               <>
                 <p className="text-sm break-keep [overflow-wrap:anywhere] text-gray-700"><VisibleText value={headerLabel} /></p>
-                {itemStale && (
-                  <p role="alert" className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                    이 문제지가 다른 곳에서 바뀌었어요. 화면을 새로 고친 뒤 다시 신고해 주세요.
-                  </p>
-                )}
-                {problemGone && (
-                  <p role="alert" className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                    목록을 띄운 뒤 이 문항이 지워졌어요(다시 올라왔을 수 있어요). 화면을 새로 고친 뒤 다시 찾아 신고해 주세요.
-                  </p>
-                )}
-                {freshness === 'changed' && (
-                  <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                    목록을 띄운 뒤 이 문항이 고쳐졌어요. 신고에는 지금 문항이 남아요 — 오류가 아직 있는지 원본·상세 창에서 확인해 주세요.
-                  </p>
-                )}
+                {/* 판 견주기는 창을 연 뒤에 끝난다 — 안내 구역을 늘 붙여 두어 초점을 옮기지 않고 읽히게(코덱스 6R) */}
+                <div aria-live="polite" className="space-y-2">
+                  {itemStale && (
+                    <p role="alert" className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                      이 문제지가 다른 곳에서 바뀌었어요. 화면을 새로 고친 뒤 다시 신고해 주세요.
+                    </p>
+                  )}
+                  {problemGone && (
+                    <p role="alert" className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                      화면을 띄운 뒤 이 문항이 지워졌어요(다시 올라왔을 수 있어요). 화면을 새로 고친 뒤 다시 찾아 신고해 주세요.
+                    </p>
+                  )}
+                  {freshness === 'changed' && (
+                    <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                      화면을 띄운 뒤 이 문항(출처·지문 포함)이 고쳐졌어요. 신고에는 지금 내용이 남아요 — 오류가 아직 있는지 원본·상세 창에서 확인해 주세요.
+                    </p>
+                  )}
+                </div>
               </>
             )}
             {shownCount > 0 && (

@@ -208,6 +208,7 @@ function DetailBody({ problemId, onClose, onAdd, addedIds, exclusions }: {
       <ProblemDetailActions
         shown={shown}
         source={source}
+        passage={passage}
         siblings={siblings}
         addedIds={addedIds}
         // 담자마자 창을 닫는다(사용자 결정) — 담은 것은 오른쪽 캔버스에서 바로 보인다.

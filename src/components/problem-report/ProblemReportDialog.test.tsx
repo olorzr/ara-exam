@@ -20,7 +20,7 @@ vi.mock('@/lib/problem-report/queries', () => ({
   countOpenReports: m.count,
   fetchReportState: m.state,
   fetchPaperRevision: async () => 'rev-now',
-  fetchProblemRevision: async (id: string) => (id === 'p-gone' ? null : id === 'p-changed' ? 'u-new' : 'u-old'),
+  fetchProblemRevisions: async (id: string) => (id === 'p-gone' ? null : { problem: id === 'p-changed' ? 'u-new' : 'u-old', source: 's1', passage: null }),
   fetchPaperItemRefs: async (paperId: string, revision: string) => ({
     stale: revision !== 'rev-now',
     items: paperId === 'paperRlo' ? [
@@ -262,21 +262,21 @@ describe('ProblemReportDialog', () => {
   });
 
   it('목록을 띄운 뒤 문항이 고쳐졌으면 알리되 신고는 막지 않는다', async () => {
-    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-changed', label: '3번', seenAt: 'u-old' }} />);
-    expect(await screen.findByText(/목록을 띄운 뒤 이 문항이 고쳐졌어요/)).toBeTruthy();
+    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-changed', label: '3번', seen: { problem: 'u-old' } }} />);
+    expect(await screen.findByText(/화면을 띄운 뒤 이 문항/)).toBeTruthy();
     fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
     expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false);
   });
 
   it('목록을 띄운 뒤 문항이 지워졌으면 막는다(신고할 문항이 없다)', async () => {
-    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-gone', label: '3번', seenAt: 'u-old' }} />);
+    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p-gone', label: '3번', seen: { problem: 'u-old' } }} />);
     expect((await screen.findByRole('alert')).textContent).toContain('지워졌어요');
     fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
     expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', true);
   });
 
   it('판이 같으면 아무 안내도 없다', async () => {
-    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p1', label: '3번', seenAt: 'u-old' }} />);
+    render(<ProblemReportDialog open onClose={() => undefined} target={{ kind: 'problem', problemId: 'p1', label: '3번', seen: { problem: 'u-old' } }} />);
     fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
     await waitFor(() => expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false));
     expect(screen.queryByText(/고쳐졌어요/)).toBeNull();

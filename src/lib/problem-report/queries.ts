@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import type { PaperItemSnapshot } from '@/types/problem-bank';
 import { parseReportState, type ReportState, type ReportStateSubject } from './display';
+import type { ProblemSeen } from './report-target';
 import type { ProblemReport, ReportCategory, ReportStatus } from './types';
 
 /**
@@ -143,15 +144,18 @@ export async function fetchPaperRevision(paperId: string): Promise<string | null
 }
 
 /**
- * 문항의 지금 판(`updated_at`, 글자 그대로) — 문항 신고 창이 열 때 카드를 띄운 때의 판과 견준다.
+ * 문항·출처·지문의 지금 판들 — 문항 신고 창이 열 때 화면이 본 판과 견준다(신고는 셋 다 굳힌다).
  * @param problemId - 문항 id
- * @returns 지금 판(문항이 없으면 null)
+ * @returns 지금 판들(문항이 없으면 null)
  * @throws 조회 실패 시
  */
-export async function fetchProblemRevision(problemId: string): Promise<string | null> {
-  const { data, error } = await supabase.from('problems').select('updated_at').eq('id', problemId).maybeSingle();
+export async function fetchProblemRevisions(problemId: string): Promise<ProblemSeen | null> {
+  const { data, error } = await supabase.from('problems')
+    .select('updated_at, source:problem_sources(updated_at), passage:passages(updated_at)').eq('id', problemId).maybeSingle();
   if (error) throw error;
-  return (data as { updated_at?: string } | null)?.updated_at ?? null;
+  const row = data as { updated_at?: string; source?: { updated_at?: string } | null; passage?: { updated_at?: string } | null } | null;
+  if (!row?.updated_at) return null;
+  return { problem: row.updated_at, source: row.source?.updated_at, passage: row.passage?.updated_at ?? null };
 }
 
 /**
