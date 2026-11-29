@@ -136,7 +136,19 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
   const [result, setResult] = useState<FreshnessResult | null>(null);
   /** 화면에 **커밋된** 판 — 렌더 중에 적으면 커밋 전에 멈춘 렌더의 판을 '보여 준 것' 으로 친다(29R). 그래서 커밋 뒤에 적는다 */
   const resultRef = useRef<FreshnessResult | null>(null);
-  useLayoutEffect(() => { resultRef.current = result; }, [result]);
+  /**
+   * 선생님이 **확인한** 바뀐 판 — 처음으로 화면에 커밋된 '바뀜', 또는 보내기를 멈추고 안내한 판. 그 뒤 배경에서 또 바뀌어도(B → C) 안내 모양은
+   * 같아 보이므로 이 값은 그대로다 — 보내기 직전 확인이 C 를 읽으면 다시 멈춘다(41R)
+   */
+  const ackRef = useRef<{ now: string | null; raw?: ProblemSeen } | null>(null);
+  /** 보내기 직전 확인이 도는 중 — 그동안 화면에 뜬 바뀜은 확인한 판으로 치지 않는다(보내는 중에 뜬 안내는 한 번 더 눌러야, 15R) */
+  const inflightRef = useRef(false);
+  useLayoutEffect(() => {
+    resultRef.current = result;
+    if (result?.value === 'changed' && !ackRef.current && !inflightRef.current) {
+      ackRef.current = { now: result.now ?? null, raw: result.raw };
+    }
+  }, [result]);
   /**
    * 읽기마다 차례 번호(시작 순)를 붙이고 **더 늦게 시작한 읽기를 반영한 뒤에는 더 일찍 시작한 읽기를 버린다**(17R — 옛 읽기가 확인된
    * 막힘을 덮지 않게). 기한을 넘긴 읽기도 늦게 오면 반영한다(22R — 버리면 그 바뀜을 끝내 못 보여 준다)
@@ -184,19 +196,19 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  const recheck = useCallback(async () => {
+  const recheckInner = useCallback(async (): Promise<RecheckResult> => {
     const current = probeOf(target);
     if (!current) return { outcome: 'ok' as const };
     // 누른 순간 화면에 보이던 판과 그때까지 도착한 읽기 — 기다리는 사이 도착한 것과 가르려고 await 전에 잡는다(15·21R)
     const prev = resultRef.current?.key === current.key ? resultRef.current : null;
     /**
-     * 도착했지만 화면에 보인 적 없는 바뀜 — 누르기 전에 도착했어도 아직 안 그려졌으면 새 바뀜이다(27R). 그래서 '언제 도착했나' 가 아니라
-     * 누른 순간 **화면에 보인 판**(`prev.now`)과 견준다
+     * 확인한 적 없는 바뀜 — 누르기 전에 도착했어도 아직 안 그려졌으면 새 바뀜이다(27R). 그래서 '언제 도착했나' 가 아니라
+     * 선생님이 **확인한 판**(`ackRef`)과 견준다(41R)
      */
     const lateChange = (exceptNow?: string | null) => {
       const late = arrivedRef.current;
       if (!late || late.key !== current.key || late.value === 'fresh') return null;
-      if (late.now === undefined || late.now === prev?.now || late.now === exceptNow) return null;
+      if (late.now === undefined || late.now === ackRef.current?.now || late.now === exceptNow) return null;
       return late;
     };
     const seq = ++seqRef.current;
@@ -209,13 +221,17 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
       read = await withDeadline(loading);
     } catch {
       overdue = true;
-      // 다시 확인은 못 읽었어도 기다리는 사이 늦게 바뀜이 왔으면 새 바뀜이다(16·20R)
-      if (lateChange()) return { outcome: 'moved' as const };
+      // 다시 확인은 못 읽었어도 기다리는 사이 늦게 바뀜이 왔으면 새 바뀜이다(16·20R) — 멈추고 안내했으니 그 판을 확인한 판으로 둔다
+      const lateInCatch = lateChange();
+      if (lateInCatch) {
+        ackRef.current = { now: lateInCatch.now ?? null, raw: lateInCatch.raw };
+        return { outcome: 'moved' as const };
+      }
       // 이미 '확인 못 함' 을 보이는 중이면 그대로 보낸다 — 판을 안 실어 서버 대조도 건너뛴다(선생님이 안내를 봤다).
       // 단 판을 실은 신고가 거절된 뒤라면 판을 제대로 읽기 전엔 보내지 않는다(24R)
       // 화면에 보인 판을 싣는다 — 읽어서 보여 준 판이 없으면 카드가 보여 준 판(대상의 `seen`). 그사이 바뀌었으면 RPC 가 거절한다(27·28R)
       if (!conflictRef.current && (prev?.value === 'unknown' || prev?.unverified)) {
-        return { outcome: 'ok' as const, seen: prev?.raw ?? (target.kind === 'problem' ? target.seen : undefined) };
+        return { outcome: 'ok' as const, seen: ackRef.current?.raw ?? (target.kind === 'problem' ? target.seen : undefined) };
       }
       // 확인된 상태(바뀜·머리 줄)는 그대로 두고 '확인 못 함' 만 덧붙여 한 번 멈춘다(18·21R)
       setResult(prev ? { ...prev, unverified: true } : { key: current.key, value: 'unknown' });
@@ -233,13 +249,28 @@ export function useReportFreshness(target: ReportTarget): ReportFreshnessView {
     }
     // 두 읽기가 엇갈렸다 — 늦게 온 열 때 확인이 다른 바뀜을 봤으면 이번 읽기로 덮지 말고 멈춘다(어느 쪽이 새것인지 모른다, 21R)
     const late = lateChange(now);
-    if (late) return { outcome: 'moved' as const };
+    if (late) {
+      ackRef.current = { now: late.now ?? null, raw: late.raw };
+      return { outcome: 'moved' as const };
+    }
     apply(seq, current.key, value, read);
-    // 이미 보여 준 바뀜(같은 지금 판)이면 그대로 보낸다 — 선생님이 안내를 보고 다시 누른 것이다
-    if (value !== 'fresh' && (prev?.now === undefined || prev.now !== now)) return { outcome: 'moved' as const };
+    // 확인한 바뀐 판(같은 지금 판)이면 그대로 보낸다 — 아니면 멈추고 안내하고, 그 판을 확인한 판으로 둔다(41R)
+    if (value !== 'fresh' && now !== ackRef.current?.now) {
+      ackRef.current = { now, raw: read?.raw };
+      return { outcome: 'moved' as const };
+    }
     return { outcome: 'ok' as const, seen: read?.raw };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
+
+  const recheck = useCallback(async () => {
+    inflightRef.current = true;
+    try {
+      return await recheckInner();
+    } finally {
+      inflightRef.current = false;
+    }
+  }, [recheckInner]);
 
   const value: ReportFreshness = !key ? 'fresh' : result?.key === key ? result.value : 'checking';
   const changedAt = value === 'changed' && result?.now ? result.now : '';

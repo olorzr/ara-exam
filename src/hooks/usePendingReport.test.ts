@@ -55,4 +55,15 @@ describe('usePendingReport', () => {
     expect(r).toBe(false);
     expect(result.current.pending).toBeNull();
   });
+
+  it('결과를 모르는 저장이 남았으면 닫기 전에 묻는다', () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { result } = renderHook(() => usePendingReport(vi.fn()));
+    expect(result.current.confirmDiscard()).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
+    act(() => { result.current.remember(input); });
+    expect(result.current.confirmDiscard()).toBe(false);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    confirm.mockRestore();
+  });
 });

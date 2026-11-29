@@ -17,6 +17,8 @@ export interface PendingReportView {
    *   또 결과를 모르면 null(이번 누름은 끝)
    */
   settle: () => Promise<boolean | null>;
+  /** 창을 닫아도 되나 — 결과를 모르는 저장이 남았으면 묻는다(닫으면 다시 확인할 길이 없다, 41R) */
+  confirmDiscard: () => boolean;
 }
 
 /**
@@ -47,5 +49,8 @@ export function usePendingReport(onClose: () => void): PendingReportView {
       return null;
     }
   }, [pending, onClose]);
-  return { pending, remember, settle };
+  const confirmDiscard = useCallback(() => !pending || window.confirm(
+    '앞에서 보낸 신고가 저장됐는지 아직 몰라요. 창을 닫으면 다시 확인할 수 없어요(다시 신고하면 두 번 들어갈 수 있어요). 닫을까요?',
+  ), [pending]);
+  return { pending, remember, settle, confirmDiscard };
 }

@@ -125,7 +125,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
     && (category !== 'other' || note.trim() !== '') && !(showsState && stateView.loading);
 
   /** 결과를 모르는 채 남은 저장 — 다음 누름이 판 확인보다 먼저 그대로 다시 보낸다(같은 요청 번호라 서버가 처음 신고를 돌려준다, 38R) */
-  const { pending, remember, settle: settlePending } = usePendingReport(onClose);
+  const { pending, remember, settle: settlePending, confirmDiscard } = usePendingReport(onClose);
 
   const submit = async () => {
     if ((!ready && !pending) || busy) return;
@@ -192,7 +192,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next && !busy) onClose(); }}>
+    <Dialog open={open} onOpenChange={(next) => { if (!next && !busy && confirmDiscard()) onClose(); }}>
       <DialogContent
         ref={popupRef} initialFocus={initialFocus}
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-4xl" noPrint
@@ -286,7 +286,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
             </p>
           )}
           <DialogFooter className="sm:col-span-2">
-            <Button type="button" variant="outline" onClick={onClose} disabled={busy}>취소</Button>
+            <Button type="button" variant="outline" onClick={() => { if (confirmDiscard()) onClose(); }} disabled={busy}>취소</Button>
             <Button type="submit" disabled={busy || (!ready && !pending)}>
               {busy ? '신고하는 중…' : pending ? '앞의 신고 다시 보내기' : '신고하기'}
             </Button>

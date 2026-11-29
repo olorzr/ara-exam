@@ -227,4 +227,20 @@ describe('useReportFreshness 다시 확인', () => {
       vi.useRealTimers();
     }
   });
+
+  it('확인한 바뀐 판(B) 뒤 배경에서 또 바뀌면(C) 다시 멈춘다', async () => {
+    m.problem.mockResolvedValueOnce({ problem: 'uB' });
+    const hook = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'bc', label: '', seen: { problem: 'u0' } }));
+    await waitFor(() => expect(hook.result.current.value).toBe('changed'));
+    m.problem.mockResolvedValueOnce({ problem: 'uB' });
+    let outcome = '';
+    await act(async () => { outcome = (await hook.result.current.recheck()).outcome; });
+    expect(outcome).toBe('ok'); // 화면에 보인 B 를 확인하고 누른 것
+    m.problem.mockResolvedValueOnce({ problem: 'uC' });
+    await act(async () => { outcome = (await hook.result.current.recheck()).outcome; });
+    expect(outcome).toBe('moved');
+    m.problem.mockResolvedValueOnce({ problem: 'uC' });
+    await act(async () => { outcome = (await hook.result.current.recheck()).outcome; });
+    expect(outcome).toBe('ok');
+  });
 });
