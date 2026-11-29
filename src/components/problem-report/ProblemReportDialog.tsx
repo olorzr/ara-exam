@@ -76,6 +76,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   // 열 때 판 견주기 — 저장 항목의 문제지가 그사이 고쳐졌으면 막고(RPC 가 반드시 거절한다), 문항이 고쳐졌으면 알린다
   const freshness = useReportFreshness(target);
   const itemStale = freshness === 'stale';
+  const problemGone = freshness === 'gone';
   const problemId = target.kind === 'paper' ? picked?.problem_id ?? null : target.problemId;
   // 원본을 보여 줄 문항이 정해졌나 — 문제지는 번호를 골라야 한다(원본이 지워진 항목이면 problemId 가 null 이라 그 사실을 알린다)
   const originChosen = fixed || picked !== null;
@@ -105,7 +106,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
     : target.kind !== 'paper' ? target.label : '';
 
   // 지금 상태를 읽는 동안은 기다린다 — 보여 준 값과 실어 보낼 지문이 짝이어야 한다(못 읽었으면 지문 없이 보낸다)
-  const ready = category !== '' && !stale && !itemStale && freshness !== 'checking' && (fixed || picked !== null)
+  const ready = category !== '' && !stale && !itemStale && !problemGone && freshness !== 'checking' && (fixed || picked !== null)
     && (category !== 'other' || note.trim() !== '') && !stateView.loading;
 
   const submit = async () => {
@@ -182,6 +183,11 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
                 {itemStale && (
                   <p role="alert" className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
                     이 문제지가 다른 곳에서 바뀌었어요. 화면을 새로 고친 뒤 다시 신고해 주세요.
+                  </p>
+                )}
+                {problemGone && (
+                  <p role="alert" className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    목록을 띄운 뒤 이 문항이 지워졌어요(다시 올라왔을 수 있어요). 화면을 새로 고친 뒤 다시 찾아 신고해 주세요.
                   </p>
                 )}
                 {freshness === 'changed' && (

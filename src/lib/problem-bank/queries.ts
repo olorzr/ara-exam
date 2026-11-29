@@ -21,11 +21,11 @@ export type { ProblemOrder } from './query-chain';
  * **빠짐없이** 읽는 것이 계약이라 규약이 정반대다.
  */
 
-/** 목록에 필요한 컬럼만 — 본문 HTML 은 무겁다 */
+/** 목록에 필요한 컬럼만 — 본문 HTML 은 무겁다. `updated_at` 은 카드의 오류 신고가 '띄운 뒤 고쳐졌나' 를 견주는 판이다 */
 const PROBLEM_LIST_COLUMNS =
   'id, source_id, passage_id, number, question_type, stem_html, choices, answer, '
   + 'area_path, unit_path, grammar_paths, work_titles, work_title, page_no, image_path, '
-  + 'render_mode, status, created_at';
+  + 'render_mode, status, created_at, updated_at';
 
 /**
  * 목록·담기 조회가 함께 쓰는 select 문자열.

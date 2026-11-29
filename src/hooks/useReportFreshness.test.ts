@@ -31,4 +31,13 @@ describe('useReportFreshness', () => {
     const unknown = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'q', label: '', seenAt: 'u0' }));
     await waitFor(() => expect(unknown.result.current).toBe('unknown'));
   });
+
+  it('문항이 지워졌으면 gone(고쳐짐과 가른다), 저장 항목의 문제지가 없으면 stale', async () => {
+    m.problem.mockResolvedValueOnce(null);
+    const gone = renderHook(() => useReportFreshness({ kind: 'problem', problemId: 'g', label: '', seenAt: 'u1' }));
+    await waitFor(() => expect(gone.result.current).toBe('gone'));
+    m.paper.mockResolvedValueOnce(null);
+    const missing = renderHook(() => useReportFreshness({ kind: 'paperItem', paperId: 'gone', itemId: 'i', revision: 'r', problemId: null, label: '' }));
+    await waitFor(() => expect(missing.result.current).toBe('stale'));
+  });
 });

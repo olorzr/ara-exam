@@ -10,20 +10,38 @@ import type { ReportTarget } from '@/lib/problem-report/report-target';
  * - `fresh`: 같다 · 견줄 판이 없다(문제지 번호판은 창이 따로 본다)
  * - `stale`: 저장 항목의 문제지가 다른 곳에서 고쳐졌다 — RPC 가 반드시 거절하므로 창이 먼저 막는다
  * - `changed`: 카드를 띄운 뒤 문항이 고쳐졌다 — 신고는 지금 문항을 굳히므로 알리기만 한다(이미 고쳐진 오류일 수 있다)
+ * - `gone`: 카드를 띄운 뒤 문항이 지워졌다 — 신고할 문항이 없어 RPC 가 거절하므로 막는다
  * - `unknown`: 못 읽었다 — 막지 않는다(서버가 판을 다시 본다)
  */
-export type ReportFreshness = 'checking' | 'fresh' | 'stale' | 'changed' | 'unknown';
+export type ReportFreshness = 'checking' | 'fresh' | 'stale' | 'changed' | 'gone' | 'unknown';
+
+interface Probe {
+  load: () => Promise<string | null>;
+  seen: string;
+  /** 판이 다를 때 */
+  onDiff: ReportFreshness;
+  /** 대상이 없을 때(지워짐) */
+  onMissing: ReportFreshness;
+  key: string;
+}
 
 /** 견줄 것 — 대상 종류마다 하나 */
-function probeOf(target: ReportTarget): { load: () => Promise<string | null>; seen: string; onDiff: ReportFreshness; key: string } | null {
+function probeOf(target: ReportTarget): Probe | null {
   if (target.kind === 'paperItem') {
-    return { load: () => fetchPaperRevision(target.paperId), seen: target.revision, onDiff: 'stale', key: `paper:${target.paperId}:${target.revision}` };
+    const { paperId, revision } = target;
+    return { load: () => fetchPaperRevision(paperId), seen: revision, onDiff: 'stale', onMissing: 'stale', key: `paper:${paperId}:${revision}` };
   }
   if (target.kind === 'problem' && target.seenAt) {
     const { problemId, seenAt } = target;
-    return { load: () => fetchProblemRevision(problemId), seen: seenAt, onDiff: 'changed', key: `problem:${problemId}:${seenAt}` };
+    return { load: () => fetchProblemRevision(problemId), seen: seenAt, onDiff: 'changed', onMissing: 'gone', key: `problem:${problemId}:${seenAt}` };
   }
   return null;
+}
+
+/** 읽은 판 → 상태 */
+function judge(probe: Probe, now: string | null): ReportFreshness {
+  if (now === null) return probe.onMissing;
+  return now === probe.seen ? 'fresh' : probe.onDiff;
 }
 
 /**
@@ -40,7 +58,7 @@ export function useReportFreshness(target: ReportTarget): ReportFreshness {
     if (!current) return;
     let alive = true;
     current.load()
-      .then((now) => { if (alive) setResult({ key: current.key, value: now === current.seen ? 'fresh' : current.onDiff }); })
+      .then((now) => { if (alive) setResult({ key: current.key, value: judge(current, now) }); })
       .catch(() => { if (alive) setResult({ key: current.key, value: 'unknown' }); });
     return () => { alive = false; };
     // 대상이 바뀌면(열쇠) 다시 견준다 — 같은 열쇠면 객체가 새로 와도 다시 읽지 않는다
