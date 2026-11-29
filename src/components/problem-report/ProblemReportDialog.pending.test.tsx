@@ -162,4 +162,18 @@ describe('ProblemReportDialog 결과를 모르는 저장', () => {
     expect(m.submit).not.toHaveBeenCalled();
     me.id = 'u-me';
   });
+
+  it('처음 보내기가 RPC 거절이면 요청 번호를 바꾼다(번호 하나는 내용 하나)', async () => {
+    const onClose = vi.fn();
+    render(<ProblemReportDialog open onClose={onClose} target={{ kind: 'problem', problemId: 'p-rot', label: '3번' }} />);
+    fireEvent.change(screen.getByRole('combobox', { name: '오류 종류' }), { target: { value: 'answer' } });
+    m.submit.mockRejectedValueOnce(new ReportSubmitError('검사 위반', '23514'));
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(m.submit).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole('button', { name: '신고하기' })).toHaveProperty('disabled', false));
+    fireEvent.click(screen.getByRole('button', { name: '신고하기' }));
+    await waitFor(() => expect(m.submit).toHaveBeenCalledTimes(2));
+    const ids = m.submit.mock.calls.map((c) => (c[0] as { requestId: string }).requestId);
+    expect(ids[1]).not.toBe(ids[0]);
+  });
 });

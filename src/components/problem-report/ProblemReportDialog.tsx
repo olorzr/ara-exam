@@ -142,11 +142,12 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
     let sentBy: string | null = null;
     const sentLabel = target.kind === 'paper' ? `${pickedNo}번` : headerLabel; // 남은 저장에 보여 줄 글
     try {
-      if (pending) {
-        // '앞의 신고 다시 보내기' 는 그 내용만 보낸다 — 거절되면 이 누름은 여기서 끝(지금 내용은 '신고하기' 로 따로, 40R)
+      if (pending) { // '앞의 신고 다시 보내기' 는 그 내용만 — 거절되면 이 누름은 여기서 끝(지금 내용은 '신고하기' 로, 40R)
         const settled = await settlePending();
         if (settled.outcome === 'notSaved') {
           setRequestId(crypto.randomUUID());
+          if (category === '') setCategory(pending.category); // 되살린 종류·내용을 빈 칸에만 되돌린다(56R)
+          if (!note.trim()) setNote(pending.note);
           toast.warning('앞에서 보낸 신고는 저장되지 않았어요. 지금 내용으로 보내려면 신고하기를 눌러 주세요.');
           afterRejection(settled.error, pending.seen); // 판 충돌이면 처음 보내기와 똑같이(44R)
         }
@@ -157,7 +158,6 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
       const ackAtClick = clickAck();
       sentBy = user?.id ?? null;
       if (!sentBy) { toast.error('로그인이 풀렸어요. 다시 로그인한 뒤 신고해 주세요.'); return; }
-      // 창을 연 사이 바뀐 것이 있으면 보내지 않고 안내를 보게 한다(쓰던 글은 그대로 — 확인하고 다시 누르면 보낸다)
       const checked = await recheck(true, ackAtClick);
       const { outcome } = checked;
       sentSeen = target.kind === 'problem' ? checked.seen : undefined;
@@ -193,7 +193,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
     } catch (e) {
       toast.error(e instanceof Error ? e.message : '신고하지 못했어요.');
       if (sent && isUnknownOutcome(e)) remember(sent, sentBy, sentLabel); // 결과 모름 — 보낸 그대로 남겨 다음 누름이 먼저 확정(38R)
-      else if (sent) unstage(sent, sentBy); // RPC 가 거절했다 — 저장되지 않았다
+      else if (sent) { unstage(sent, sentBy); setRequestId(crypto.randomUUID()); } // RPC 거절 — 번호 하나는 내용 하나(56R)
       afterRejection(e, sentSeen);
     } finally {
       setBusy(false);
