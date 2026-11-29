@@ -15,6 +15,9 @@ import type { Problem, ProblemSource } from '@/types/problem-bank';
 /** 목록 카드에서 보여 줄 발문 길이 */
 const EXCERPT_LENGTH = 90;
 
+/** 단추 이름에 붙일 발문 길이 — 문항을 가를 만큼만 */
+const NAME_EXCERPT_LENGTH = 20;
+
 interface ProblemCardProps {
   problem: Problem & { source: ProblemSource };
   /** 잘라 둔 영역 이미지 URL (서명됨) */
@@ -56,8 +59,13 @@ export default function ProblemCard({
   const openable = Boolean(onOpen) && !selectable;
   const editable = showEditLink && !selectMode;
   const reportable = Boolean(onReport) && !selectMode;
-  /** 단추 이름 — 출처 + 원래 번호(같은 화면에 다른 시험의 17번이 함께 있어도 갈리게, 코덱스 7R) */
-  const placeLabel = sourceLabelWithNumber(problem.source, problem.number) || '이';
+  /**
+   * 단추 이름 — 출처 + 원래 번호 + 발문 앞부분. 같은 쪽에 다른 시험의 17번이 함께 있고(코덱스 7R), 평가문제집·프린트는 한
+   * 출처 안에서 번호를 다시 센다(8R) — 화면 읽기로 단추만 훑어도 어느 문항인지 갈리게
+   */
+  const stemHint = excerptHtml(problem.stem_html, NAME_EXCERPT_LENGTH);
+  const placeLabel = [sourceLabelWithNumber(problem.source, problem.number), stemHint && `「${stemHint}」`]
+    .filter(Boolean).join(' ') || '이';
 
   /**
    * 카드를 눌렀다 — 상세 창을 연다.

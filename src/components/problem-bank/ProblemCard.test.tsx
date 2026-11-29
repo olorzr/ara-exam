@@ -14,7 +14,7 @@ describe('ProblemCard — 오류 신고', () => {
     const onOpen = vi.fn();
     const onReport = vi.fn();
     render(<ProblemCard problem={problem} onOpen={onOpen} onReport={onReport} />);
-    fireEvent.click(screen.getByRole('button', { name: '2026 상현중 17번 문항 오류 신고' }));
+    fireEvent.click(screen.getByRole('button', { name: '2026 상현중 17번 「물음」 문항 오류 신고' }));
     expect(onReport).toHaveBeenCalledTimes(1);
     expect(onOpen).not.toHaveBeenCalled();
   });
@@ -22,9 +22,9 @@ describe('ProblemCard — 오류 신고', () => {
   it('카드는 단추 역할이 아니고, 자세히 보기·신고·편집이 형제 조작으로 따로 잡힌다(화면 읽기 프로그램)', () => {
     const onOpen = vi.fn();
     render(<ProblemCard problem={problem} onOpen={onOpen} onReport={vi.fn()} />);
-    const report = screen.getByRole('button', { name: '2026 상현중 17번 문항 오류 신고' });
+    const report = screen.getByRole('button', { name: '2026 상현중 17번 「물음」 문항 오류 신고' });
     expect(report.parentElement?.closest('[role="button"], button')).toBeNull();
-    const detail = screen.getByRole('button', { name: '2026 상현중 17번 문항 자세히 보기' });
+    const detail = screen.getByRole('button', { name: '2026 상현중 17번 「물음」 문항 자세히 보기' });
     expect(detail.textContent).toBe('자세히'); // 보이는 글자가 이름에 든다(음성 조작)
     expect(detail.parentElement).toBe(report.parentElement);
     fireEvent.click(detail);
@@ -38,6 +38,13 @@ describe('ProblemCard — 오류 신고', () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
+  it('같은 출처에서 번호가 되풀이돼도 발문 앞부분으로 단추 이름이 갈린다', () => {
+    render(<ProblemCard problem={problem} onReport={vi.fn()} />);
+    render(<ProblemCard problem={{ ...problem, id: 'p2', stem_html: '<p>다른 물음</p>' }} onReport={vi.fn()} />);
+    expect(screen.getByRole('button', { name: '2026 상현중 17번 「물음」 문항 오류 신고' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '2026 상현중 17번 「다른 물음」 문항 오류 신고' })).toBeTruthy();
+  });
+
   it('onReport 가 없거나 선택 모드면 단추가 없다', () => {
     render(<ProblemCard problem={problem} onOpen={vi.fn()} />);
     expect(screen.queryByRole('button', { name: /오류 신고/ })).toBeNull();
@@ -47,7 +54,7 @@ describe('ProblemCard — 오류 신고', () => {
 
   it('편집 링크와 나란히 놓인다', () => {
     render(<ProblemCard problem={problem} onReport={vi.fn()} />);
-    const report = screen.getByRole('button', { name: '2026 상현중 17번 문항 오류 신고' });
+    const report = screen.getByRole('button', { name: '2026 상현중 17번 「물음」 문항 오류 신고' });
     expect(report.parentElement?.querySelector('a[href="/problems/edit/p1"]')).toBeTruthy();
   });
 });
