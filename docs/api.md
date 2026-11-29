@@ -238,7 +238,7 @@
 - 비고: 실패해도 신고는 남아 있다 — 화면이 '알림은 못 보냈어요' 로 알리고 목록에 '알림 안 감' 이 붙는다
 
 ## RPC exam.report_problem / exam.resolve_problem_report
-- 설명: 오류 신고(도메인 전원) · 처리(원장 JWT 이메일만) — 신고는 **sql/114**(정식 정의), 처리는 sql/113. 표에는 브라우저 쓰기 권한이 없다
+- 설명: 오류 신고(도메인 전원) · 처리(원장 JWT 이메일만) — 신고는 **sql/118**(정식 정의 — 종류 CHECK 도 sql/118 이 다시 건다. sql/114 는 sql/118 적용 DB 에서 가드로 멈춘다), 처리는 sql/113. 표에는 브라우저 쓰기 권한이 없다
 - `report_problem(p_category, p_note, p_problem_id, p_paper_item_id, p_paper_revision timestamptz, p_state_token text, p_seen jsonb) → uuid`(sql/118 — 옛 서명은 지웠다): 둘 중 하나만. 문항 신고에 `p_seen`(`{ problem, source?, passage? }` — 화면이 본 각 표의 `updated_at`, passage 가 null 이면 지문 없던 문항)을 실으면 스냅샷과 같은 SELECT 에서 견줘 다르면 40001. 문제지 항목이면 그 스냅샷·문제지 제목·문제지 안 번호를,
   문항이면 `exam.paper_item_snapshot` 으로 지금 원본을 굳혀 남긴다. 종류 `answer·text·passage·figure·tag·source·other`('기타' 만 내용 필수 — `tag` 태그 오류 · `source` 출처·번호 오류는 sql/114), 내용 1,000자.
   원본 문항이 남아 있으면 그 작품·단원·영역·문법 태그를 `tags`(jsonb `{work_titles, unit_path, area_path, grammar_paths}`)로 함께 굳힌다(sql/114 — 태그 신고는 내용 없이도 되므로)
