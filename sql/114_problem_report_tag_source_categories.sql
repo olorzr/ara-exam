@@ -25,8 +25,15 @@
 -- 멱등: 칸은 IF NOT EXISTS, 제약은 지우고 다시 만들고, 함수는 옛 다섯 서명을 지운 뒤 여섯 서명을 CREATE OR REPLACE.
 -- =============================================
 
+-- 정의는 한 트랜잭션으로 커밋한 **뒤에** 검증한다(코덱스 3R) — 검증이 실제 문제지 행을 FOR SHARE 로 잡는 동안 표 잠금(ALTER TABLE)을
+-- 들고 있으면, 그 문제지에서 항목을 지우는 선생님(문제지 행 잠금 → 신고 참조 SET NULL 로 이 표를 기다림)과 교착해 한쪽이 죽는다.
+BEGIN;
+
 -- ⚠️ sql/118(2026-11-29)이 report_problem 을 인자 일곱으로 바꿨다 — 그 DB 에서 이 파일을 다시 돌리면 옛 여섯 서명이 오버로드로
---   되살아나 PostgREST 가 못 고른다. 그래서 여기서 멈춘다(정식 정의는 sql/118). 종류 CHECK 를 다시 걸어야 하면 sql/118 을 돌린다(sql/118 이 같은 CHECK 를 지우고 다시 건다).
+--   되살아나 PostgREST 가 못 고른다. 그래서 여기서 멈춘다(정식 정의는 sql/118 — 종류 CHECK 도 sql/118 이 지우고 다시 건다).
+--   가드는 **트랜잭션 안, sql/118 과 같은 표 잠금 뒤**에 둔다(코덱스 34R) — 밖에 두면 오류 뒤에도 계속 도는 실행기(`psql -f`)가 아래를
+--   커밋하고, sql/118 과 겹치면 새 함수가 보이기 전에 가드를 지나친다. 여기서 멈추면 이 트랜잭션은 통째로 되돌아간다
+LOCK TABLE exam.problem_reports IN ACCESS EXCLUSIVE MODE;
 DO $guard$
 BEGIN
   IF to_regprocedure('exam.report_problem(text,text,uuid,uuid,timestamptz,text,jsonb)') IS NOT NULL THEN
@@ -34,10 +41,6 @@ BEGIN
   END IF;
 END
 $guard$;
-
--- 정의는 한 트랜잭션으로 커밋한 **뒤에** 검증한다(코덱스 3R) — 검증이 실제 문제지 행을 FOR SHARE 로 잡는 동안 표 잠금(ALTER TABLE)을
--- 들고 있으면, 그 문제지에서 항목을 지우는 선생님(문제지 행 잠금 → 신고 참조 SET NULL 로 이 표를 기다림)과 교착해 한쪽이 죽는다.
-BEGIN;
 
 -- ---------------------------------------------
 -- 1. 표의 종류 CHECK — 이름은 sql/113 의 인라인 CHECK 가 받은 기본 이름 그대로
