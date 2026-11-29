@@ -75,9 +75,12 @@ describe('ProblemReportDialog 결과를 모르는 저장', () => {
     // 단추가 앞 내용을 다시 보낸다는 것을 보이고 그 내용을 적는다
     expect(screen.getByRole('status').textContent).toContain('처음 글');
     fireEvent.click(screen.getByRole('button', { name: '앞의 신고 다시 보내기' }));
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(m.submit).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(m.submit).toHaveBeenCalledTimes(2));
     expect(m.submit.mock.calls[1][0]).toEqual(m.submit.mock.calls[0][0]);
+    // 창의 글(고친 글)은 저장되지 않았으니 창을 닫지 않는다 — 신고하기로 따로 보낼 수 있다(59R)
+    await waitFor(() => expect(screen.getByRole('button', { name: '신고하기' })).toBeTruthy());
+    expect(onClose).not.toHaveBeenCalled();
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('고친 글');
     expect(m.toast.success).toHaveBeenCalledWith(expect.stringContaining('앞에서 보낸 신고 내용이 저장됐어요'));
   });
 

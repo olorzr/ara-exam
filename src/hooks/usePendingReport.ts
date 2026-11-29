@@ -32,7 +32,7 @@ export interface PendingReportView {
   /**
    * 남은 저장을 먼저 확정한다(판 확인보다 먼저 — 그사이 문항이 지워지거나 문제지가 바뀌어도 이미 저장된 신고를 찾는다, 38R).
    * 보낸 계정과 지금 계정이 다르면 보내지 않는다(44R).
-   * @returns `saved`(알리고 창을 닫았다) · `notSaved`(RPC 가 거절 — 앞 저장은 없다) · `unknown`(또 모름·다른 계정 — 남긴다)
+   * @returns `saved`(알렸다 — 창을 닫을지는 창이 정한다) · `notSaved`(RPC 가 거절 — 앞 저장은 없다) · `unknown`(또 모름·다른 계정 — 남긴다)
    */
   settle: () => Promise<SettleResult>;
   /** 창을 닫아도 되나 — 남은 저장이 브라우저에 보관됐으면 그냥 닫고(다시 열면 되살아난다), 보관 못 했으면 묻는다(41·51R) */
@@ -42,10 +42,9 @@ export interface PendingReportView {
 /**
  * 신고 저장이 응답 없이 끊겼을 때 — 고친 내용을 같은 요청 번호로 보내면 서버는 처음 신고를 돌려주고 창은 고친 것이 저장된 줄 안다.
  * 그래서 끊긴 저장을 보낸 그대로 기억해 다음 누름이 먼저 확정한다(코덱스 38R).
- * @param onClose - 창 닫기
  * @returns 남은 저장 · 기억 · 확정
  */
-export function usePendingReport(onClose: () => void, scope?: PendingScope): PendingReportView {
+export function usePendingReport(scope?: PendingScope): PendingReportView {
   // 계정·대상마다, 요청 번호마다 브라우저에 보관한다 — 로그인이 풀려 창이 닫혀도 같은 대상을 다시 열면 되살린다(51·53R)
   const store = scope?.userId ? `${scope.userId}:${scope.targetKey}` : null;
   const [entry, setEntry] = useState<PendingEntry | null>(() => (store ? loadPending(store) : null));
@@ -104,8 +103,7 @@ export function usePendingReport(onClose: () => void, scope?: PendingScope): Pen
       const id = await submitProblemReport(entry.input);
       release(entry);
       await announceReport(id, true);
-      onClose();
-      return { outcome: 'saved' };
+      return { outcome: 'saved' }; // 창을 닫을지는 창이 정한다(창의 글이 보낸 내용과 다르면 남긴다, 59R)
     } catch (e) {
       // RPC 가 스스로 거절했으면 앞 신고는 저장되지 않았다(같은 번호면 이미 저장된 신고를 먼저 돌려준다)
       if (provesNotSaved(e)) {
@@ -116,7 +114,7 @@ export function usePendingReport(onClose: () => void, scope?: PendingScope): Pen
       toast.error('앞에서 보낸 신고가 저장됐는지 아직 확인하지 못했어요. 연결·로그인을 확인하고 다시 눌러 주세요.');
       return { outcome: 'unknown' };
     }
-  }, [entry, onClose, release]);
+  }, [entry, release]);
   // 남은 저장이 있어도 닫을 수 있다 — 브라우저에 남아(같은 계정·같은 대상) 다시 열면 되살아난다(51R). 저장소를 못 쓰면 묻는다(41R)
   const confirmDiscard = useCallback(() => {
     if (!pending) return true;

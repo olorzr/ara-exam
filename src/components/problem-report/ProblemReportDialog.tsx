@@ -22,6 +22,7 @@ import ReportItemPicker from './ReportItemPicker';
 import PendingReportNotice from './PendingReportNotice';
 import { announceReport, isUnknownOutcome } from './report-submit';
 import { usePendingReport } from '@/hooks/usePendingReport';
+import { useRecoveredDraft } from '@/hooks/useRecoveredDraft';
 import ReportFreshnessNotices from './ReportFreshnessNotices';
 import ReportOriginalPage from './ReportOriginalPage';
 import { VisibleText } from './ReportValueParts';
@@ -53,7 +54,6 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
   const [note, setNote] = useState('');
   const [openCount, setOpenCount] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [retargetHint, setRetargetHint] = useState(''); // 되살린 신고의 원래 번호가 지금 문제지에 없을 때(58R)
   const { user } = useAuth();
   // 이 창의 요청 번호 — 응답만 잃고 다시 보내도 서버가 처음 신고를 돌려준다(sql/118). 창은 열 때마다 새로 마운트된다
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
@@ -119,7 +119,8 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
     && (category !== 'other' || note.trim() !== '') && !(showsState && stateView.loading);
 
   /** 결과를 모르는 채 남은 저장 — 다음 누름이 판 확인보다 먼저 그대로 다시 보낸다(같은 요청 번호라 서버가 처음 신고를 돌려준다, 38R) */
-  const { pending, pendingLabel, remember, stage, unstage, settle: settlePending, confirmDiscard } = usePendingReport(onClose, { userId: user?.id ?? null, targetKey: reportTargetKey(target) });
+  const { pending, pendingLabel, remember, stage, unstage, settle: settlePending, confirmDiscard } = usePendingReport({ userId: user?.id ?? null, targetKey: reportTargetKey(target) });
+  const recovered = useRecoveredDraft({ items, itemId, setItemId, category, setCategory, note, setNote });
 
   // 거절 뒤처리(처음 보내기·다시 보내기 공용, 44R) — 태그·출처·판이 바뀌었으면 다시 띄우고, 판을 실어 보냈다 판 충돌(40001)로 거절되면
   // 판을 제대로 읽기 전엔 다시 안 보낸다(24·31R). 자동 다시 읽기는 띄우기만 한다(확인한 판은 선생님이 누를 때, 43R)
@@ -140,14 +141,11 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
     try {
       if (pending) { // '앞의 신고 다시 보내기' 는 그 내용만 — 거절되면 이 누름은 여기서 끝(지금 내용은 '신고하기' 로, 40R)
         const settled = await settlePending();
+        // 저장됐어도 창의 글이 보낸 내용과 다르면(고친 글·되돌린 다른 신고) 닫지 않는다 — 그 글은 아직 저장되지 않았다(59R)
+        if (settled.outcome === 'saved' && (category === '' || category === pending.category) && note.trim() === pending.note.trim()) onClose();
         if (settled.outcome === 'notSaved') {
           setRequestId(crypto.randomUUID());
-          if (category === '') setCategory(pending.category); // 되살린 종류·내용을 빈 칸에만 되돌린다(56R)
-          // 문제지 번호는 원래 항목이 지금 문제지에 있을 때만 다시 고른다 — 없으면 원래 번호를 보이며 새로 고르게 한다(57·58R)
-          const sameItem = items?.some((i) => i.id === pending.paperItemId) ? pending.paperItemId : undefined;
-          if (sameItem && !itemId) setItemId(sameItem);
-          if (!note.trim()) setNote(pending.note);
-          if (target.kind === 'paper' && !sameItem) setRetargetHint(pendingLabel);
+          recovered.restore(pending, pendingLabel, target.kind === 'paper'); // 빈 칸에만 되돌린다(56·57·59R)
           toast.warning('앞에서 보낸 신고는 저장되지 않았어요. 지금 내용으로 보내려면 신고하기를 눌러 주세요.');
           afterRejection(settled.error, pending.seen); // 판 충돌이면 처음 보내기와 똑같이(44R)
         }
@@ -219,7 +217,7 @@ export default function ProblemReportDialog({ open, onClose, target }: ProblemRe
             {target.kind === 'paper' ? (
               <ReportItemPicker
                 items={items} stale={stale} itemId={itemId} onChange={setItemId} busy={busy || pending !== null}
-                picked={picked} pickedNo={pickedNo} pickedOriginLabel={pickedOriginLabel} retargetHint={retargetHint}
+                picked={picked} pickedNo={pickedNo} pickedOriginLabel={pickedOriginLabel} retargetHint={recovered.retargetHint}
               />
             ) : (
               <>
