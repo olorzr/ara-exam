@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
 import ProblemAnswerKeyView from './ProblemAnswerKeyView';
+import { getColumnWidth } from '@/lib/print/constants';
 import type { PaperItemSnapshot, PaperSettings, ProblemPaper } from '@/types/problem-bank';
 
 /** jsdom 은 레이아웃을 하지 않는다 — A4Document 가 재려면 이 둘이 있어야 한다 */
@@ -87,6 +88,44 @@ describe('ProblemAnswerKeyView', () => {
     const root = sheet(container);
     expect(root.textContent).toContain('해설');
     expect(root.textContent).not.toContain('주관식 정답');
-    expect(root.querySelector('.pb-key-exp__answer')!.className).toContain('pb-key-exp__answer--choice');
+    // 기호만 키운다 — '정답' 꼬리표는 본문 크기(2026-12-02 사용자: "정답까지 커버리니까 극혐")
+    expect(root.querySelector('.pb-key-exp__answer-value')!.className).toContain('pb-key-exp__answer-value--choice');
+    expect(root.querySelector('.pb-key-exp__answer-label')!.className).toBe('pb-key-exp__answer-label');
+  });
+
+  /** 2026-12-02 사용자 결정: "답안도 무조건 2단으로" — 문제지가 1단이어도 */
+  it('문제지 설정이 1단이어도 답지는 2단 폭으로 잰다', () => {
+    const oneColumn = { ...paper, settings: { ...SETTINGS, columns: 1 as const } };
+    const { container } = render(<ProblemAnswerKeyView paper={oneColumn} items={[snap()]} />);
+    const block = container.querySelector<HTMLElement>('.a4-measure [data-measure="block"]')!;
+    expect(block.style.width).toBe(`${getColumnWidth(2)}px`);
+  });
+
+  it("'빠른 정답' 띠는 쪽 머리가 아니라 첫 격자 줄과 같은 블록이다 — 오른쪽 단 해설 위에 걸리지 않게", () => {
+    const { container } = render(<ProblemAnswerKeyView paper={paper} items={[snap(), snap()]} />);
+    const header = container.querySelector('.a4-measure [data-measure="first-header"]')!;
+    expect(header.textContent).not.toContain('빠른 정답');
+    const firstBlock = container.querySelector('.a4-measure [data-measure="block"]')!;
+    expect(firstBlock.textContent).toContain('빠른 정답 · 전체 2문항');
+    expect(firstBlock.querySelector('.pb-answer-row--narrow')).not.toBeNull();
+  });
+
+  /** 2단 한 단은 좁다 — 해설 한 덩어리를 통째로 두면 단 끝마다 밀려 큰 빈자리가 남는다 */
+  it('해설은 문단마다 블록으로 갈리고, 이어지는 조각에는 번호를 다시 찍지 않는다', () => {
+    const html = '<p>첫 문단</p><p>[오답 풀이] ① 하나</p><p>② 둘</p>';
+    const { container } = render(
+      <ProblemAnswerKeyView paper={paper} items={[snap({ answer: '2', explanation_html: html })]} />,
+    );
+    const blocks = [...container.querySelectorAll('.a4-measure [data-measure="block"]')];
+    const exp = blocks.filter((b) => b.querySelector('.pb-key-exp'));
+    expect(exp).toHaveLength(3);
+    expect(exp[0].textContent).toContain('정답②');
+    expect(exp[0].textContent).toContain('첫 문단');
+    expect(exp[0].querySelector('.pb-key-exp')!.className).toContain('pb-key-exp--continues');
+    expect(exp[1].querySelector('.pb-answer-num')).toBeNull();
+    expect(exp[1].querySelector('.pb-key-exp')!.className).toContain('pb-key-exp--part');
+    expect(exp[2].querySelector('.pb-key-exp')!.className).not.toContain('pb-key-exp--continues');
+    expect(exp.map((b) => b.querySelector('.pb-key-exp__body')!.textContent).join('|'))
+      .toBe('정답②첫 문단|[오답 풀이] ① 하나|② 둘');
   });
 });

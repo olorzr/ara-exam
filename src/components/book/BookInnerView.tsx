@@ -7,6 +7,7 @@ import { usePaperSplit } from '@/hooks/usePaperSplit';
 import type { BreakBefore } from '@/lib/print/paginate';
 import { EDITION_SUFFIX, type Book, type BookChapter, type BookEdition } from '@/lib/book';
 import type { PaperItemSnapshot } from '@/types/problem-bank';
+import { ANSWER_KEY_COLUMNS, FitTableScope } from '@/components/problem-paper/AnswerKeyBlocks';
 import {
   BOOK_SPLIT_ADAPTER, buildBookInnerList, buildBookTocBlocks, renderBookInnerBlocks, tocBlockCount,
 } from './inner-blocks';
@@ -37,7 +38,7 @@ function samePages(a: ChapterPages | null, b: ChapterPages): boolean {
  *
  * 장은 `breakBefore` 로 새 쪽(기본은 오른쪽 면)에서 시작하고, 끝에 빈 쪽을 붙여 쪽 수를 4의 배수로 맞춘다
  * (`padPagesTo`). 쪽 번호는 책 전체로 이어진다. 표지는 따로 뽑으므로 여기에 넣지 않는다.
- * 정답 및 해설 판은 답지 격자가 1단 폭을 쓰므로 늘 1단이다.
+ * 정답 및 해설 판은 문제지 답지처럼 **늘 2단**이다(`ANSWER_KEY_COLUMNS`, 2026-12-02 — 책 설정의 단 수는 학생용·교사용만).
  *
  * **목차**(설정 `toc`)는 맨 앞 블록들이다. 장의 시작 쪽은 엔진이 배치를 알린 뒤에야 알 수 있어 두 번에 그린다 —
  * 처음엔 쪽 칸을 비워 재고, 알림(`blockPages`)을 받으면 번호를 채운다. ⚠️ 쪽 칸은 폭이 고정이라 채워도 블록 높이가
@@ -100,6 +101,8 @@ export default function BookInnerView({
   const header = <CompactPageHeader title={title} />;
 
   return (
+    // 정답 및 해설 판의 표 배율 기억을 이 내지의 수명에 묶는다(fit-wide-tables.ts)
+    <FitTableScope>
     <A4Document
       blocks={blocks}
       splittable={splittable}
@@ -107,10 +110,11 @@ export default function BookInnerView({
       breakBefore={breakBefore}
       padPagesTo={BOOK_PAGE_MULTIPLE}
       onLayout={handleLayout}
-      columns={edition === 'key' ? 1 : columns}
+      columns={edition === 'key' ? ANSWER_KEY_COLUMNS : columns}
       className={edition === 'key' ? 'pb-sheet' : 'pb-sheet pb-sheet--paper'}
       firstPageHeader={header}
       laterPageHeader={header}
     />
+    </FitTableScope>
   );
 }

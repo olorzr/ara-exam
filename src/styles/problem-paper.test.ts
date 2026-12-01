@@ -218,3 +218,73 @@ describe('문제지 — 글이 단 밖으로 나가지 않게', () => {
     expect(computed('.pb-q__source').getPropertyValue('overflow-wrap')).toBe('anywhere');
   });
 });
+
+/** 2026-12-02 답지 — '정답' 꼬리표만 초록, 답은 본문색, 번호는 세 자리여도 한 줄 */
+describe('답지 — 정답 줄 색과 번호 칸', () => {
+  let style: HTMLStyleElement;
+  let host: HTMLElement;
+
+  beforeEach(() => {
+    style = document.createElement('style');
+    style.textContent = readFileSync(join(process.cwd(), 'src/styles/problem-paper.css'), 'utf8');
+    document.head.appendChild(style);
+    host = document.createElement('div');
+    host.innerHTML = `
+      <div class="pb-sheet">
+        <div class="pb-answer-row pb-answer-row--narrow"><div class="pb-answer-cell">
+          <span class="pb-answer-num" id="grid-num">166</span><span class="pb-answer-value pb-answer-value--choice">③</span>
+        </div></div>
+        <div class="pb-key-exp"><span class="pb-answer-num" id="exp-num">166</span><div class="pb-key-exp__body">
+          <div class="pb-key-exp__answer"><span class="pb-key-exp__answer-label">정답</span><span
+            class="pb-key-exp__answer-value pb-key-exp__answer-value--choice">③</span></div>
+        </div></div>
+      </div>`;
+    document.body.appendChild(host);
+  });
+
+  afterEach(() => {
+    style.remove();
+    host.remove();
+  });
+
+  const computed = (selector: string) => {
+    const el = host.querySelector(selector);
+    if (!el) throw new Error(`${selector} 가 없다`);
+    return getComputedStyle(el);
+  };
+
+  it("'정답' 꼬리표만 짙은 민트이고 정답 줄은 본문색·보통 굵기다", () => {
+    expect(computed('.pb-key-exp__answer-label').getPropertyValue('color')).toBe('rgb(47, 143, 134)');
+    expect(computed('.pb-key-exp__answer').getPropertyValue('color')).toBe('rgb(31, 41, 55)');
+    expect(computed('.pb-key-exp__answer').getPropertyValue('font-weight')).not.toBe('700');
+  });
+
+  it("선지 기호만 키우고 '정답' 꼬리표는 크기를 따로 안 정한다", () => {
+    expect(computed('.pb-key-exp__answer-value--choice').getPropertyValue('font-size')).toBe('12pt');
+    expect(computed('.pb-key-exp__answer-label').getPropertyValue('font-size')).toBe('');
+  });
+
+  /** 상자로 시작하는 이어지는 조각이 단 맨 위에 오면 말머리가 잘렸다(코덱스 14R) — jsdom 은 배치를 못 해 규칙으로 본다 */
+  it('상자로 시작하는 이어지는 조각은 말머리 몫의 윗여백을 둔다', () => {
+    const rule = Array.from((style.sheet as CSSStyleSheet).cssRules)
+      .filter((r): r is CSSStyleRule => 'selectorText' in r)
+      .find((r) => r.selectorText.includes('.pb-key-exp--part:has(') && r.selectorText.includes('blockquote[data-box]'));
+    expect(rule?.style.paddingTop).toBe('7px');
+  });
+
+  /** O,X·단답형 답지(1단, 수정자 없음)의 번호 칸은 예전처럼 22px 이고 긴 답 옆에서 줄어든다(코덱스 2R) */
+  it('수정자 없는 격자의 번호 칸은 예전 폭 그대로 — 꺾이지만 않는다', () => {
+    host.insertAdjacentHTML('beforeend', '<div class="pb-sheet"><div class="pb-answer-row"><div class="pb-answer-cell"><span class="pb-answer-num" id="plain-num">9</span></div></div></div>');
+    expect(computed('#plain-num').getPropertyValue('width')).toBe('22px');
+    expect(computed('#plain-num').getPropertyValue('flex-shrink')).not.toBe('0');
+    expect(computed('#plain-num').getPropertyValue('white-space')).toBe('nowrap');
+  });
+
+  it('번호는 세 자리여도 줄을 바꾸지 않는다 — 빠른 정답·해설 모두', () => {
+    for (const id of ['#grid-num', '#exp-num']) {
+      expect(computed(id).getPropertyValue('white-space')).toBe('nowrap');
+      expect(computed(id).getPropertyValue('overflow-wrap')).toBe('normal');
+      expect(computed(id).getPropertyValue('flex-shrink')).toBe('0');
+    }
+  });
+});

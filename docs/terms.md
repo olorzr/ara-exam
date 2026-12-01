@@ -500,9 +500,12 @@
 ## 답지 (answer key)
 - 정의: **빠른 정답**(번호·정답을 5개씩 늘어놓은 격자)이 먼저 오고 그 아래 **해설**이 붙는
   인쇄물. 2026-09-20 전에는 '정답표' 라 불렀고 해설이 없었다. 해설이 달린 문항이 하나도
-  없으면 빠른 정답만 인쇄한다
-- 코드에서의 사용: `ProblemAnswerKeyView`, `explanationEntries`, `ViewMode 'key'`
-- 관련 파일: src/components/problem-paper/ProblemAnswerKeyView.tsx, src/lib/problem-paper/answers.ts
+  없으면 빠른 정답만 인쇄한다. **늘 2단**이다(2026-12-02 — 문제지·책의 단 수 설정과 상관없다).
+  해설은 문단마다 다음 단으로 이어지고, 해설 머리의 정답 줄은 '정답' 꼬리표만 초록이다
+- 코드에서의 사용: `ProblemAnswerKeyView`, `renderAnswerKeyBlocks`, `ANSWER_KEY_COLUMNS`, `explanationEntries`,
+  `explanationParts`, `ViewMode 'key'`
+- 관련 파일: src/components/problem-paper/ProblemAnswerKeyView.tsx, src/components/problem-paper/AnswerKeyBlocks.tsx,
+  src/lib/problem-paper/answers.ts, src/lib/problem-paper/explanation-parts.ts
 
 ## 폴더 전체 담기 (bulk add)
 - 정의: 문제지 조합 화면에서 **지금 조건에 걸린 문항 전부**를 한 번에 담는 것. 화면에 60개만

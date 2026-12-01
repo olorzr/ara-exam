@@ -70,7 +70,7 @@ export function buildBookInnerList(input: Omit<BookInnerInput, 'imageUrls'>): Bo
       ),
     });
     if (edition === 'key') {
-      renderAnswerKeyBlocks(buildAnswerRows(items), explanationEntries(items), `ch${index}-`)
+      renderAnswerKeyBlocks(buildAnswerRows(items), explanationEntries(items), { keyPrefix: `ch${index}-` })
         .forEach((node) => list.push({ kind: 'node', node }));
       return;
     }

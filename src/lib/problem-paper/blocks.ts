@@ -1,7 +1,6 @@
-import { splitHtmlBlocks } from '@/lib/print/split-html-blocks';
 import { explanationHtml, splitsExplanation } from './answers';
 import type { BoxPart } from './box-parts';
-import { trimEdgeEmptyParagraphs } from './html-trim';
+import { explanationParts } from './explanation-parts';
 import type { PaperItemSnapshot } from '@/types/problem-bank';
 import { groupRangeLabel, groupsOf, type PaperItem } from './compose';
 import { passageBlocksOf, passagePrintsAsImage } from './passage-blocks';
@@ -183,12 +182,9 @@ export function buildPaperBlocks(
       // ⚠️ 그리는 쪽도 **같은 `splitsExplanation`** 으로 판정한다 — 갈리면 해설이
       //    두 번 찍히거나 아예 사라진다
       if (showAnswers && splitsExplanation(snapshot.explanation_html)) {
-        const clean = explanationHtml(snapshot.explanation_html);
-        // ⚠️ `splitHtmlBlocks` 는 **최상위 요소**만 돌려준다 — 태그로 감싸이지 않은 날글자는
-        //    자식 요소가 없어 빈 배열이 된다. 그대로 두면 문항 블록도 건너뛴 참이라
-        //    **해설이 통째로 사라진다**(코덱스 정지 리뷰 2R). 못 쪼개면 통째로 한 조각이다
-        const split = trimEdgeEmptyParagraphs(splitHtmlBlocks(clean));
-        const parts = split.length > 0 ? split : [clean];
+        // ⚠️ 못 쪼개면 통째로 한 조각이다 — 날글자만 든 해설이 빈 배열이 되면 문항 블록도 건너뛴 참이라
+        //    **해설이 통째로 사라진다**(코덱스 정지 리뷰 2R). 가르는 규칙은 답지와 같은 `explanationParts`
+        const parts = explanationParts(explanationHtml(snapshot.explanation_html));
         parts.forEach((html, part) => blocks.push({
           kind: 'explanation-part',
           key: `qe-${i}-${part}`,

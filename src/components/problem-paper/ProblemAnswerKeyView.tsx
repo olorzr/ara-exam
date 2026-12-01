@@ -9,7 +9,7 @@ import { buildAnswerRows, explanationEntries } from '@/lib/problem-paper/answers
 import type { PaperCover } from '@/lib/problem-paper/cover';
 import { coverYearOf } from '@/lib/problem-paper/cover-text';
 import type { PaperItemSnapshot, ProblemPaper } from '@/types/problem-bank';
-import { renderAnswerKeyBlocks } from './AnswerKeyBlocks';
+import { ANSWER_KEY_COLUMNS, FitTableScope, renderAnswerKeyBlocks } from './AnswerKeyBlocks';
 import { renderCoverSlots, type CoverSlotImages } from './PaperCoverPage';
 import PaperPreviewScroll from './PaperPreviewScroll';
 
@@ -45,6 +45,9 @@ interface ProblemAnswerKeyViewProps {
  * 주관식·서술형은 격자에 **'해설 참조'** 라고만 적고 답 글자는 아래 해설 구역에 둔다
  * (2026-10-10, 사용자 결정 — "그래야 빠른 정답은 보기 편하지"). 선지 기호는 원문자라 숫자가
  * 작아 격자에서 크게 찍는다(`.pb-answer-value--choice`).
+ *
+ * **늘 2단이다**(2026-12-02, 사용자 결정 — "답안도 무조건 2단으로"). 문제지의 단 수 설정과 상관없다.
+ * 해설 구역에는 객관식 정답을 다시 적지 않고, 주관식 답 줄도 '정답' 꼬리표만 초록이다.
  */
 export default function ProblemAnswerKeyView({
   paper, items, booklet = false, bookletDuplex, cover = null, coverImages, coverTeacher, coverNotice, onLayout,
@@ -53,7 +56,10 @@ export default function ProblemAnswerKeyView({
   const rows = useMemo(() => buildAnswerRows(items), [items]);
   const explanations = useMemo(() => explanationEntries(items), [items]);
 
-  const blocks = useMemo(() => renderAnswerKeyBlocks(rows, explanations), [rows, explanations]);
+  const blocks = useMemo(
+    () => renderAnswerKeyBlocks(rows, explanations, { gridTitle: `빠른 정답 · 전체 ${items.length}문항` }),
+    [rows, explanations, items.length],
+  );
 
   const coverSlots = renderCoverSlots({
     cover, paperTitle: paper.title, suffix: ' - 답지',
@@ -63,25 +69,22 @@ export default function ProblemAnswerKeyView({
   return (
     // 터치 화면에서는 가로 넘침을 이 상자 안에 — 페이지째 넓어지면 떠 있는 오류 신고 단추가 화면 밖으로 밀린다(코덱스 13R)
     <PaperPreviewScroll>
+    {/* 표 배율 기억을 이 답지의 수명에 묶는다 — 측정용 사본이 적고 낱장이 읽는다(fit-wide-tables.ts) */}
+    <FitTableScope>
     <A4Document
       blocks={blocks}
       onLayout={onLayout}
       booklet={booklet}
       bookletDuplex={bookletDuplex}
       {...coverSlots}
-      columns={1}
+      columns={ANSWER_KEY_COLUMNS}
       className="pb-sheet"
-      firstPageHeader={
-        <>
-          {/* 머리글 출처 줄은 기출 인쇄물 셋이 함께 뺐다(ProblemPaperView 참고) */}
-          <ExamPrintHeader title={title} />
-          <div className="section-bar section-bar--mint mb-2">
-            <span>빠른 정답 · 전체 {items.length}문항</span>
-          </div>
-        </>
-      }
+      // 머리글 출처 줄은 기출 인쇄물 셋이 함께 뺐다(ProblemPaperView 참고).
+      // '빠른 정답' 띠는 첫 격자 줄 블록에 있다 — 쪽 머리(전체 폭)에 두면 오른쪽 단 해설 위에도 걸린다
+      firstPageHeader={<ExamPrintHeader title={title} />}
       laterPageHeader={<CompactPageHeader title={title} />}
     />
+    </FitTableScope>
     </PaperPreviewScroll>
   );
 }
