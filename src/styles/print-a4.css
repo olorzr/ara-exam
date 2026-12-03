@@ -111,6 +111,19 @@
   transform-origin: top center;
 }
 
+/*
+ * 단 경계의 여백 — 단 맨 위 블록의 `[data-gap-top]` 위 안쪽 여백, 단 마지막 블록의 `[data-gap-bottom]` 아래 안쪽
+ * 여백은 그리지 않는다. 배치도 그 몫을 안 센다(useA4Pagination 의 `measureEdgeGaps` → paginate 의 `gapTop`·`gapBottom`).
+ * 둘이 짝이라 한쪽만 고치면 잰 높이와 그린 높이가 어긋난다. 측정 컨테이너(.a4-measure)는 .a4-col 이 아니라 걸리지 않는다
+ */
+.a4-col > .a4-block:first-child [data-gap-top],
+.a4-col > .a4-col__header + .a4-block [data-gap-top] {
+  padding-top: 0;
+}
+.a4-col > .a4-block:last-child [data-gap-bottom] {
+  padding-bottom: 0;
+}
+
 /* 푸터 — 가운데 로고+학원명, 오른쪽 페이지 번호 */
 .a4-footer {
   flex: none;

@@ -264,6 +264,13 @@ describe('답지 — 정답 줄 색과 번호 칸', () => {
     expect(computed('.pb-key-exp__answer-label').getPropertyValue('font-size')).toBe('');
   });
 
+  /** 2026-12-04 사용자: "해설 문제들끼리 너무 다닥다닥" · "빠른정답과 해설 사이에 여백" */
+  it('문항 해설 끝 조각은 아래 16px, 빠른 정답 뒤 해설 띠는 위 18px 을 둔다', () => {
+    expect(computed('.pb-key-exp').getPropertyValue('padding-bottom')).toBe('16px');
+    host.insertAdjacentHTML('beforeend', '<div class="pb-sheet"><div class="pb-key-band--after-grid" id="band-gap"></div></div>');
+    expect(computed('#band-gap').getPropertyValue('padding-top')).toBe('18px');
+  });
+
   /** 상자로 시작하는 이어지는 조각이 단 맨 위에 오면 말머리가 잘렸다(코덱스 14R) — jsdom 은 배치를 못 해 규칙으로 본다 */
   it('상자로 시작하는 이어지는 조각은 말머리 몫의 윗여백을 둔다', () => {
     const rule = Array.from((style.sheet as CSSStyleSheet).cssRules)

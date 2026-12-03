@@ -110,6 +110,33 @@ describe('ProblemAnswerKeyView', () => {
     expect(firstBlock.querySelector('.pb-answer-row--narrow')).not.toBeNull();
   });
 
+  /** 2026-12-04 사용자: "빠른정답과 해설 사이에 여백이 필요" — 띠 위 여백은 래퍼의 padding(쪽 나눔이 래퍼 높이를 잰다) */
+  it("빠른 정답 뒤 첫 해설 블록(띠)만 위 여백 표시를 단다", () => {
+    const items = [snap({ explanation_html: '<p>하나</p>' }), snap({ number: 2, explanation_html: '<p>둘</p>' })];
+    const { container } = render(<ProblemAnswerKeyView paper={paper} items={items} />);
+    const blocks = [...container.querySelectorAll('.a4-measure [data-measure="block"]')];
+    const exp = blocks.filter((b) => b.querySelector('.pb-key-exp'));
+    expect(exp).toHaveLength(2);
+    expect(exp[0].querySelectorAll('.pb-key-band--after-grid')).toHaveLength(1);
+    expect(exp[0].querySelector('.pb-key-band--after-grid')!.textContent).toContain('해설');
+    expect(exp[1].querySelector('.pb-key-band--after-grid')).toBeNull();
+    // 단 맨 위면 그 여백은 그리지도 세지도 않는다(paginate 의 gapTop) — 표시는 띠 블록에만
+    expect(exp[0].querySelectorAll('[data-gap-top]')).toHaveLength(1);
+    expect(exp[1].querySelector('[data-gap-top]')).toBeNull();
+  });
+
+  /** 문항 해설 사이 여백은 단 끝이면 그리지도 세지도 않는다(paginate 의 gapBottom, 코덱스 1R) */
+  it('문항 해설이 끝나는 조각에만 아래 여백 표시를 단다', () => {
+    const html = '<p>첫 문단</p><p>둘째 문단</p>';
+    const { container } = render(
+      <ProblemAnswerKeyView paper={paper} items={[snap({ explanation_html: html }), snap({ number: 2, explanation_html: '<p>하나</p>' })]} />,
+    );
+    const exp = [...container.querySelectorAll('.a4-measure [data-measure="block"]')].filter((b) => b.querySelector('.pb-key-exp'));
+    expect(exp.map((b) => b.querySelectorAll('[data-gap-bottom]').length)).toEqual([0, 1, 1]);
+    expect(exp[1].querySelector('[data-gap-bottom]')!.className).toContain('pb-key-exp--part');
+    expect(exp[2].querySelector('[data-gap-bottom]')!.className).not.toContain('pb-key-exp--continues');
+  });
+
   /** 2단 한 단은 좁다 — 해설 한 덩어리를 통째로 두면 단 끝마다 밀려 큰 빈자리가 남는다 */
   it('해설은 문단마다 블록으로 갈리고, 이어지는 조각에는 번호를 다시 찍지 않는다', () => {
     const html = '<p>첫 문단</p><p>[오답 풀이] ① 하나</p><p>② 둘</p>';

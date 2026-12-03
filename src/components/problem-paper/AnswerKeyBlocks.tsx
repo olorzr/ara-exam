@@ -85,15 +85,24 @@ function PartHtml({ html }: { html: string }) {
  * 2단 한 단은 좁아 해설 한 덩어리가 길다(AI 해설 중앙값 다섯 문단). 통째로 두면 단 끝에 안 들어갈 때마다 다음 단으로
  * 밀려 큰 빈자리가 남는다. 이어지는 조각은 번호 칸만큼 들여 같은 자리에서 이어 읽힌다.
  */
-function entryBlocks(entry: ExplanationEntry, keyPrefix: string, band: ReactNode): ReactNode[] {
+function entryBlocks(entry: ExplanationEntry, keyPrefix: string, band: ReactNode, afterGrid = false): ReactNode[] {
   const parts = explanationParts(entry.explanation_html);
   const [first, ...rest] = parts;
   const key = `${keyPrefix}exp-${entry.number}`;
   const head = (
-    // ⚠️ '해설' 띠는 **첫 해설과 같은 블록**이다. 따로 내보내면 쪽·단 끝에 띠만 혼자 남을 수 있다
-    <div key={key}>
+    // ⚠️ '해설' 띠는 **첫 해설과 같은 블록**이다. 따로 내보내면 쪽·단 끝에 띠만 혼자 남을 수 있다.
+    // 빠른 정답 격자 바로 뒤면 띠 위를 띄운다 — margin 이 아니라 래퍼의 padding(쪽 나눔이 래퍼 높이를 잰다).
+    // `data-gap-top`: 이 블록이 단 맨 위에 오면 그 여백은 그리지도 세지도 않는다(print-a4.css · paginate 의 gapTop)
+    <div
+      key={key}
+      className={afterGrid ? 'pb-key-band--after-grid' : undefined}
+      data-gap-top={afterGrid ? '' : undefined}
+    >
       {band}
-      <div className={`pb-key-exp${rest.length > 0 ? ' pb-key-exp--continues' : ''}`}>
+      <div
+        className={`pb-key-exp${rest.length > 0 ? ' pb-key-exp--continues' : ''}`}
+        data-gap-bottom={rest.length > 0 ? undefined : ''}
+      >
         <span className="pb-answer-num">{entry.number}</span>
         <div className="pb-key-exp__body">
           {/* '정답' 꼬리표만 색을 단다. 선지 기호만 조금 크게 — 꼬리표는 본문 크기(2026-12-02 사용자:
@@ -113,6 +122,8 @@ function entryBlocks(entry: ExplanationEntry, keyPrefix: string, band: ReactNode
       <div
         key={`${key}-${i + 1}`}
         className={`pb-key-exp pb-key-exp--part${i < rest.length - 1 ? ' pb-key-exp--continues' : ''}`}
+        // 문항 해설이 끝나는 조각의 아래 여백(다음 문항과 띄움)은 단 끝이면 그리지도 세지도 않는다(paginate 의 gapBottom)
+        data-gap-bottom={i < rest.length - 1 ? undefined : ''}
       >
         <div className="pb-key-exp__body">
           <PartHtml html={html} />
@@ -151,7 +162,7 @@ export function renderAnswerKeyBlocks(
         <span>{bandTitle}</span>
       </div>
     ) : null;
-    out.push(...entryBlocks(entry, keyPrefix, band));
+    out.push(...entryBlocks(entry, keyPrefix, band, i === 0 && rows.length > 0));
   });
 
   return out;

@@ -34,6 +34,18 @@ export interface PaginateInput {
   /** 블록별 강제 쪽 넘김 (책의 장 시작). `splittable` 과 같은 평행 배열 — 없으면 전부 `false` */
   breakBefore?: readonly BreakBefore[];
   /**
+   * 블록별 '단 맨 위에 오면 세지 않는 위 여백'(px) — 블록 높이에 든 몫이다. 그리는 쪽은 단의 첫 블록에서
+   * 그 여백을 0 으로 그린다(print-a4.css 의 `[data-gap-top]`). 단 머리에 빈 띠만 남거나, 여백 몫 때문에
+   * 빈 단을 건너뛰지 않게 한다(답지의 '해설' 띠 위 여백). 없으면 전부 0 — 배치가 예전 그대로다
+   */
+  gapTop?: readonly number[];
+  /**
+   * 블록별 '단을 끝내면 세지 않는 아래 여백'(px) — 다음 블록과 띄우는 몫이라 단 끝에서는 띄울 것이 없다.
+   * 그리는 쪽은 단의 마지막 블록에서 0 으로 그린다(`[data-gap-bottom]`). 그 여백만 안 들어가 블록이
+   * 다음 단으로 밀리지 않게 한다(답지의 문항 해설 사이). 없으면 전부 0
+   */
+  gapBottom?: readonly number[];
+  /**
    * 끝에 빈 쪽을 붙여 쪽 수를 이 배수로 맞춘다(무선제본 내지는 4). 정수 2 이상일 때만 — 그 밖은 그대로.
    * 블록이 하나도 없으면 채우지 않는다. 중철(`bookletSheets`)도 4의 배수로 맞추므로 함께 쓰면 중복일 뿐이다.
    */
@@ -77,6 +89,8 @@ export function paginate({
   columnHeaderHeight = 0,
   splittable,
   breakBefore,
+  gapTop,
+  gapBottom,
   padPagesTo,
 }: PaginateInput): PaginateResult {
   const pages: PagePlan[] = [];
@@ -117,6 +131,14 @@ export function paginate({
 
   for (let i = 0; i < blockHeights.length; i++) {
     const height = blockHeights[i];
+    const lead = gapTop?.[i] ?? 0;
+    const trail = gapBottom?.[i] ?? 0;
+    // 단 맨 위면 위 여백을 안 센다(그려지지도 않는다). 아래 여백은 단을 끝낼 때 안 그려지므로 들어가는지 볼 때 뺀다 —
+    // 다 차지 않아도 이 블록이 단 끝이면 그 여백은 안 그려지고, 다음 블록은 남은 자리가 모자라 다음 단으로 간다
+    const atColumnTop = () => currentPage().columns[colIdx].length === 0;
+    const placedHeight = () => (atColumnTop() ? height - lead : height);
+    const fits = () => placedHeight() - trail <= remaining;
+    const place = () => commit(i, placedHeight());
 
     const brk = breakBefore?.[i];
     if (brk === 'column') {
@@ -139,8 +161,8 @@ export function paginate({
       }
     }
 
-    if (height <= remaining) {
-      commit(i, height);
+    if (fits()) {
+      place();
       continue;
     }
 
@@ -153,8 +175,8 @@ export function paginate({
     while (colIdx < columns - 1) {
       colIdx++;
       remaining = capOfCurrentPage();
-      if (height <= remaining) {
-        commit(i, height);
+      if (fits()) {
+        place();
         placed = true;
         break;
       }
@@ -164,8 +186,8 @@ export function paginate({
     // 새 페이지 — 단, 지금 페이지가 완전히 비어 있으면 빈 장이 생기므로 열지 않는다
     if (pageHasContent()) {
       openPage();
-      if (height <= remaining) {
-        commit(i, height);
+      if (fits()) {
+        place();
         continue;
       }
     }

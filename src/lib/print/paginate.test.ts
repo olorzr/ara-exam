@@ -338,3 +338,40 @@ describe('paginate — 다음 단에서 시작(`column`)', () => {
     expect(pages).toEqual([{ columns: [[0], []] }]);
   });
 });
+
+/**
+ * 답지의 '해설' 띠 위 여백·문항 해설 사이 여백(2026-12-04) — 단 경계에서 여백 몫 때문에 블록이 밀리지 않게.
+ * 그리는 쪽은 print-a4.css 가 단의 첫·마지막 블록에서 같은 여백을 0 으로 그린다(코덱스 1R).
+ */
+describe('paginate — 단 경계에서 세지 않는 여백(`gapTop`·`gapBottom`)', () => {
+  const input = { columns: 2 as const, firstPageBodyHeight: body(100), laterPageBodyHeight: body(100) };
+
+  it('옵션이 없으면 예전 배치 그대로다', () => {
+    const plain = paginate({ ...input, blockHeights: [60, 50, 50] });
+    const zeros = paginate({ ...input, blockHeights: [60, 50, 50], gapTop: [0, 0, 0], gapBottom: [0, 0, 0] });
+    expect(zeros).toEqual(plain);
+  });
+
+  it('아래 여백만 안 들어가면 그 블록은 단 끝에 앉고, 다음 블록은 다음 단으로 간다', () => {
+    // 60 + 50 = 110 > 100 이지만 둘째 블록의 아래 여백 16 을 빼면 94 — 단 끝이라 여백은 안 그려진다
+    const r = paginate({ ...input, blockHeights: [60, 50, 30], gapBottom: [16, 16, 16] });
+    expect(r.pages).toEqual([{ columns: [[0, 1], [2]] }]);
+    // 여백이 없었으면 둘째 블록부터 오른쪽 단이다
+    expect(paginate({ ...input, blockHeights: [60, 50, 30] }).pages).toEqual([{ columns: [[0], [1, 2]] }]);
+  });
+
+  it('위 여백은 단 맨 위에서만 뺀다 — 여백 몫 때문에 빈 단을 건너뛰지 않는다', () => {
+    // 오른쪽 단이 비었고 블록 높이 110 중 위 여백 18 을 빼면 92 라 들어간다
+    const r = paginate({ ...input, blockHeights: [90, 110], gapTop: [0, 18] });
+    expect(r.pages).toEqual([{ columns: [[0], [1]] }]);
+    expect(r.oversized).toEqual([]);
+    // 같은 단 가운데라면 위 여백도 센다: 50 + 60 = 110 > 100 이라 다음 단으로
+    expect(paginate({ ...input, blockHeights: [50, 60], gapTop: [0, 18] }).pages).toEqual([{ columns: [[0], [1]] }]);
+  });
+
+  it('단 맨 위에 앉은 블록은 위 여백을 뺀 높이만 차지한다', () => {
+    // 첫 블록 40(위 여백 18 → 22) 뒤에 78 이 들어간다(22 + 78 = 100)
+    const r = paginate({ ...input, blockHeights: [40, 78], gapTop: [18, 0] });
+    expect(r.pages).toEqual([{ columns: [[0, 1], []] }]);
+  });
+});

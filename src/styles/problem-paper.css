@@ -719,8 +719,15 @@
 /*
  * 한 문항의 해설이 끝나는 조각만 아래를 더 띄운다 — 다음 문항 해설과 붙어 보이지 않게(2026-12-02 사용자: "다음 정답과
  * 약간 여백은 있어야겠다, 문제만치 넓게는 아니더라도"). 문제지 문항 사이(`--pb-q-gap`)보다는 좁다.
+ * 9px 로도 "해설 문제들끼리 너무 다닥다닥"이라 16px 로 넓혔다(2026-12-04 사용자).
  */
-.pb-key-exp:not(.pb-key-exp--continues) { padding-bottom: 9px; }
+.pb-key-exp:not(.pb-key-exp--continues) { padding-bottom: 16px; }
+/*
+ * 빠른 정답 격자 바로 뒤에 오는 '해설' 띠 위 여백(2026-12-04 사용자: "빠른정답과 해설 사이에 여백이 필요"). 띠는 첫 해설과
+ * 같은 블록이라 그 래퍼에 단다. ⚠️ margin 이 아니라 padding — `useA4Pagination` 이 래퍼의 높이를 재서 쪽을 나누는데,
+ * 자식 margin 은 래퍼 밖으로 접혀 나가 잰 높이에서 빠진다.
+ */
+.pb-key-band--after-grid { padding-top: 18px; }
 .pb-key-exp--continues { padding-bottom: 0; }
 .pb-key-exp--part { padding-top: 0; padding-left: calc(8px + var(--pb-key-num) + 6px); }
 /*

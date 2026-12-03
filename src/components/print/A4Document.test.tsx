@@ -405,3 +405,34 @@ describe('A4Document', () => {
     });
   });
 });
+
+/** 단 경계에서 세지 않는 여백(`data-gap-top`·`data-gap-bottom`, 2026-12-04) — 잰 여백만큼 덜 차지하고 덜 줄인다 */
+describe('A4Document — 단 경계 여백', () => {
+  const capacity = A4_HEIGHT_PX - PAGE_PAD_TOP - PAGE_PAD_BOTTOM - FOOTER_H - FIRST_HEADER_H;
+
+  function edgeBlock(key: string, height: number) {
+    return (
+      <div key={key} data-h={height}>
+        <div data-gap-top="" style={{ paddingTop: '18px' }}>띠</div>
+        <div data-gap-bottom="" style={{ paddingBottom: '16px' }}>해설</div>
+      </div>
+    );
+  }
+
+  it('여백만큼 단보다 큰 블록은 줄이지 않고 그대로 앉힌다', () => {
+    const { container } = render(
+      <A4Document blocks={[edgeBlock('a', capacity + 20)]} firstPageHeader={<div data-h={FIRST_HEADER_H}>헤더</div>} />,
+    );
+    expect(container.querySelector('.a4-stack .a4-block--scaled')).toBeNull();
+  });
+
+  it('그래도 큰 블록은 그려지지 않는 여백을 뺀 높이로 줄인다', () => {
+    const huge = 5000;
+    const { container } = render(
+      <A4Document blocks={[edgeBlock('huge', huge)]} firstPageHeader={<div data-h={FIRST_HEADER_H}>헤더</div>} />,
+    );
+    const scaled = container.querySelector<HTMLElement>('.a4-stack .a4-block--scaled')!;
+    const scale = Number(scaled.style.transform.match(/scale\(([\d.]+)\)/)![1]);
+    expect(scale).toBeCloseTo(capacity / (huge - 18 - 16), 4);
+  });
+});

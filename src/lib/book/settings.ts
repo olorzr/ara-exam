@@ -248,8 +248,9 @@ export interface BookLayoutInput {
  *  - 7: 2026-11-22 겹친 상자(구역 안의 [A], 〈보기〉 안의 (가))도 문단마다 흘러간다(box-parts.ts 의 `inner`)
  *  - 8: 2026-11-22 교사용은 출처를 숨긴 문제지에도 출처 + 원래 번호를 찍는다(PaperPrintParts 의 `QuestionSource`)
  *  - 9: 2026-12-02 정답 및 해설 판이 늘 2단이고 해설이 문단마다 흐른다, 객관식 해설에 정답 줄을 안 찍는다(AnswerKeyBlocks)
+ *  - 10: 2026-12-04 빠른 정답 뒤 '해설' 띠 위 18px, 해설 문항 사이 9px → 16px(AnswerKeyBlocks·problem-paper.css)
  */
-export const BOOK_RENDER_REVISION = 9;
+export const BOOK_RENDER_REVISION = 10;
 
 /**
  * 내지 구성 지문 — 장 차례·제목·단 수 등 쪽 수를 바꾸는 값을 FNV-1a 로 줄인 글자.

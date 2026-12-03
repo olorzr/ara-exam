@@ -89,6 +89,27 @@ interface UseA4PaginationResult {
   layout: A4Layout;
 }
 
+/** 블록 안의 표시 요소 하나의 위·아래 안쪽 여백(px) — 없으면 0 */
+function paddingOf(block: HTMLElement, selector: string, side: 'paddingTop' | 'paddingBottom'): number {
+  const el = block.querySelector<HTMLElement>(selector);
+  if (!el) return 0;
+  return parseFloat(getComputedStyle(el)[side]) || 0;
+}
+
+/**
+ * 단 경계에서 세지 않을 여백 — 블록 안의 `[data-gap-top]` 의 위 안쪽 여백, `[data-gap-bottom]` 의 아래 안쪽 여백.
+ * ⚠️ 표시는 블록의 **맨 위·맨 아래 가장자리**에 있는 요소에만 단다(그 여백이 곧 블록 높이의 위·아래 끝이다).
+ * 그리는 쪽은 print-a4.css 가 단의 첫·마지막 블록에서 같은 여백을 0 으로 그린다. 표시가 하나도 없으면 둘 다 undefined
+ */
+function measureEdgeGaps(blocks: readonly HTMLElement[]): { gapTop?: number[]; gapBottom?: number[] } {
+  const gapTop = blocks.map((el) => paddingOf(el, '[data-gap-top]', 'paddingTop'));
+  const gapBottom = blocks.map((el) => paddingOf(el, '[data-gap-bottom]', 'paddingBottom'));
+  return {
+    gapTop: gapTop.some((v) => v > 0) ? gapTop : undefined,
+    gapBottom: gapBottom.some((v) => v > 0) ? gapBottom : undefined,
+  };
+}
+
 /**
  * 숨김 컨테이너에 렌더된 블록들의 실제 높이를 재서 A4 낱장 배치를 계산한다.
  *
@@ -121,9 +142,9 @@ export function useA4Pagination({
     const firstHeaderHeight = heightOf('[data-measure="first-header"]');
     const laterHeaderHeight = heightOf('[data-measure="later-header"]');
     const columnHeaderHeight = heightOf('[data-measure="column-header"]');
-    const blockHeights = Array.from(root.querySelectorAll<HTMLElement>('[data-measure="block"]')).map(
-      (el) => el.getBoundingClientRect().height,
-    );
+    const blockEls = Array.from(root.querySelectorAll<HTMLElement>('[data-measure="block"]'));
+    const blockHeights = blockEls.map((el) => el.getBoundingClientRect().height);
+    const { gapTop, gapBottom } = measureEdgeGaps(blockEls);
 
     const shell = PAGE_PAD_TOP + PAGE_PAD_BOTTOM + footerHeight;
     const firstPageBodyHeight = A4_HEIGHT_PX - shell - firstHeaderHeight;
@@ -146,6 +167,9 @@ export function useA4Pagination({
       splittable,
       breakBefore,
       padPagesTo,
+      // 표시가 없는 문서는 키도 없다 — 입력 모양이 예전 그대로다(분할 쪽이 이 입력으로 다시 돌린다)
+      ...(gapTop ? { gapTop } : {}),
+      ...(gapBottom ? { gapBottom } : {}),
     };
     const { pages, oversized, splitRequests } = paginate(input);
 
@@ -154,7 +178,8 @@ export function useA4Pagination({
       const pageIndex = findBlockPage(pages, index);
       const body = pageIndex === 0 ? firstPageBodyHeight : laterPageBodyHeight;
       const capacity = body - columnHeaderHeight;
-      const height = blockHeights[index] ?? 0;
+      // 혼자 놓인 블록은 단의 첫 블록이자 마지막 블록이라 단 경계 여백이 그려지지 않는다 — 그 몫은 빼고 잰다
+      const height = (blockHeights[index] ?? 0) - (gapTop?.[index] ?? 0) - (gapBottom?.[index] ?? 0);
       if (height <= 0 || capacity <= 0) return;
       // 하한을 두면 덜 줄어든 만큼이 overflow:hidden 에 잘려 사라진다 — 반드시 페이지에 맞춘다
       oversizedScale[index] = Math.min(1, capacity / height);
