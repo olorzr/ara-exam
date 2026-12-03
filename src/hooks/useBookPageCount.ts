@@ -16,6 +16,12 @@ interface Args {
   stored: BookPageCount | undefined;
   /** 지금 내지 구성의 지문(`bookLayoutKey`) */
   layoutKey: string;
+  /**
+   * 저장된 쪽 수를 믿어도 되는 지문들(`acceptedBookLayoutKeysFor` — 지금 지문 + 같은 배치를 낸 옛 판). 저장된 지문이 이 안에
+   * 있고 쪽 수가 같으면 다시 저장하지 않는다 — 지문만 고쳐 쓰면 열어 둔 표지 탭의 판 감시가 '바뀜' 으로 인쇄를 막는다(코덱스 7R).
+   * 없으면 지금 지문만
+   */
+  acceptedKeys?: readonly string[];
   /** 저장해도 되는가 — 그림이 다 오고 글꼴이 준비됐는가(그 전 값은 곧 바뀐다) */
   canPersist: boolean;
   /** 기록한다 — 저장했으면 true */
@@ -31,7 +37,7 @@ interface Args {
  * @param args - 저장값·지문·저장 가능 여부·저장 함수(안정적인 참조)
  * @returns 엔진에 넘길 `onLayout`, 잰 쪽 수, 상태, 다시 시도
  */
-export function useBookPageCount({ stored, layoutKey, canPersist, save }: Args) {
+export function useBookPageCount({ stored, layoutKey, acceptedKeys, canPersist, save }: Args) {
   /**
    * 잰 쪽 수는 **어느 구성에서 잰 것인지**와 함께 든다. 판·구성이 바뀐 직후에는 옛 구성의 쪽 수가 아직 남아 있는데,
    * 그것을 새 지문으로 저장하면 다른 판의 쪽 수로 책등이 그려진다.
@@ -49,7 +55,8 @@ export function useBookPageCount({ stored, layoutKey, canPersist, save }: Args) 
   /** 저장할 값 — 지금 구성에서 재서 가라앉았을 때만(같은 객체여야 그 사이 다시 잰 값이 없다) */
   const pages = settled !== null && settled === measured && settled.key === layoutKey ? settled.pages : null;
   const target = pages === null ? null : `${pages}|${layoutKey}`;
-  const upToDate = pages !== null && stored?.pages === pages && stored.key === layoutKey;
+  const upToDate = pages !== null && stored?.pages === pages
+    && (stored.key === layoutKey || (acceptedKeys?.includes(stored.key) ?? false));
 
   useEffect(() => {
     if (!canPersist || target === null || pages === null || upToDate || failedFor === target) return;

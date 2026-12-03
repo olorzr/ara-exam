@@ -10,7 +10,7 @@ import { useDocumentFontsReady } from '@/hooks/useDocumentFontsReady';
 import { useImagesReady } from '@/hooks/useImagesReady';
 import { useSignedImageUrls } from '@/hooks/useSignedImageUrls';
 import {
-  bookLayoutKeyFor, EDITION_LABELS, innerPaperOf, spineWidthMm,
+  acceptedBookLayoutKeysFor, bookLayoutKeyFor, EDITION_LABELS, innerPaperOf, spineWidthMm,
   type Book, type BookChapter, type BookEdition, type BookPageCount,
 } from '@/lib/book';
 import { imagePathsOf, renumberedImageItems } from '@/lib/problem-paper/blocks';
@@ -61,7 +61,8 @@ export default function BookInnerMode({ book, chapters, edition, savePageCount, 
   const itemsReady = !chapterItems.loading && !chapterItems.failed;
   const canPersist = itemsReady && !imagesBlocked && fontsReady && chapters.length > 0;
   const save = useCallback((count: BookPageCount) => savePageCount(edition, count), [edition, savePageCount]);
-  const pageCount = useBookPageCount({ stored: book.pageCounts[edition], layoutKey, canPersist, save });
+  const acceptedKeys = acceptedBookLayoutKeysFor(book, chapters, edition);
+  const pageCount = useBookPageCount({ stored: book.pageCounts[edition], layoutKey, acceptedKeys, canPersist, save });
   const paper = innerPaperOf(book.settings.innerPaper);
 
   /**

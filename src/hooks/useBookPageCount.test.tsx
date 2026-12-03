@@ -41,6 +41,25 @@ describe('useBookPageCount', () => {
     expect(hook.result.current.status).toBe('saved');
   });
 
+  /** 같은 배치를 낸 옛 판의 지문이면 지문만 고쳐 쓰지 않는다 — 열어 둔 표지 탭이 '바뀜' 으로 막힌다(코덱스 7R) */
+  it('받아 주는 옛 지문에 같은 쪽 수면 다시 저장하지 않고, 쪽 수가 다르면 지금 지문으로 저장한다', async () => {
+    const same = setup({ stored: { pages: 16, key: 'old' }, acceptedKeys: ['k1', 'old'] });
+    act(() => same.hook.result.current.onLayout(info(16)));
+    await settle();
+    expect(same.save).not.toHaveBeenCalled();
+    expect(same.hook.result.current.status).toBe('saved');
+
+    const changed = setup({ stored: { pages: 16, key: 'old' }, acceptedKeys: ['k1', 'old'] });
+    act(() => changed.hook.result.current.onLayout(info(18)));
+    await settle();
+    expect(changed.save).toHaveBeenCalledWith({ pages: 18, key: 'k1' });
+
+    const unknown = setup({ stored: { pages: 16, key: 'other' }, acceptedKeys: ['k1', 'old'] });
+    act(() => unknown.hook.result.current.onLayout(info(16)));
+    await settle();
+    expect(unknown.save).toHaveBeenCalledWith({ pages: 16, key: 'k1' });
+  });
+
   it('저장해도 될 때까지(그림·글꼴) 기다리고, 준비된 뒤 다시 가라앉아야 저장한다', async () => {
     const { hook, save, props } = setup({ canPersist: false });
     act(() => hook.result.current.onLayout(info(4)));

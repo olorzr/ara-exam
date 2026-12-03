@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { bookLayoutKeyFor } from './layout';
+import { sameLayoutTails } from './layout-key';
 import {
-  BOOK_RENDER_REVISION, bookLayoutKey, DEFAULT_BOOK_SETTINGS, EDITION_SUFFIX, MANUAL_PAGES_MAX, normalizeBookSettings, normalizePageCounts,
+  acceptedBookLayoutKeys, BOOK_RENDER_REVISION, KEY_RENDER_REVISION, bookLayoutKey, DEFAULT_BOOK_SETTINGS, EDITION_SUFFIX, MANUAL_PAGES_MAX, normalizeBookSettings, normalizePageCounts,
   SPINE_COLOR_PRESETS, SPINE_INK_PRESETS,
 } from './settings';
 import { spineInkFor } from './spine';
@@ -124,6 +125,57 @@ describe('bookLayoutKey', () => {
     for (let i = 0; i < text.length; i += 1) { hash ^= text.charCodeAt(i); hash = Math.imul(hash, 0x01000193) >>> 0; }
     expect(bookLayoutKey(input)).not.toBe(hash.toString(16).padStart(8, '0'));
     expect(BOOK_RENDER_REVISION).toBeGreaterThanOrEqual(2);
+  });
+});
+
+/** 답지만 바뀐 개정에 학생용·교사용 책까지 표지 인쇄가 막히지 않게(2026-12-04 정지 게이트) */
+describe('정답 및 해설 판만의 개정 번호', () => {
+  const input = {
+    title: '국어 문학', settings: { columns: 2 as const, chapterStart: 'page' as const, trimWorks: false, toc: false },
+    chapters: [{ paperId: 'p1', title: '1장' }],
+  };
+  const fnv = (value: unknown) => {
+    const text = JSON.stringify(value);
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < text.length; i += 1) { hash ^= text.charCodeAt(i); hash = Math.imul(hash, 0x01000193) >>> 0; }
+    return hash.toString(16).padStart(8, '0');
+  };
+  const parts = (edition: string) => [edition, input.title, 2, 'page', false, [['p1', '1장']], false, BOOK_RENDER_REVISION];
+
+  it('공용 개정 번호는 10 을 쓰지 않는다 — 0.9.103 이 저장한 지문과 겹친다', () => {
+    expect(BOOK_RENDER_REVISION).not.toBe(10);
+  });
+
+  it('학생용·교사용 지문에는 들어가지 않는다 — 0.9.102 때 저장된 지문 그대로다', () => {
+    expect(BOOK_RENDER_REVISION).toBe(9);
+    expect(bookLayoutKey({ ...input, edition: 'student' })).toBe(fnv(parts('student')));
+    expect(bookLayoutKey({ ...input, edition: 'teacher' })).toBe(fnv(parts('teacher')));
+  });
+
+  /** 0.9.103 이 쓴 지문(개정 10)은 배치가 지금과 같다 — 그때 잰 쪽 수를 또 막지 않는다(코덱스 5·8R) */
+  it('0.9.103 의 지문을 모든 판에서 받아 주고, 0.9.102 답지 지문은 받지 않는다', () => {
+    const tail = (edition: string, revisions: number[]) =>
+      fnv([edition, input.title, 2, 'page', false, [['p1', '1장']], false, ...revisions]);
+    for (const edition of ['student', 'teacher', 'key'] as const) {
+      const accepted = acceptedBookLayoutKeys({ ...input, edition });
+      expect(accepted[0]).toBe(bookLayoutKey({ ...input, edition }));
+      expect(accepted).toContain(tail(edition, [10]));
+    }
+    expect(acceptedBookLayoutKeys({ ...input, edition: 'key' })).not.toContain(tail('key', [9]));
+  });
+
+  /** 번호를 올리면 옛 지문 받아 주기가 저절로 끊긴다(코덱스 7R) */
+  it('개정 번호를 올리면 0.9.103 지문을 받지 않는다', () => {
+    expect(sameLayoutTails('student')).toEqual([[10]]);
+    expect(sameLayoutTails('student', 11)).toEqual([]);
+    expect(sameLayoutTails('key', 9, 2)).toEqual([]);
+    expect(sameLayoutTails('teacher', 9, 2)).toEqual([[10]]);
+  });
+
+  it('정답 및 해설 판 지문에만 붙어 그 판만 다시 잰다', () => {
+    expect(KEY_RENDER_REVISION).toBeGreaterThanOrEqual(1);
+    expect(bookLayoutKey({ ...input, edition: 'key' })).toBe(fnv([...parts('key'), KEY_RENDER_REVISION]));
+    expect(bookLayoutKey({ ...input, edition: 'key' })).not.toBe(fnv(parts('key')));
   });
 });
 
