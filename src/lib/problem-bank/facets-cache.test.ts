@@ -38,4 +38,22 @@ describe('cachedArchiveFacets', () => {
     await next;
     expect(calls).toBe(1);
   });
+
+  it('기다리는 중인 읽기는 유효 시간이 지나도 다시 시작하지 않는다 — 서버 캐시 준비를 기다리는 고리가 쌓이지 않게', async () => {
+    let calls = 0;
+    let finish: (v: ArchiveFacetsPayload) => void = () => {};
+    const slow = () => { calls += 1; return new Promise<ArchiveFacetsPayload>((res) => { finish = res; }); };
+    const a = cachedArchiveFacets(slow, 0);
+    expect(cachedArchiveFacets(slow, ARCHIVE_FACETS_TTL_MS * 3)).toBe(a);
+    expect(calls).toBe(1);
+
+    finish(EMPTY_ARCHIVE_FACETS);
+    await a;
+    // 끝난 뒤에는 유효 시간(시작 시각부터)대로 다시 읽는다
+    const b = cachedArchiveFacets(slow, ARCHIVE_FACETS_TTL_MS * 3);
+    expect(b).not.toBe(a);
+    expect(calls).toBe(2);
+    finish(EMPTY_ARCHIVE_FACETS);
+    await b;
+  });
 });

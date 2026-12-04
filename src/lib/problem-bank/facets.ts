@@ -17,11 +17,11 @@ import { cachedArchiveFacets } from './facets-cache';
 /**
  * 아카이브 필터 선택지(패싯) 모으기.
  *
- * 재료는 `exam.archive_facets()`(sql/66 → 정식 정의 sql/71) **한 번의 호출**로 받는다 — jsonb 하나라 PostgREST
- * 1,000행 상한과 무관하고, 한 탭 안에서는 `facets-cache.ts` 가 몇 분 동안 나눠 쓴다.
- * 서버도 결과를 캐시한다(sql/71): 패싯이 읽는 칸을 바꾼 트랜잭션이 없으면 표를 다시 세지 않는다
- * (예전엔 부를 때마다 문항 표를 네 번 훑어 평균 5.3초였다, 2026-10-15). ⚠️ `.rpc()` 기본값인 **POST** 로 부른다 —
- * GET 은 PostgREST 가 읽기 전용 트랜잭션으로 돌려 캐시를 다시 지을 수 없다(facets.test.ts 가 고정).
+ * 재료는 `exam.archive_facets()`(sql/66 → 71 → **정식 정의 sql/121**) **한 번의 호출**로 받는다 — jsonb 하나라
+ * PostgREST 1,000행 상한과 무관하고, 한 탭 안에서는 `facets-cache.ts` 가 몇 분 동안 나눠 쓴다.
+ * 서버는 캐시 행을 (낡았어도) 그대로 돌려주고, 다시 짓기는 pg_cron 이 1분마다 뒤에서 한다(sql/121 — 예전 sql/71 은
+ * 요청 안에서 다시 지어 8초 제한에 잘리고 DB 가 멈췄다, 2026-12-04). 캐시 행이 없으면 55000 이고 아래가 기다린다.
+ * `.rpc()` 기본값인 POST 로 부르는 것은 그대로다(facets.test.ts 가 고정 — sql/71 판이 다시 들어와도 GET 이면 못 짓는다).
  *
  * ⚠️ 예전에는 문항 표의 한 열을 1,000행씩 **순서대로** 긁어 여기서 셌다(열마다 19~29번 왕복). 문항이
  *    29,000개가 되자 아카이브가 수 초씩 멈췄고, 안전판(20,000행)에 영역 열이 이미 걸려 있었다
@@ -33,11 +33,105 @@ import { cachedArchiveFacets } from './facets-cache';
  *    몫(sql/85)을 켜졌을 때만 이어 붙인다 — 받아 온 재료는 그대로라 캐시는 두 화면이 함께 쓴다.
  */
 
-/** RPC 를 부르고 응답을 검사한다 */
+/**
+ * 서버 캐시가 아직 없을 때의 오류 코드(sql/121 — 선생님 요청에서는 다시 짓지 않고 곧바로 실패한다).
+ * 서버의 1분 cron 이 캐시를 지으므로 잠시 뒤 다시 묻는다 — 말없이 빈 필터로 남지 않게.
+ */
+export const FACETS_NOT_READY_CODE = '55000';
+/** 캐시가 준비되기를 기다리며 다시 묻는 간격 — 처음 몇 번(cron 한두 번이면 지어진다) */
+export const FACETS_RETRY_DELAY_MS = 20_000;
+/** 처음 간격으로 묻는 횟수 */
+export const FACETS_RETRY_FAST = 6;
+/** 느린 간격 — 준비 중 오류는 캐시 표 한 행만 보고 곧바로 끝나서 서버 부담이 거의 없다 */
+export const FACETS_RETRY_SLOW_MS = 60_000;
+/**
+ * 느린 간격으로 묻는 횟수 — 합쳐 10분쯤 기다린 뒤 55000 을 그대로 돌려준다.
+ * ⚠️ 끝없이 묻지 않는 까닭(코덱스 sql/121 4R): 고리는 부른 화면이 떠나도 돈다. 열린 화면은 `useFacetRevalidate` 가
+ *    몇 분마다 다시 읽고 작품 고르기 창은 열 때마다 다시 읽어, 그 뒤에 지어진 캐시도 받는다.
+ */
+export const FACETS_RETRY_SLOW = 8;
+
+/**
+ * RPC 한 번의 기한 — 답이 끝내 안 오면 끊는다.
+ * ⚠️ 탭 캐시는 기다리는 약속을 유효 시간이 지나도 돌려주고 기다림 고리는 탭에 하나라, 멈춘 요청 하나가 그 탭의 패싯을
+ *    끝까지 묶었다(코덱스 sql/121 5R). 끊으면 실패로 끝나 캐시에서 빠지고 다음 읽기가 새로 묻는다.
+ *    캐시만 읽는 RPC 라 정상이면 1초도 안 걸린다.
+ * ⚠️ 끊기 신호만으로는 모자란다 — 클라이언트는 fetch 전에 로그인 세션(`auth.getSession`)을 기다리는데 거기서 멈추면
+ *    신호가 닿을 fetch 가 아직 없다(코덱스 6R). 그래서 기한이 지나면 기다림 자체를 실패로 끝낸다(fetch 도 끊는다).
+ */
+export const FACETS_RPC_TIMEOUT_MS = 15_000;
+
+const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+
+/** 기한을 넘긴 패싯 요청 — 서버 준비 중(55000)과 갈라 다시 묻는 고리를 끝낸다 */
+export const FACETS_TIMEOUT_MESSAGE = '필터 목록을 불러오는 데 너무 오래 걸려요. 잠시 뒤 다시 열어 주세요';
+
+/** 패싯 RPC 를 기한을 걸어 부른다 — 기한이 지나면 세션 기다림이든 fetch 든 실패로 끝낸다 */
+async function callFacetsRpc() {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error(FACETS_TIMEOUT_MESSAGE));
+    }, FACETS_RPC_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([supabase.rpc('archive_facets').abortSignal(controller.signal), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** 탭이 보일 때까지 기다린다 — 숨긴 탭은 묻지 않는다(횟수도 쓰지 않는다) */
+function untilVisible(): Promise<void> {
+  if (typeof document === 'undefined' || document.visibilityState !== 'hidden') return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const onChange = () => {
+      if (document.visibilityState === 'hidden') return;
+      document.removeEventListener('visibilitychange', onChange);
+      resolve();
+    };
+    document.addEventListener('visibilitychange', onChange);
+  });
+}
+
+/**
+ * 서버 캐시 준비를 기다리며 다시 묻는 고리 — 탭에 **하나만** 돈다.
+ *
+ * ⚠️ 탭 캐시는 쓰기 뒤에 무효화되지만(facets-cache.ts) 이미 도는 고리는 멈추지 않는다. 고리를 읽기마다 따로 두면
+ *    '쓰기 → 다시 읽기' 를 되풀이할 때마다 1분마다 묻는 고리가 하나씩 쌓였다(코덱스 sql/121 3R). 고리는 매번 서버에
+ *    새로 물으므로 쓰기 뒤에 시작한 읽기가 이 고리를 함께 써도 옛 값을 받지 않는다.
+ */
+let waitingForCache: Promise<ArchiveFacetsPayload> | null = null;
+
+/** 캐시가 준비될 때까지 묻는다 — 빠른 간격 몇 번, 느린 간격 몇 번(합쳐 10분쯤) 뒤에는 마지막 55000 을 던진다 */
+async function pollUntilReady(): Promise<ArchiveFacetsPayload> {
+  let last: unknown = null;
+  for (let attempt = 0; attempt < FACETS_RETRY_FAST + FACETS_RETRY_SLOW; attempt += 1) {
+    await wait(attempt < FACETS_RETRY_FAST ? FACETS_RETRY_DELAY_MS : FACETS_RETRY_SLOW_MS);
+    await untilVisible();
+    const { data, error } = await callFacetsRpc();
+    if (!error) return parseArchiveFacets(data);
+    if (error.code !== FACETS_NOT_READY_CODE) throw error;
+    last = error;
+  }
+  throw last;
+}
+
+/** RPC 를 부르고 응답을 검사한다 — 캐시 준비 중이면 탭에 하나뿐인 기다림 고리에 합류한다 */
 async function fetchArchiveFacets(): Promise<ArchiveFacetsPayload> {
-  const { data, error } = await supabase.rpc('archive_facets');
-  if (error) throw error;
-  return parseArchiveFacets(data);
+  if (waitingForCache) return waitingForCache;
+  const { data, error } = await callFacetsRpc();
+  if (!error) return parseArchiveFacets(data);
+  if (error.code !== FACETS_NOT_READY_CODE) throw error;
+  if (!waitingForCache) {
+    const loop = pollUntilReady().finally(() => {
+      if (waitingForCache === loop) waitingForCache = null;
+    });
+    waitingForCache = loop;
+  }
+  return waitingForCache;
 }
 
 /** 평가문제집 몫을 이어 붙인다 — 가중치 행이라 같은 집계 함수가 그대로 합친다 */

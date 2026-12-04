@@ -8,6 +8,7 @@ import SourceFilterBar from '@/components/problem-bank/SourceFilterBar';
 import SourceTable from '@/components/problem-bank/SourceTable';
 import { useSourceDelete } from '@/hooks/useSourceDelete';
 import { useSourceList } from '@/hooks/useSourceList';
+import { useFacetRevalidate } from '@/hooks/useFacetRevalidate';
 import { EMPTY_SOURCE_FACETS, fetchSourceFacets, type SourceFacets } from '@/lib/problem-bank/facets';
 import {
   EMPTY_SOURCE_LIST_FILTERS, hasActiveSourceFilters, sourceListFiltersFromParams,
@@ -49,14 +50,16 @@ function SourcesContent() {
     return () => clearTimeout(timer);
   }, [filters.title]);
 
+  // 열린 동안에도 몇 분마다 다시 읽는다 — 서버 캐시가 뒤에서 갱신된다(sql/121)
+  const facetSeq = useFacetRevalidate();
   useEffect(() => {
     let alive = true;
-    // 선택지를 못 읽어도 목록은 봐야 한다 — 칸이 '전체' 만 든 채로 남는다
+    // 선택지를 못 읽어도 목록은 봐야 한다 — 칸이 '전체' 만 든 채로 남는다(다시 읽기 실패면 읽어 둔 칸을 지킨다)
     fetchSourceFacets()
       .then((next) => { if (alive) setFacets(next); })
       .catch(() => undefined);
     return () => { alive = false; };
-  }, []);
+  }, [facetSeq]);
 
   const query = useMemo(() => toSourceListQuery({ ...filters, title }), [filters, title]);
   const list = useSourceList(query);

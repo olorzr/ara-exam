@@ -12,6 +12,7 @@ import {
 import { fetchProblemPage, PROBLEM_PAGE_SIZE } from '@/lib/problem-bank/queries';
 import type { Problem, ProblemSource } from '@/types/problem-bank';
 import { useDebouncedValue } from './useDebouncedValue';
+import { useFacetRevalidate } from './useFacetRevalidate';
 
 /**
  * 검색어를 치는 동안 목록 조회를 미루는 시간.
@@ -77,7 +78,9 @@ export function useProblemArchive(initial: ProblemFilters = EMPTY_FILTERS) {
   // 다섯 패싯은 RPC 한 번(sql/66 → 서버 캐시 sql/71)을 나눠 쓴다 — 캐시(facets-cache.ts)가 한 요청만 보낸다.
   // `reload()`(선택 삭제·일괄 태깅 뒤)에도 다시 읽는다: 그 쓰기가 캐시를 이미 무효화해 두었다.
   // ⚠️ 늦게 끝난 옛 응답이 새 응답을 덮지 않게, 정리된 효과의 결과는 버린다.
+  // 열린 동안에도 몇 분마다 다시 읽는다 — 서버 캐시가 뒤에서 갱신되므로(sql/121) 한 번 읽고 끝내면 낡은 채 남는다
   const withWorkbook = filters.with_workbook;
+  const facetSeq = useFacetRevalidate();
   useEffect(() => {
     let alive = true;
     const keep = <T,>(set: (v: T) => void) => (v: T) => { if (alive) set(v); };
@@ -89,7 +92,7 @@ export function useProblemArchive(initial: ProblemFilters = EMPTY_FILTERS) {
     return () => {
       alive = false;
     };
-  }, [reloadSeq, withWorkbook]);
+  }, [reloadSeq, withWorkbook, facetSeq]);
 
   /**
    * 경로 → 문항 수. 트리·선택지가 마스터를 그리면서 여기서 건수만 얹는다.

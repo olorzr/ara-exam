@@ -18,6 +18,8 @@ export const ARCHIVE_FACETS_TTL_MS = 5 * 60 * 1000;
 interface CacheEntry {
   at: number;
   payload: Promise<ArchiveFacetsPayload>;
+  /** 아직 답을 기다리는 중인가 — 서버 캐시 준비 중이면 `facets.ts` 가 몇 분이고 다시 묻는다 */
+  pending: boolean;
 }
 
 let entry: CacheEntry | null = null;
@@ -27,6 +29,8 @@ let entry: CacheEntry | null = null;
  *
  * ⚠️ **실패한 약속은 남기지 않는다** — 남기면 한 번 실패한 뒤 유효 시간 내내 같은 실패를 돌려준다.
  *    지운 뒤에 다른 요청이 새 항목을 넣었을 수 있으므로 **자기 항목일 때만** 지운다.
+ * ⚠️ **기다리는 중인 약속은 유효 시간이 지나도 그대로 돌려준다**(sql/121) — 서버 캐시가 준비 중이면 읽기 하나가
+ *    준비될 때까지(10분쯤) 다시 묻는다. 열린 화면이 몇 분마다 다시 읽을 때 새 읽기를 시작하면 다시 묻는 고리가 쌓인다.
  * @param fetcher - 실제로 읽는 함수 (`facets.ts` 의 RPC 호출)
  * @param now - 지금 시각 (테스트용)
  * @returns 패싯 재료
@@ -35,13 +39,19 @@ export function cachedArchiveFacets(
   fetcher: () => Promise<ArchiveFacetsPayload>,
   now: number = Date.now(),
 ): Promise<ArchiveFacetsPayload> {
-  if (entry && now - entry.at < ARCHIVE_FACETS_TTL_MS) return entry.payload;
-  // 콜백은 나중에(약속이 실패할 때) 돌므로 그때는 payload 가 이미 정해져 있다
-  const payload: Promise<ArchiveFacetsPayload> = fetcher().catch((e: unknown) => {
-    if (entry?.payload === payload) entry = null;
-    throw e;
-  });
-  entry = { at: now, payload };
+  if (entry && (entry.pending || now - entry.at < ARCHIVE_FACETS_TTL_MS)) return entry.payload;
+  // 콜백은 나중에(약속이 끝날 때) 돌므로 그때는 payload 가 이미 정해져 있다
+  const payload: Promise<ArchiveFacetsPayload> = fetcher().then(
+    (value) => {
+      if (entry?.payload === payload) entry.pending = false;
+      return value;
+    },
+    (e: unknown) => {
+      if (entry?.payload === payload) entry = null;
+      throw e;
+    },
+  );
+  entry = { at: now, payload, pending: true };
   return payload;
 }
 

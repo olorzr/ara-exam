@@ -10,14 +10,18 @@ import { createClient } from '@supabase/supabase-js';
 
 const requests: URL[] = [];
 const methods: string[] = [];
-let respond: () => Response = () => new Response('{}', { status: 200 });
+let respond: () => Response | Promise<Response> = () => new Response('{}', { status: 200 });
 
 vi.mock('@/lib/supabase', () => {
   const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = input instanceof Request ? input.url : String(input);
     requests.push(new URL(url));
     methods.push(init?.method ?? 'GET');
-    return respond();
+    // 끊기(abortSignal)를 따른다 — 진짜 fetch 처럼
+    return new Promise<Response>((resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+      Promise.resolve(respond()).then(resolve, reject);
+    });
   };
   return {
     supabase: createClient('http://localhost:54321', 'test-anon-key', {
@@ -149,5 +153,160 @@ describe('아카이브 패싯', () => {
     const works = await facets.fetchWorkFacets();
     expect(requests).toHaveLength(2);
     expect(works).toHaveLength(2);
+  });
+
+  describe('서버 캐시 준비 중(sql/121 의 55000)', () => {
+    const notReady = () => new Response(
+      JSON.stringify({ code: facets.FACETS_NOT_READY_CODE, message: '필터 목록을 준비하는 중이에요' }),
+      { status: 400, headers: { 'content-type': 'application/json' } },
+    );
+
+    it('잠시 뒤 다시 묻고, 준비되면 그 값을 쓴다 — 빈 필터로 남지 않는다', async () => {
+      vi.useFakeTimers();
+      try {
+        let calls = 0;
+        respond = () => (calls++ < 2 ? notReady() : ok());
+        const pending = facets.fetchWorkFacets();
+        await vi.advanceTimersByTimeAsync(facets.FACETS_RETRY_DELAY_MS * 2);
+        const works = await pending;
+        expect(requests).toHaveLength(3);
+        expect(works).toHaveLength(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('2분을 넘겨 준비돼도 받는다 — 느린 간격으로 계속 묻는다', async () => {
+      vi.useFakeTimers();
+      try {
+        let ready = false;
+        respond = () => (ready ? ok() : notReady());
+        let settled = false;
+        const pending = facets.fetchWorkFacets().finally(() => { settled = true; });
+        const fastSpan = facets.FACETS_RETRY_DELAY_MS * facets.FACETS_RETRY_FAST;
+        await vi.advanceTimersByTimeAsync(fastSpan + facets.FACETS_RETRY_SLOW_MS * 5);
+        expect(settled).toBe(false);
+        expect(requests).toHaveLength(facets.FACETS_RETRY_FAST + 5 + 1);
+
+        ready = true;
+        await vi.advanceTimersByTimeAsync(facets.FACETS_RETRY_SLOW_MS);
+        expect(await pending).toHaveLength(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('10분쯤 기다려도 안 되면 55000 을 돌려주고 고리를 끝낸다 — 다음 읽기가 새로 묻는다', async () => {
+      vi.useFakeTimers();
+      try {
+        respond = notReady;
+        const pending = facets.fetchWorkFacets();
+        const caught = pending.catch((e: unknown) => e);
+        await vi.advanceTimersByTimeAsync(
+          facets.FACETS_RETRY_DELAY_MS * facets.FACETS_RETRY_FAST + facets.FACETS_RETRY_SLOW_MS * facets.FACETS_RETRY_SLOW,
+        );
+        expect(await caught).toMatchObject({ code: facets.FACETS_NOT_READY_CODE });
+        expect(requests).toHaveLength(1 + facets.FACETS_RETRY_FAST + facets.FACETS_RETRY_SLOW);
+
+        respond = ok;
+        expect(await facets.fetchWorkFacets()).toHaveLength(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('숨긴 탭에서는 묻지 않고, 보이면 이어서 묻는다', async () => {
+      vi.useFakeTimers();
+      const setVisibility = (state: 'visible' | 'hidden') => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
+      try {
+        respond = notReady;
+        void facets.fetchWorkFacets().catch(() => undefined);
+        await vi.advanceTimersByTimeAsync(0);
+        setVisibility('hidden');
+        await vi.advanceTimersByTimeAsync(facets.FACETS_RETRY_SLOW_MS * 20);
+        expect(requests).toHaveLength(1);
+
+        respond = ok;
+        setVisibility('visible');
+        await vi.advanceTimersByTimeAsync(0);
+        expect(requests).toHaveLength(2);
+      } finally {
+        setVisibility('visible');
+        vi.useRealTimers();
+      }
+    });
+
+    it('기다리는 동안 무효화하고 다시 읽어도 고리는 하나다 — 쓰기·다시 읽기를 되풀이해도 묻는 횟수가 늘지 않는다', async () => {
+      vi.useFakeTimers();
+      try {
+        let ready = false;
+        respond = () => (ready ? ok() : notReady());
+        const first = facets.fetchWorkFacets();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(requests).toHaveLength(1);
+        for (let i = 0; i < 3; i += 1) {
+          invalidateArchiveFacets();
+          void facets.fetchSourceFacets();
+        }
+        await vi.advanceTimersByTimeAsync(facets.FACETS_RETRY_DELAY_MS);
+        // 처음 한 번 + 고리의 한 번 — 무효화 뒤 읽기 셋은 새로 묻지 않고 고리에 합류했다
+        expect(requests).toHaveLength(2);
+
+        ready = true;
+        await vi.advanceTimersByTimeAsync(facets.FACETS_RETRY_DELAY_MS);
+        expect(await first).toHaveLength(2);
+        expect(requests).toHaveLength(3);
+
+        // 고리가 끝나면 다음 읽기는 다시 곧바로 묻는다
+        invalidateArchiveFacets();
+        await facets.fetchWorkFacets();
+        expect(requests).toHaveLength(4);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('답이 끝내 안 오는 요청은 기한에 끊고, 다음 읽기가 새로 묻는다 — 멈춘 요청 하나가 탭을 묶지 않게', async () => {
+      vi.useFakeTimers();
+      try {
+        respond = () => new Promise<Response>(() => {});
+        const caught = facets.fetchWorkFacets().catch((e: unknown) => e);
+        await vi.advanceTimersByTimeAsync(facets.FACETS_RPC_TIMEOUT_MS);
+        expect(await caught).toBeTruthy();
+
+        respond = ok;
+        expect(await facets.fetchWorkFacets()).toHaveLength(2);
+        expect(requests).toHaveLength(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('로그인 세션을 기다리다 멈춰도 기한에 끝낸다 — fetch 전이라 끊기 신호가 닿을 곳이 없을 때', async () => {
+      vi.useFakeTimers();
+      const { supabase } = await import('@/lib/supabase');
+      const stall = vi.spyOn(supabase.auth, 'getSession').mockReturnValue(new Promise(() => {}));
+      try {
+        const caught = facets.fetchWorkFacets().catch((e: unknown) => e);
+        await vi.advanceTimersByTimeAsync(facets.FACETS_RPC_TIMEOUT_MS);
+        expect(await caught).toMatchObject({ message: facets.FACETS_TIMEOUT_MESSAGE });
+        expect(requests).toHaveLength(0);
+
+        stall.mockRestore();
+        expect(await facets.fetchWorkFacets()).toHaveLength(2);
+      } finally {
+        stall.mockRestore();
+        vi.useRealTimers();
+      }
+    });
+
+    it('다른 오류는 다시 묻지 않는다', async () => {
+      respond = () => new Response('{"code":"42501","message":"no"}', { status: 403, headers: { 'content-type': 'application/json' } });
+      await expect(facets.fetchWorkFacets()).rejects.toMatchObject({ code: '42501' });
+      expect(requests).toHaveLength(1);
+    });
   });
 });
