@@ -1,11 +1,11 @@
 import { unplacedFigures } from '@/lib/problem-bank/figure-render';
 import { markBlanks } from '@/lib/problem-bank/blanks';
 import { markFootnotes } from '@/lib/problem-bank/footnotes';
-import { hasLiteralPassageLabels, hasSourceAccuratePassageLayout } from '@/lib/problem-bank/source-accurate-passages';
 import { sanitizeProblemHTML } from '@/lib/sanitize-problem';
-import { hasYetHangul } from '@/lib/yet-hangul';
+import { isYetHangulText, markYetHangulRuns } from '@/lib/yet-hangul';
 import type { PaperItemSnapshot, PaperPassageSnapshot } from '@/types/problem-bank';
 import type { PaperBlock } from './blocks';
+import { wrapBareText } from './bare-text';
 import { splitPassagePieces } from './box-parts';
 import { trimPassageToAskedWorks } from './trim-works';
 
@@ -49,8 +49,6 @@ export function passagePrintsAsImage(passage: PaperPassageSnapshot): boolean {
  */
 export function passageBlocksOf(input: PassageBlockInput): PaperBlock[] {
   const { passage, group, start, headerText, trimWorks } = input;
-  const layout = hasSourceAccuratePassageLayout(passage.id)
-    ? { sourceAccurate: true, literalLabels: hasLiteralPassageLabels(passage.html) } : {};
   const blocks: PaperBlock[] = [{ kind: 'passage-header', key: `ph-${start}`, text: headerText }];
 
   if (passagePrintsAsImage(passage)) {
@@ -59,29 +57,34 @@ export function passageBlocksOf(input: PassageBlockInput): PaperBlock[] {
       key: `pi-${start}`,
       path: passage.image_path,
       label: passage.title || passage.label,
-      ...layout,
     });
     return blocks;
   }
 
   const figures = passage.figure_paths ?? [];
-  const serif = hasYetHangul(passage.html);
+  // 옛 글(작품 원문·중세 국어 원문 발췌)이면 통째로 명조, 옛 낱말 몇 개를 예로 든 설명문이면 그 낱말만
+  // 옛한글 글꼴이다 — 통째로 바꾸면 설명문 전체가 굵어 보였다(2026-12-05 신고, isYetHangulText)
+  //    판정은 실제로 찍는 글(묻지 않은 작품을 뺀 뒤)로 한다 — 옛 (가) 만 빼고 현대 (나) 만 남으면 고딕이다(코덱스 8R)
   const label = passage.title || passage.label;
   const html = (trimWorks ? trimPassageToAskedWorks(passage, group)?.html : undefined) ?? passage.html;
+  // 맨 위 날글자는 문단으로 감싼다 — 쪼개기가 맨 위 요소만 읽어 그 글이 안 찍혔다(bare-text.ts)
+  const clean = wrapBareText(sanitizeProblemHTML(html));
+  const serif = isYetHangulText(clean, passage.title ?? '');
+  const markWords = serif ? (h: string) => h : markYetHangulRuns;
   // ⚠️ 최상위 요소 단위로 쪼개되 **구역 상자는 자식 단위로 터뜨린다**(box-parts.ts) — 상자 하나에
   //    지문 전체가 담기면 한 쪽을 넘겨 통째로 축소된다. 자리표시자에서 문자열을 자르지 않으므로
   //    표 안의 그림은 그리는 쪽이 끼운다. 경로 없는 그림·가장자리 빈 문단은 거기서 걷는다.
   //    각주 표시는 정화한 뒤·쪼개기 전에 붙인다 — 떼어 낸 각주 문단이 제 블록이 된다(footnotes.ts)
-  const parts = splitPassagePieces(markBlanks(markFootnotes(sanitizeProblemHTML(html))), figures)
+  const parts = splitPassagePieces(markWords(markBlanks(markFootnotes(clean))), figures)
     .map((piece, i): PaperBlock => {
       const box = piece.box ? { box: piece.box } : {};
       // 안쪽 틀은 글 조각에만 온다 — 겹친 상자는 문단뿐일 때만 풀린다(box-parts.ts)
       const inner = piece.inner ? { inner: piece.inner } : {};
       return piece.figurePath
-        ? { kind: 'passage-figure', key: `pf-${start}-${i}`, path: piece.figurePath, label, ...box, ...layout }
+        ? { kind: 'passage-figure', key: `pf-${start}-${i}`, path: piece.figurePath, label, ...box }
         : {
           kind: 'passage-part', key: `pp-${start}-${i}`, html: piece.html,
-          serif, figures, first: false, last: false, ...box, ...inner, ...layout,
+          serif, figures, first: false, last: false, ...box, ...inner,
         };
     });
 
@@ -91,7 +94,7 @@ export function passageBlocksOf(input: PassageBlockInput): PaperBlock[] {
   // ⚠️ 판정은 **원래 본문**으로 한다 — 뺀 구역 안에 있던 그림을 '자리 없는 그림' 으로 보면
   //    빼려던 작품의 그림이 지문 끝에 도로 붙는다
   for (const { index, path } of unplacedFigures(passage.html, figures)) {
-    parts.push({ kind: 'passage-figure', key: `pf-${start}-x${index}`, path, label, ...layout });
+    parts.push({ kind: 'passage-figure', key: `pf-${start}-x${index}`, path, label });
   }
 
   // 상자 윤곽이 단·쪽을 넘어도 이어져 보이도록 위·아래 테두리를 **글 조각의**

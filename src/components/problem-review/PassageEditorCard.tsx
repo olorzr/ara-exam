@@ -6,7 +6,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import ProblemHtmlEditor from '@/components/problem-editor/ProblemHtmlEditor';
-import { hasLiteralPassageLabels, hasSourceAccuratePassageLayout } from '@/lib/problem-bank/source-accurate-passages';
 import PassageWorksEditor from './PassageWorksEditor';
 import PassageContinueButton from './PassageContinueButton';
 import FigureStrip from './FigureStrip';
@@ -14,6 +13,7 @@ import { useFigureEditor } from '@/hooks/useFigureEditor';
 import { useTrackedState } from '@/hooks/useTrackedState';
 import { usePassageWorksState } from '@/hooks/usePassageWorksState';
 import { normalizePassageWorks, worksKey } from '@/lib/problem-bank/work-title';
+import { isYetHangulPassage } from '@/lib/problem-bank/passage-font';
 import type { Bbox } from '@/types/problem-bank';
 import AreaPathPicker from './AreaPathPicker';
 import type { AreaTreeNode } from '@/lib/problem-bank/area-tree';
@@ -273,9 +273,9 @@ export default function PassageEditorCard({
 
         <div className="space-y-1">
           <Label className="text-xs text-gray-500">본문</Label>
-          <ProblemHtmlEditor value={html} onChange={setHtml} minHeight={200} serif
-            literalPassageLabels={hasSourceAccuratePassageLayout(passage.id) && hasLiteralPassageLabels(html)}
-            ariaLabel="지문 본문" />
+          {/* 명조는 화면·인쇄와 같은 판정(isYetHangulPassage — 정화한 글로) — 설명문은 옛한글 고딕 한 벌(편집기는 글자마다 표시를 못 단다) */}
+          <ProblemHtmlEditor value={html} onChange={setHtml} minHeight={200}
+            serif={isYetHangulPassage(html, works.map((w) => w.title))} ariaLabel="지문 본문" />
         </div>
 
         <FigureStrip

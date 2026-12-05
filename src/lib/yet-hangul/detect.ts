@@ -58,6 +58,121 @@ export function hasYetHangul(text: string): boolean {
   return CONJOINING_JAMO_RE.test(text.normalize('NFC'));
 }
 
+/** 한글이 든 낱말인가 — 현대 완성형·첫가끝 자모·한양 PUA */
+const HANGUL_WORD_RE = /[\uAC00-\uD7A3\u1100-\u11FF\uA960-\uA97F\uD7B0-\uD7FF\uE0BC-\uF8F7]/;
+
+/** 글자 참조(`&#x1112;`·`&#4370;`, 쌍반점 없는 꼴도) — DOM 이 없을 때만 손으로 푼다 */
+const CHAR_REF_RE = /&#(x[0-9a-f]+|[0-9]+);?/gi;
+/** 그 밖의 이름 있는 참조(`&nbsp;`·`&lt;`) — DOM 이 없을 때만 낱말 경계로 본다 */
+const NAMED_REF_RE = /&[a-z][a-z0-9]*;/gi;
+/** 태그 하나 — 따옴표 안의 `>` 는 태그 끝이 아니다(`title=">ᄒᆞᆫ"`, 코덱스 5R) */
+const TAG_BODY = `(?:[^>"']|"[^"]*"|'[^']*')*`;
+/** 줄·칸을 가르는 태그 — 이 자리만 낱말 경계다. 꾸밈 태그(`<u>`·`<strong>`·`<span>`)는 낱말 안에 든다 */
+const BLOCK_TAG_RE = new RegExp(`<\\/?(?:p|br|li|ul|ol|td|th|tr|table|thead|tbody|div|blockquote|h[1-6]|hr|figure)\\b${TAG_BODY}>`, 'gi');
+/** 아무 태그 — DOM 이 없을 때 지운다 */
+const ANY_TAG_RE = new RegExp(`<${TAG_BODY}>`, 'g');
+/** 줄·칸 요소 — DOM 으로 읽을 때 앞뒤에 띄어쓰기를 끼운다(`BLOCK_TAG_RE` 와 같은 목록) */
+const BLOCK_SELECTOR = 'p, br, li, ul, ol, td, th, tr, table, thead, tbody, div, blockquote, h1, h2, h3, h4, h5, h6, hr, figure';
+
+/**
+ * DOM 없이 어림한 평문(SSR) — 꾸밈 태그는 지우고 참조는 손으로 푼다.
+ * @param html - 본문 HTML
+ * @returns 평문
+ */
+function roughPlain(html: string): string {
+  return html
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(BLOCK_TAG_RE, ' ')
+    .replace(ANY_TAG_RE, '')
+    .replace(CHAR_REF_RE, (whole: string, code: string) => {
+      const n = code[0] === 'x' || code[0] === 'X' ? parseInt(code.slice(1), 16) : parseInt(code, 10);
+      return Number.isFinite(n) && n > 0 && n <= 0x10FFFF ? String.fromCodePoint(n) : ' ';
+    })
+    .replace(NAMED_REF_RE, ' ');
+}
+
+/**
+ * 판정용 평문 — 화면에 보이는 글자 그대로. 줄·칸 태그 자리만 띄어쓰기다.
+ * ⚠️ 꾸밈 태그는 띄어쓰기로 바꾸지 않는다 — 밑줄 하나로 낱말 수가 늘어 같은 글의 판정이 바뀌었다(코덱스 2R).
+ * ⚠️ 참조·주석·속성은 브라우저가 읽는 대로 본다(`DOMParser` — 그림을 불러오지 않는 빈 문서). 손으로 풀면 `&rdquo;`·
+ *    쌍반점 없는 `&nbsp` 가 화면과 다르게 세였고, 주석 속 옛 글자가 명조를 켰다(코덱스 3·4R).
+ * @param html - 본문 HTML
+ * @returns 평문
+ */
+function plainForShare(html: string): string {
+  if (typeof DOMParser === 'undefined') return roughPlain(html);
+  // 먼저 읽고 나서 줄·칸 자리에 띄어쓰기를 끼운다 — 글자로 태그를 바꾸면 속성값 속 `>` 에서 어긋나 속성의 옛 글자가 본문이 됐다(코덱스 5R)
+  const body = new DOMParser().parseFromString(html, 'text/html').body;
+  // 맨 위 요소도 낱말 경계다 — 인쇄 쪼개기는 맨 위 요소마다 블록을 따로 찍는다(`<span>…ᄒᆞᆫ</span><span>현대어…</span>`, 코덱스 15R)
+  for (const el of [...Array.from(body.querySelectorAll(BLOCK_SELECTOR)), ...Array.from(body.children)]) {
+    el.before(' ');
+    el.after(' ');
+  }
+  return body.textContent ?? '';
+}
+
+/** 옛 글자가 있을 수 없는 HTML 인가 — 자모·방점·PUA 도 참조도 없다(대부분의 글이 여기서 끝난다) */
+function surelyModern(html: string): boolean {
+  return !hasYetHangul(html) && !html.includes('&');
+}
+
+/**
+ * 정화 전 HTML 이 옛한글을 품을 **수** 있는가 — 날글자에 옛 자모·방점·PUA·참조가 하나라도 있으면 true.
+ * 정화는 요소를 통째로 지울 뿐 글자를 더하거나 붙은 자모를 떼지 않으므로, 이것이 false 면 정화한 글에도 옛한글이 없다.
+ * ⚠️ `hasYetHangulHtml` 로 대신하지 말 것 — 정화기가 지우는 `<svg><text>` 의 자모와 합쳐 현대 글자로 읽고 false 를 냈다(코덱스 12R).
+ * @param html - 정화 전 HTML
+ * @returns 옛한글일 수 있으면 true
+ */
+export function mayHaveYetHangulHtml(html: string): boolean {
+  return !surelyModern(html);
+}
+
+/**
+ * HTML 에 옛한글이 있는가 — 글자 참조(`&#x1112;`)로 적힌 옛 자모까지 푼 뒤 본다.
+ * 편집기·화면·인쇄가 같은 답을 내야 해서 둔다(코덱스 2R — 편집기만 날 HTML 을 봐 글꼴을 못 걸었다).
+ * @param html - 본문 HTML
+ * @returns 옛 자모·방점·한양 PUA 가 있으면 true
+ */
+export function hasYetHangulHtml(html: string): boolean {
+  return !surelyModern(html) && hasYetHangul(plainForShare(html));
+}
+
+/**
+ * 작품이 등록되지 않은 지문을 통째로 명조로 그릴 옛 낱말 비율.
+ * 2026-12-05 운영 지문 751개(옛한글 있음)를 재 보니 작품 없는 설명문은 많아야 11%, 작품 없는 중세 국어 원문
+ * 발췌(「세종어제훈민정음」·「삼강행실도」)는 17~33% 였다.
+ */
+export const YET_HANGUL_WORD_SHARE = 0.15;
+
+/**
+ * 한글 낱말 가운데 옛 글자가 든 낱말의 비율.
+ * @param text - 본문 HTML 또는 평문
+ * @returns 0~1. 한글 낱말이 없으면 0
+ */
+export function yetHangulWordShare(text: string): number {
+  if (surelyModern(text)) return 0;
+  const words = plainForShare(text).split(/\s+/).filter((w) => HANGUL_WORD_RE.test(w));
+  if (words.length === 0) return 0;
+  return words.filter(hasYetHangul).length / words.length;
+}
+
+/**
+ * 이 지문을 **통째로** 옛한글 명조로 그리는가 — 아니면 옛 글자에만 글꼴을 건다(`markYetHangulRuns`).
+ *
+ * 원장님(2026-12-05 신고, 2022 고2 3월 학평 11번): 높임 표현 설명문에 ‘-(ᄋᆞ/으)시-’ 같은 예가 몇 개 섞였다고
+ * 지문 전체가 옛한글 명조로 찍혀 '굵게 설정된 보기' 처럼 보였다.
+ * 작품이 등록된 지문(고전 시가·고전 산문 — 현대어 풀이나 현대 시가 함께 실려도)은 예전처럼 통째로 명조다.
+ * ⚠️ 음절 비율로 가르지 말 것 — 중세 국어 원문도 현대 완성형으로 적히는 음절(나·랏·말)이 대부분이라
+ *    「용비어천가」가 8% 남짓으로 나와 설명문과 섞인다. 작품 유무 + 낱말 비율로 가른다.
+ * @param text - 본문 HTML 또는 평문
+ * @param title - 지문의 작품명(없으면 빈 글자) — 스냅샷·목록 행의 `title`
+ * @returns 옛한글이 있고, 작품이 있거나 옛 낱말 비율이 `YET_HANGUL_WORD_SHARE` 이상이면 true
+ */
+export function isYetHangulText(text: string, title: string): boolean {
+  if (!hasYetHangulHtml(text)) return false;
+  return title.trim() !== '' || yetHangulWordShare(text) >= YET_HANGUL_WORD_SHARE;
+}
+
 /**
  * 한양 PUA 글자 수 — '옮길 수 있는 글자' 를 셀 때 이만큼을 뺀다.
  *

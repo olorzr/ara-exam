@@ -1,8 +1,8 @@
 export {
-  hanyangPuaCount, hasYetHangul, markHanyangPua,
-  YET_HANGUL_MARKER, YET_HANGUL_UNICODE_RANGE,
+  hanyangPuaCount, hasYetHangul, hasYetHangulHtml, mayHaveYetHangulHtml, isYetHangulText, markHanyangPua,
+  YET_HANGUL_MARKER, YET_HANGUL_UNICODE_RANGE, YET_HANGUL_WORD_SHARE, yetHangulWordShare,
 } from './detect';
-export { markYetHangul, YET_HANGUL_CLASS, yetHangulClass } from './mark';
+export { markYetHangul, markYetHangulRuns, YET_HANGUL_CLASS, yetHangulClass } from './mark';
 export {
   composeSyllable, convertYetHangulNotation, decodeYetHangulEntities, finalizeYetHangul,
   hasUnconvertedNotation, normalizeYetHangul,

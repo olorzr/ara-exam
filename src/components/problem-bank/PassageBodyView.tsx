@@ -2,9 +2,9 @@
 
 import { markBlanks } from '@/lib/problem-bank/blanks';
 import { markFootnotes } from '@/lib/problem-bank/footnotes';
+import { wrapBareText } from '@/lib/problem-paper/bare-text';
 import { sanitizeProblemHTML } from '@/lib/sanitize-problem';
-import { hasLiteralPassageLabels, hasSourceAccuratePassageLayout } from '@/lib/problem-bank/source-accurate-passages';
-import { hasYetHangul } from '@/lib/yet-hangul';
+import { isYetHangulText, markYetHangulRuns } from '@/lib/yet-hangul';
 import { BodyWithFigures } from './ProblemBodyView';
 import type { Passage } from '@/types/problem-bank';
 
@@ -57,21 +57,20 @@ export default function PassageBodyView({
     );
   }
 
-  // 옛한글 지문은 블록째 명조로 그린다 — 글꼴이 없으면 첫가끝 자모가 깨진 네모로 나온다.
-  // 정화기는 class 를 허용하지 않으므로 **바깥 래퍼**에만 붙인다(CLAUDE.md 2026-09-15)
-  const yetHangul = hasYetHangul(passage.html);
-  const sourceAccurate = hasSourceAccuratePassageLayout(passage.id);
-  const literalLabels = sourceAccurate && hasLiteralPassageLabels(passage.html);
+  // 옛 글(작품 원문·중세 국어 원문 발췌)은 블록째 명조로 그린다 — 글꼴이 없으면 첫가끝 자모가 깨진 네모로 나온다.
+  // 정화기는 class 를 허용하지 않으므로 **바깥 래퍼**에만 붙인다(CLAUDE.md 2026-09-15).
+  // 옛 낱말 몇 개를 예로 든 설명문은 그 낱말만 옛한글 글꼴이다(2026-12-05 신고 — 통째로 바꾸면 굵어 보였다)
+  const clean = sanitizeProblemHTML(passage.html);
+  // 인쇄(passage-blocks)와 같은 글로 판정한다 — 맨 위 날글자를 문단으로 감싼 뒤(코덱스 16R)
+  const yetHangul = isYetHangulText(wrapBareText(clean), passage.title ?? '');
+  const body = markBlanks(markFootnotes(clean));
 
   return (
     <div className={`pb-sheet pb-sheet--screen${yetHangul ? ' yet-hangul-serif' : ''}`}>
-      <div className={`pb-passage-part pb-passage-part--first pb-passage-part--last${
-        sourceAccurate ? ' pb-passage-part--unframed' : ''
-      }${literalLabels ? ' pb-passage-part--literal-labels' : ''
-      }`}>
+      <div className="pb-passage-part pb-passage-part--first pb-passage-part--last">
         <BodyWithFigures
           // 각주(`*낱말 : 풀이`)는 작게 — 정화한 **뒤에** 표시를 붙인다(footnotes.ts)
-          html={markBlanks(markFootnotes(sanitizeProblemHTML(passage.html)))}
+          html={yetHangul ? body : markYetHangulRuns(body)}
           paths={passage.figure_paths ?? []}
           urls={figureUrls ?? new Map()}
         />

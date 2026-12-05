@@ -9,7 +9,7 @@ import { Extension } from '@tiptap/core';
 import { CustomTableCell, CustomTableHeader } from '@/components/exam-builder/CustomTableCell';
 import { sanitizeProblemHTML } from '@/lib/sanitize-problem';
 import { sanitizeReferenceHTML } from '@/lib/sanitize-reference';
-import { hasYetHangul } from '@/lib/yet-hangul';
+import { hasYetHangulHtml, mayHaveYetHangulHtml } from '@/lib/yet-hangul';
 import { FigurePlaceholderNode } from './FigurePlaceholderNode';
 import ProblemEditorToolbar from './ProblemEditorToolbar';
 import { VerseTableAttribute, VerseTableView } from './VerseTableAttribute';
@@ -140,7 +140,8 @@ export default function ProblemHtmlEditor({
 
   // 편집기 안에서도 옛한글이 제대로 보여야 검수를 할 수 있다.
   // 렌더에서 **파생**한다 — `value` 는 onUpdate 마다 갱신되므로 state 도 효과도 필요 없다
-  const yetClass = hasYetHangul(value) ? ` ${serif ? 'yet-hangul-serif' : 'yet-hangul'}` : '';
+  // 판정은 정화한 글로 한다 — 정화기가 지우는 글자(`<svg><text>`)로 글꼴이 바뀌지 않게(코덱스 11R). 날값에 없으면 정화 안 함
+  const yetClass = mayHaveYetHangulHtml(value) && hasYetHangulHtml(sanitize(value)) ? ` ${serif ? 'yet-hangul-serif' : 'yet-hangul'}` : '';
 
   return (
     // bg-white: 문항 상자의 말머리가 흰 바탕으로 테두리를 가리므로 편집기는 늘 흰 종이 위에 둔다

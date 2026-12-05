@@ -306,17 +306,6 @@ describe('구역 상자 조각', () => {
     expect(frames.map((f) => f.innerHTML)).toEqual(['<p>1</p>', '<p>2</p>', '<p>3</p>']);
   });
 
-  it('본문의 (가) 글자와 옛 문제지 스냅샷의 CSS 말머리를 구별한다', () => {
-    const literal = draw(withPassage('<blockquote data-box="가"><p>(가) 원문</p></blockquote>'), false);
-    expect(literal.querySelector('.pb-passage-part--literal-labels blockquote[data-box="가"]')?.textContent)
-      .toBe('(가) 원문');
-
-    const snapshot = draw(withPassage('<blockquote data-box="가"><p>원문</p></blockquote>'), false);
-    expect(snapshot.querySelector('.pb-passage-part--literal-labels')).toBeNull();
-    expect(snapshot.querySelector('.pb-passage-part--unframed blockquote[data-box="가"]')?.textContent)
-      .toBe('원문');
-  });
-
   it('상자 안 그림도 같은 틀 안에 그린다 — 윤곽이 그림 위에서 끊기면 안 된다', () => {
     const container = draw(
       withPassage('<blockquote data-box="보기"><p>앞</p><figure data-figure="1"></figure><p>뒤</p></blockquote>', ['g.jpg']),
@@ -356,20 +345,19 @@ describe('구역 상자 조각', () => {
     const container = draw(withPassage('<p>a</p><p>b</p>'), false);
 
     expect(container.querySelectorAll('.pb-box-part')).toHaveLength(0);
-    expect(container.querySelectorAll('.pb-passage-part--unframed')).toHaveLength(2);
     expect(Array.from(container.querySelectorAll('.pb-passage-part')).map((el) => el.innerHTML))
       .toEqual(['<p>a</p>', '<p>b</p>']);
   });
 
-  it('검수하지 않은 기존 지문의 인쇄 틀은 유지한다', () => {
-    const [item] = withPassage('<p>기존 지문</p>');
-    const container = draw([{ ...item, passage: { ...item.passage!, id: 'legacy-passage' } }], false);
+  it('예전 \'원본 그대로\' 지문도 다른 지문과 같은 겉 틀로 그린다 — 겉 상자가 없다는 신고(2026-12-05 무학중 14번)', () => {
+    const container = draw(withPassage('<p>기존 지문</p>'), false);
     expect(container.querySelector('.pb-passage-part--unframed')).toBeNull();
+    expect(container.querySelector('.pb-passage-part--literal-labels')).toBeNull();
   });
 
   it('제목 없는 원문 상자는 인쇄 쪽이 갈려도 한 겹 테두리로 이어진다', () => {
     const container = draw(withPassage('<p>지시문</p><blockquote><p>가</p><p>나</p></blockquote>'), false);
-    const frames = Array.from(container.querySelectorAll('.pb-passage-part--unframed > blockquote:not([data-box])'));
+    const frames = Array.from(container.querySelectorAll('.pb-passage-part > blockquote:not([data-box])'));
 
     expect(frames).toHaveLength(2);
     expect(frames.map((frame) => frame.className)).toEqual([

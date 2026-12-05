@@ -12,7 +12,8 @@ import { hasYetHangul } from './detect';
  * ⚠️ **데이터에 저장하지 않고 그릴 때 붙인다**(각주 `markFootnotes` 와 같은 규약). 정화기는 class 를 받지 않으므로
  *    **정화한 뒤에** 부르고 결과를 다시 정화하지 않는다. 옛 문제지·책 스냅샷에도 곧바로 적용된다.
  * ⚠️ 각주 표시 **뒤에** 부른다. 각주 표시는 문단을 새로 만들어 줄을 옮기므로, 먼저 표시하면 새 문단이 빠진다.
- * ⚠️ 지문은 쓰지 않는다 — 옛한글 지문은 통째로 명조로 그린다(`yet-hangul-serif`, 교과서 관례).
+ * ⚠️ 지문은 쓰지 않는다 — 옛 글 지문은 통째로 명조(`yet-hangul-serif`, 교과서 관례), 옛 낱말을 예로 든 설명문 지문은
+ *    옛 글자 덩이에만(`markYetHangulRuns`).
  */
 
 /** globals.css 의 `.yet-hangul` 과 짝이다 */
@@ -64,6 +65,112 @@ export function markYetHangul(html: string): string {
   const host = createHost(html);
   if (!host) return html;
   const changed = yetTextNodes(host).map(markNode).some(Boolean);
+  return changed ? host.innerHTML : html;
+}
+
+/**
+ * 음절 하나 — 완성형(뒤에 붙은 옛 중성·받침·방점까지 — '가ᆞᆫ' 은 한 글자다, 코덱스 5R), 첫가끝 초성·중성·종성 묶음, 초성 + 완성형('ᄇ사' = 옛 겹초성 음절),
+ * 한양 PUA, 홀로 남은 방점. 옛 글자인지는 음절마다 가린다(`hasYetHangul` — NFC 로 접혀 현대 글자가 되면 아니다).
+ * ⚠️ 덩이를 음절로 가르지 않고 자모 줄로 잡으면 자모로 갈린 현대 글자('ᄒᆞᆫ글' 의 '글')까지 옛 글꼴이 되고,
+ *    'ᄇ사〮' 의 방점이 제 음절에서 떨어졌다(코덱스 3·4R).
+ */
+const SYLLABLE_RE = /[\u1100-\u115F\uA960-\uA97F]+[\uAC00-\uD7A3][\u1160-\u11A7\uD7B0-\uD7C6]*[\u11A8-\u11FF\uD7CB-\uD7FF]*[\u302E\u302F]*|[\u1100-\u115F\uA960-\uA97F]+[\u1160-\u11A7\uD7B0-\uD7C6]*[\u11A8-\u11FF\uD7CB-\uD7FF]*[\u302E\u302F]*|[\uAC00-\uD7A3][\u1160-\u11A7\uD7B0-\uD7C6]*[\u11A8-\u11FF\uD7CB-\uD7FF]*[\u302E\u302F]*|[\u1160-\u11A7\uD7B0-\uD7C6]+[\u11A8-\u11FF\uD7CB-\uD7FF]*[\u302E\u302F]*|[\u11A8-\u11FF\uD7CB-\uD7FF]+[\u302E\u302F]*|[\uE0BC-\uF8F7]+[\u302E\u302F]*|[\u302E\u302F]+/g;
+
+/**
+ * 화면에서 글자가 이어지는 자리를 끊는 요소 — 블록·줄바꿈·이미 표시한 자리. 꾸밈 태그(`<span>`·`<u>`)는 끊지 않는다.
+ * ⚠️ 꾸밈 태그로 갈린 글자 노드를 따로 보면 `<span>가</span>ᆞᆫ` 의 '가' 가 빠지고 `<span>가</span>ᆫ` (화면엔 현대 '간')의
+ *    받침만 옛 글꼴이 됐다(코덱스 6R) — 이어진 글자 노드를 한 줄로 이어 음절을 가른다.
+ */
+const RUN_BREAK_SELECTOR = `p, li, td, th, h1, h2, h3, h4, h5, h6, div, blockquote, figure, table, tr, ul, ol, br, hr, .${YET_HANGUL_CLASS}`;
+
+/** 화면에서 이어지는 글자 노드 무리 */
+function textGroups(host: HTMLElement): Text[][] {
+  const walker = host.ownerDocument.createTreeWalker(host, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  const groups: Text[][] = [[]];
+  let lastBlock: Element | null = null;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node instanceof Element) {
+      if (node.matches(RUN_BREAK_SELECTOR)) groups.push([]);
+      continue;
+    }
+    if (!(node instanceof Text)) continue;
+    // 이미 표시한 자리는 건드리지 않고 무리를 끊는다
+    if (node.parentElement?.closest(`.${YET_HANGUL_CLASS}`)) {
+      groups.push([]);
+      lastBlock = null;
+      continue;
+    }
+    // 블록을 닫고 나온 뒤의 글자도 끊는다(`<p>가</p>ᆞ` — 닫는 자리는 걷기에 안 보인다)
+    const block = node.parentElement?.closest(RUN_BREAK_SELECTOR) ?? null;
+    if (block !== lastBlock) groups.push([]);
+    lastBlock = block;
+    groups[groups.length - 1].push(node);
+  }
+  return groups.filter((g) => g.length > 0);
+}
+
+/**
+ * 무리 하나에서 옛 음절이 이어진 자리를 찾아 글자 노드마다 span 으로 싼다.
+ * @param group - 화면에서 이어지는 글자 노드들
+ * @returns 손댔으면 true
+ */
+function wrapGroup(group: Text[]): boolean {
+  const text = group.map((n) => n.data).join('');
+  if (!hasYetHangul(text)) return false;
+  const runs: Array<[number, number]> = [];
+  for (const m of text.matchAll(SYLLABLE_RE)) {
+    if (!hasYetHangul(m[0])) continue;
+    const start = m.index ?? 0;
+    const prev = runs[runs.length - 1];
+    if (prev && prev[1] === start) prev[1] = start + m[0].length;
+    else runs.push([start, start + m[0].length]);
+  }
+  if (runs.length === 0) return false;
+  let offset = 0;
+  for (const node of group) {
+    const from = offset;
+    offset += node.data.length;
+    const local = runs
+      .map(([a, b]): [number, number] => [Math.max(a, from) - from, Math.min(b, offset) - from])
+      .filter(([a, b]) => a < b);
+    if (local.length > 0) wrapRanges(node, local);
+  }
+  return true;
+}
+
+/** 글자 노드 하나의 몇 자리를 span 으로 싼다 */
+function wrapRanges(node: Text, ranges: Array<[number, number]>): void {
+  const doc = node.ownerDocument;
+  const frag = doc.createDocumentFragment();
+  let last = 0;
+  for (const [start, end] of ranges) {
+    if (start > last) frag.appendChild(doc.createTextNode(node.data.slice(last, start)));
+    const span = doc.createElement('span');
+    span.className = YET_HANGUL_CLASS;
+    span.textContent = node.data.slice(start, end);
+    frag.appendChild(span);
+    last = end;
+  }
+  if (last < node.data.length) frag.appendChild(doc.createTextNode(node.data.slice(last)));
+  node.replaceWith(frag);
+}
+
+/**
+ * 옛 글자 덩이에만 글꼴 표시를 붙인다 — 옛 낱말을 예로 든 **설명문 지문**용(옛 글 지문은 통째로 명조, `isYetHangulText`).
+ *
+ * 문단째 거는 `markYetHangul` 을 지문에 쓰면 거의 모든 문단에 예가 있어 지문 전체가 나눔 옛한글(획이 굵다)로
+ * 바뀐다(2026-12-05 신고 '굵기 설정이 되어 있는 보기').
+ * ⚠️ 낱말째 싸지 말 것(코덱스 1R) — 문장 끝 마침표가 span 안에 들어가면 인쇄 쪽 나누기가 그 문장 끝에서 못 자른다
+ *    (`cutCandidatesOf` 는 문단의 직계 글자 노드만 본다). 따옴표·조사는 앱 글꼴로 남는다.
+ * ⚠️ 정화한 **뒤에** 부르고 다시 정화하지 않는다(`markYetHangul` 과 같은 규약).
+ * @param html - **정화가 끝난** HTML
+ * @returns 옛 글자 덩이가 `span.yet-hangul` 로 싸인 HTML. 옛 글자가 없거나 브라우저가 아니면 그대로
+ */
+export function markYetHangulRuns(html: string): string {
+  if (!hasYetHangul(html)) return html;
+  const host = createHost(html);
+  if (!host) return html;
+  const changed = textGroups(host).map(wrapGroup).some(Boolean);
   return changed ? host.innerHTML : html;
 }
 

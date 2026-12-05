@@ -26,6 +26,14 @@ describe('cutCandidatesOf', () => {
     expect(cutCandidatesOf(para('<p>첫 문장이다. 이어진다<br>다음 행</p>'))).toEqual([{ kind: 'br', index: 1 }]);
   });
 
+  it('옛 글자 글꼴 표시(span.yet-hangul) 앞은 문장 끝이 아니다 — 띄어쓰기 없는 \'A.ᄒᆞᆫ\'(코덱스 2R)', () => {
+    const yet = '\u1112\u119E\u11AB';
+    const html = `<p>이 예는 표기 A.<span class="yet-hangul">${yet}</span>을 가리키며 다음과 같다</p>`;
+    expect(cutCandidatesOf(para(html))).toEqual([]);
+    // 꾸밈 태그 앞은 예전 그대로 자리다
+    expect(cutCandidatesOf(para('<p>첫째다.<u>밑줄</u> 끝</p>'))).toEqual([{ kind: 'text', index: 0, offset: 4 }]);
+  });
+
   it('산문은 직계 글자 노드의 문장 끝이다', () => {
     expect(cutCandidatesOf(para('<p>첫째다. 둘째요! 셋째인가? 끝</p>')).map((c) => c.kind === 'text' && c.offset))
       .toEqual([4, 9, 15]);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { markFootnotes } from '@/lib/problem-bank/footnotes';
-import { markYetHangul, yetHangulClass } from './mark';
+import { markYetHangul, markYetHangulRuns, yetHangulClass } from './mark';
 
 /** ᄒᆞᆫ — 첫가끝 자모로 적은 옛한글 한 음절 */
 const YET = 'ᄒᆞᆫ';
@@ -72,5 +72,62 @@ describe('yetHangulClass', () => {
     expect(yetHangulClass(YET)).toBe('yet-hangul');
     expect(yetHangulClass('가')).toBeUndefined();
     expect(yetHangulClass('')).toBeUndefined();
+  });
+});
+
+describe('markYetHangulRuns — 옛 글자 덩이에만(설명문 지문)', () => {
+  it('옛 글자 덩이만 감싸고 따옴표·조사·문단은 그대로다', () => {
+    expect(markYetHangulRuns(`<p>중세의 ‘${YET}’은 관형사형</p>`))
+      .toBe(`<p>중세의 ‘<span class="yet-hangul">${YET}</span>’은 관형사형</p>`);
+  });
+
+  it('문장 끝 마침표는 덩이 밖에 남는다 — 인쇄 쪽 나누기가 직계 글자에서 문장 끝을 찾는다(코덱스 1R)', () => {
+    expect(markYetHangulRuns(`<p>예는 ${YET}. 다음 문장</p>`))
+      .toBe(`<p>예는 <span class="yet-hangul">${YET}</span>. 다음 문장</p>`);
+  });
+
+  it('완성형 음절에 붙은 옛 받침·방점은 앞 음절과 함께 싼다 — 글꼴이 갈리면 한 글자가 깨진다', () => {
+    expect(markYetHangulRuns('<p>中\uB4C0\u11F0國</p>')).toBe('<p>中<span class="yet-hangul">\uB4C0\u11F0</span>國</p>');
+    expect(markYetHangulRuns(`<p>나${YET}</p>`)).toBe(`<p>나<span class="yet-hangul">${YET}</span></p>`);
+  });
+
+  it('초성으로 끝난 덩이는 뒤 완성형 음절까지 싼다 — 옛 겹초성 \'ᄇ사\'(코덱스 3R)', () => {
+    const bsa = '\u1107\uC0AC';
+    expect(markYetHangulRuns(`<p>예 ${bsa}리는</p>`)).toBe(`<p>예 <span class="yet-hangul">${bsa}</span>리는</p>`);
+  });
+
+  it('자모로 갈린 현대 음절은 옛 글꼴에 넣지 않고, 방점은 제 음절과 함께다(코덱스 4R)', () => {
+    const geul = '\uAE00'.normalize('NFD');
+    expect(markYetHangulRuns(`<p>${YET}${geul}</p>`)).toBe(`<p><span class="yet-hangul">${YET}</span>${geul}</p>`);
+    const bsaTone = '\u1107\uC0AC\u302E';
+    expect(markYetHangulRuns(`<p>${bsaTone}리</p>`)).toBe(`<p><span class="yet-hangul">${bsaTone}</span>리</p>`);
+  });
+
+  it('완성형 뒤의 옛 중성·종성은 그 글자와 한 덩이다 — 글자 하나를 두 글꼴로 가르지 않는다(코덱스 5R)', () => {
+    const gaAraeN = '\uAC00\u119E\u11AB';
+    expect(markYetHangulRuns(`<p>${gaAraeN} 말</p>`)).toBe(`<p><span class="yet-hangul">${gaAraeN}</span> 말</p>`);
+  });
+
+  it('꾸밈 태그로 갈린 글자도 한 음절로 본다 — 받침만 옛 글꼴이 되지 않게(코덱스 6R)', () => {
+    const araeN = '\u119E\u11AB';
+    expect(markYetHangulRuns(`<p>설명 <span>가</span>${araeN} 예</p>`))
+      .toBe(`<p>설명 <span><span class="yet-hangul">가</span></span><span class="yet-hangul">${araeN}</span> 예</p>`);
+    // 화면엔 현대 '간' — 손대지 않는다
+    expect(markYetHangulRuns(`<p>${YET} <span>가</span>\u11AB글</p>`))
+      .toBe(`<p><span class="yet-hangul">${YET}</span> <span>가</span>\u11AB글</p>`);
+    // 줄바꿈·문단 너머로는 잇지 않는다
+    expect(markYetHangulRuns(`<p>가<br>${araeN}</p>`)).toBe(`<p>가<br><span class="yet-hangul">${araeN}</span></p>`);
+  });
+
+  it('꾸밈 태그 안도 감싸고, 이미 표시된 자리는 다시 감싸지 않는다', () => {
+    expect(markYetHangulRuns(`<p><u>${YET} 글</u></p>`)).toBe(`<p><u><span class="yet-hangul">${YET}</span> 글</u></p>`);
+    const marked = `<p><span class="yet-hangul">${YET}</span></p>`;
+    expect(markYetHangulRuns(marked)).toBe(marked);
+  });
+
+  it('옛 글자가 없으면 들어온 글자 그대로다 — 자모로 갈린 현대 글자(NFD)도', () => {
+    expect(markYetHangulRuns('<p>현대 국어</p>')).toBe('<p>현대 국어</p>');
+    const nfd = `<p>${'한글'.normalize('NFD')}</p>`;
+    expect(markYetHangulRuns(nfd)).toBe(nfd);
   });
 });

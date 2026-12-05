@@ -1,4 +1,5 @@
 import { createHost } from '@/lib/print/table-dom';
+import { YET_HANGUL_CLASS } from '@/lib/yet-hangul';
 
 /**
  * 지문 문단(`<p>` 하나)을 어디서 자를 수 있는가, 그리고 자르기 (DOM 파싱, 배치는 재지 않는다).
@@ -40,13 +41,23 @@ const ONLY_EDGE_SPACE = /^[ \t\r\n]*$/;
 const SPLITTABLE_CACHE_LIMIT = 4000;
 const splittableCache = new Map<string, boolean>();
 
+/**
+ * 그릴 때 옛 글자에 씌운 글꼴 표시(`span.yet-hangul`, markYetHangulRuns)인가 — 글자의 일부라 꾸밈 태그로 보지 않는다.
+ * 안 가르면 `A.ᄒᆞᆫ` 처럼 띄어쓰기 없는 자리가 표시 앞에서 문장 끝이 되어 단 사이로 갈렸다(코덱스 2R).
+ */
+function isYetRun(node: Node | null): boolean {
+  return node instanceof Element && node.tagName === 'SPAN' && node.classList.contains(YET_HANGUL_CLASS);
+}
+
 /** 글자 노드 하나의 문장 끝들 */
 function textCandidates(node: Node, index: number, isLastChild: boolean): CutCandidate[] {
   const text = node.textContent ?? '';
   const out: CutCandidate[] = Array.from(text.matchAll(SENTENCE_END_RE), (match) => ({
     kind: 'text' as const, index, offset: match.index + match[0].length,
   }));
-  if (!isLastChild && ENDS_SENTENCE_RE.test(text)) out.push({ kind: 'text', index, offset: text.length });
+  if (!isLastChild && !isYetRun(node.nextSibling) && ENDS_SENTENCE_RE.test(text)) {
+    out.push({ kind: 'text', index, offset: text.length });
+  }
   return out;
 }
 

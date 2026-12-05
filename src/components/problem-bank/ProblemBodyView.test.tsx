@@ -143,6 +143,14 @@ describe('옛한글 글꼴 클래스', () => {
     expect(sheetOf(container)).not.toContain('yet-hangul');
   });
 
+  it('옛 낱말 몇 개를 예로 든 설명문은 옛 글자에만 옛한글 글꼴이다 — 지문째 바꾸면 굵어 보였다(2026-12-05 신고)', () => {
+    const { container } = render(<PassageBodyView passage={passage({
+      html: `<p>중세 국어의 ‘${YET}’은 현대 국어의 관형사형 어미와 같은 구실을 하였으며 지금도 이어진다.</p>`,
+    })} />);
+    expect(sheetOf(container)).not.toContain('yet-hangul');
+    expect([...container.querySelectorAll('.pb-passage-part .yet-hangul')].map((el) => el.textContent)).toEqual([YET]);
+  });
+
   it('문항의 옛한글은 **고딕**이고 옛 글자가 든 문단에만 걸린다 — 뿌리에 달면 번호·선지까지 굵어 보인다', () => {
     const { container } = render(
       <ProblemBodyView problem={problem({ stem_html: `<p>물음</p><p>${YET}</p>` })} imageUrls={new Map()} />,
@@ -185,19 +193,13 @@ describe('옛한글 글꼴 클래스', () => {
   });
 });
 
-describe('원문 지문 상자', () => {
-  it('지문 전체에 가짜 틀을 두르지 않고 원문 상자만 남긴다', () => {
+describe('지문 겉 틀', () => {
+  it('예전 \'원본 그대로\' 지문도 겉 틀을 두른다 — 겉 상자가 없다는 신고(2026-12-05 무학중 14번)', () => {
     const { container } = render(<PassageBodyView passage={passage({
-      html: '<p>지시문</p><blockquote><p>실제 상자</p></blockquote><p><code>단어 상자</code></p>',
+      id: '3fde2851-e331-5ba7-9e5e-1e65be402e5a',
+      html: '<blockquote data-box="가"><p>본문</p></blockquote>',
     })} />);
-
-    expect(container.querySelector('.pb-passage-part--unframed')).not.toBeNull();
-    expect(container.querySelectorAll('blockquote:not([data-box])')).toHaveLength(1);
-    expect(container.querySelectorAll('code')).toHaveLength(1);
-  });
-
-  it('이번 검수 밖의 기존 지문은 표시 규칙을 바꾸지 않는다', () => {
-    const { container } = render(<PassageBodyView passage={passage({ id: 'legacy-passage' })} />);
+    expect(container.querySelector('.pb-passage-part')).not.toBeNull();
     expect(container.querySelector('.pb-passage-part--unframed')).toBeNull();
   });
 });
