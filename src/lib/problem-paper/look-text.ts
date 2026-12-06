@@ -10,11 +10,8 @@ import type { LookComposition } from './look-composition';
 /** 인쇄 판 — 학생용 문제지 · 교사용 · 답지 */
 export type LookEdition = 'student' | 'teacher' | 'key';
 
-/** 학원 이름 */
+/** 학원 이름 — 인쇄물 이름표(머리글 윗줄과 바닥글 왼쪽)도 이것만 쓴다. '문제은행' 은 붙이지 않는다(원장님 2026-12-06) */
 export const LOOK_ACADEMY_NAME = '아라국어논술';
-
-/** 인쇄물 이름표 — 머리글 윗줄과 바닥글 왼쪽 */
-export const LOOK_BANK_NAME = `${LOOK_ACADEMY_NAME} 문제은행`;
 
 /** 판 이름 — 학생용은 따로 적지 않는다 */
 export const LOOK_EDITION_LABELS: Record<Exclude<LookEdition, 'student'>, string> = {
@@ -31,19 +28,19 @@ export const LOOK_EDITION_NOTES: Record<Exclude<LookEdition, 'student'>, string>
 /**
  * 바닥글 왼쪽·둘째 쪽 머리의 이름표 — 교사용·답지는 판 이름을 붙인다.
  * @param edition - 인쇄 판
- * @returns `아라국어논술 문제은행 · 교사용` 꼴
+ * @returns `아라국어논술 · 교사용` 꼴
  */
 export function lookBrandLine(edition: LookEdition): string {
-  return edition === 'student' ? LOOK_BANK_NAME : `${LOOK_BANK_NAME} · ${LOOK_EDITION_LABELS[edition]}`;
+  return edition === 'student' ? LOOK_ACADEMY_NAME : `${LOOK_ACADEMY_NAME} · ${LOOK_EDITION_LABELS[edition]}`;
 }
 
 /**
  * 수능형 첫 쪽 머리의 윗줄 — 학년도를 모르면 이름표만.
  * @param year - `coverYearOf` 의 값('2026' 또는 빈 글자)
- * @returns `2026학년도 아라국어논술 문제은행`
+ * @returns `2026학년도 아라국어논술`
  */
 export function lookOrgLine(year: string): string {
-  return year ? `${year}학년도 ${LOOK_BANK_NAME}` : LOOK_BANK_NAME;
+  return year ? `${year}학년도 ${LOOK_ACADEMY_NAME}` : LOOK_ACADEMY_NAME;
 }
 
 /**

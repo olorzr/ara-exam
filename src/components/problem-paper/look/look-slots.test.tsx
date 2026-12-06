@@ -27,7 +27,7 @@ describe('lookPageSlots', () => {
     const first = render(<>{slots.firstPageHeader}</>).container;
     expect(first.querySelector('.pb-look-sh--teacher .pb-look-sh__edition')?.textContent).toBe('교사용');
     const later = render(<>{slots.laterPageHeader}</>).container;
-    expect(later.querySelector('.pb-look-sr__org')?.textContent).toBe('아라국어논술 문제은행 · 교사용');
+    expect(later.querySelector('.pb-look-sr__org')?.textContent).toBe('아라국어논술 · 교사용');
     const footer = render(<>{slots.footer(1, 3)}</>).container;
     expect(footer.querySelector('.pb-look-sf__close--plain')).not.toBeNull();
     expect(footer.querySelector('.pb-look-sf__page')?.textContent).toBe('- 1 -');

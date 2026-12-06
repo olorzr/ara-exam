@@ -202,16 +202,19 @@ export function questionCuts(units: readonly QuestionUnit[], range: QuestionRang
 }
 
 /**
- * 문항이 **빈 단에도 안 들어갈 때만** 쓰는 경계 — 머리 바로 뒤의 선지 묶음(수능형·내신형) 앞.
+ * 문항이 **빈 단에도 안 들어갈 때만** 쓰는 경계 — 선지 묶음(수능형·내신형)이 든 문항의 머리 바로 뒤.
  *
  * 머리 뒤에 바로 묶음이 오면(교사용이면 그 뒤 답) `questionCuts` 가 자를 자리를 하나도 못 내 문항이 통째로 줄어 찍혔다
- * (코덱스 13R). 평소에는 번호와 발문만 단 바닥에 남기지 않으려 쓰지 않고, 문항이 단보다 클 때만 묶음과 답을 함께
- * 다음 단으로 넘긴다(`pickCut` 의 `lastResortCuts`). 묶음은 디자인에서만 생기므로 기본 디자인은 늘 빈 목록이다.
+ * (코덱스 13R). 머리 뒤에 발문 조각이 하나 더 있고 그 뒤가 묶음이어도, 묶음 앞 하나뿐인 후보로는 두 조각이 다 안 들어
+ * 문항이 통째로 줄었다(코덱스 마지막 라운드 14 — 머리 550 · 묶음 앞 990 에 단 800/950). 평소에는 번호와 발문만 단 바닥에
+ * 남기지 않으려 쓰지 않고, 문항이 단보다 클 때만 실제 배치로 검증해 쓴다(`lastResortCuts` — 후보 차례의 맨 나중).
+ * 묶음은 디자인에서만 생기므로 기본 디자인은 늘 빈 목록이다.
  * @param units - 문항의 단위들
  * @param range - 지금 조각의 범위
  * @returns 단위 번호들(없으면 빈 배열)
  */
 export function questionLastResortCuts(units: readonly QuestionUnit[], range: QuestionRange): number[] {
   const k = range.from + 1;
-  return range.from === 0 && k < range.to && units[k].kind === 'choice-group' ? [k] : [];
+  if (range.from !== 0 || k >= range.to || units[k].kind === 'blank' || units[k].kind === 'answer') return [];
+  return units.slice(k, range.to).some((unit) => unit.kind === 'choice-group') ? [k] : [];
 }

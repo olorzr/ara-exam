@@ -22,7 +22,7 @@ describe('ExamLookHeader', () => {
     const root = c.firstElementChild;
     expect(root?.className).toBe('pb-look-xh pb-look-xh--student');
     expect(c.querySelector('.pb-look-xh__period')?.textContent).toBe('제 1 교시');
-    expect(c.querySelector('.pb-look-xh__org')?.textContent).toBe('2026학년도 아라국어논술 문제은행');
+    expect(c.querySelector('.pb-look-xh__org')?.textContent).toBe('2026학년도 아라국어논술');
     expect(c.querySelector('.pb-look-xh__title')?.textContent).toBe('소리의 길이');
     expect(c.querySelector('.pb-look-xh__score')?.textContent).toBe('점수/ 20개');
     expect(texts(c, '.pb-look-xh__box-label')).toEqual(['성명', '수험번호']);
@@ -65,7 +65,7 @@ describe('ExamLookHeader', () => {
 
   it('학년도를 모르면 이름표만 찍는다', () => {
     const { container: c } = render(<ExamLookHeader title="소리의 길이" edition="student" year="" totalCount={20} />);
-    expect(c.querySelector('.pb-look-xh__org')?.textContent).toBe('아라국어논술 문제은행');
+    expect(c.querySelector('.pb-look-xh__org')?.textContent).toBe('아라국어논술');
   });
 
   it('<header>·<p> 로 감싸지 않는다 — 인쇄 CSS 가 header 를 숨기고 p 여백 규칙이 끼어든다', () => {
@@ -78,10 +78,10 @@ describe('ExamLookRunningHeader', () => {
   it('제목과 이름표 — 교사용은 이름표에 판 이름이 붙는다', () => {
     const student = render(<ExamLookRunningHeader title="소리의 길이" edition="student" />).container;
     expect(student.querySelector('.pb-look-xr__title')?.textContent).toBe('소리의 길이');
-    expect(student.querySelector('.pb-look-xr__org')?.textContent).toBe('아라국어논술 문제은행');
+    expect(student.querySelector('.pb-look-xr__org')?.textContent).toBe('아라국어논술');
     expect(student.querySelector('.pb-look-xr__rule')).not.toBeNull();
     const teacher = render(<ExamLookRunningHeader title="소리의 길이" edition="teacher" />).container;
-    expect(teacher.querySelector('.pb-look-xr__org')?.textContent).toBe('아라국어논술 문제은행 · 교사용');
+    expect(teacher.querySelector('.pb-look-xr__org')?.textContent).toBe('아라국어논술 · 교사용');
   });
 });
 
@@ -93,7 +93,7 @@ describe('SchoolLookHeader', () => {
     expect(c.firstElementChild?.className).toBe('pb-look-sh pb-look-sh--student');
     expect(texts(c, '.pb-look-sh__cell')).toEqual([
       '', '소리의 길이', '과목', '이름', '오지선다형', '1번~20번20문항',
-      '2026. 12. 05.아라국어논술', '국어', '', '점수', '/ 20개',
+      '2026. 12. 05.아라국어논술', '과목 국어', '이름 ', '점수', '/ 20개',
     ]);
     expect(c.querySelector('.pb-look-sh__logo img')?.getAttribute('alt')).toBe('아라국어논술');
     // 줄 끝 칸 둘만 오른쪽 선이 없다
@@ -106,10 +106,19 @@ describe('SchoolLookHeader', () => {
       <SchoolLookHeader title="소리의 길이" edition="teacher" composition={TWENTY} today="2026. 12. 05." />,
     );
     expect(texts(c, '.pb-look-sh__cell').slice(3)).toEqual([
-      '구분', '오지선다형', '1번~20번20문항', '2026. 12. 05.아라국어논술', '국어', '교사용', '수록', '정답 및 해설',
+      '구분', '오지선다형', '1번~20번20문항', '2026. 12. 05.아라국어논술', '과목 국어', '구분 교사용', '수록', '정답 및 해설',
     ]);
     // 색만으로 알리지 않는다 — 판 이름이 글자로 찍힌다
     expect(c.querySelector('strong.pb-look-sh__edition')?.textContent).toBe('교사용');
+  });
+
+  it('낭독은 칸 이름과 값을 짝으로 읽는다 — 값이 아랫줄에 떨어진 두 제목은 낭독에서 빼고 값 칸에 이름을 붙인다(코덱스 마지막 라운드 11)', () => {
+    const { container: c } = render(
+      <SchoolLookHeader title="소리의 길이" edition="teacher" composition={TWENTY} today="2026. 12. 05." />,
+    );
+    const heads = [...c.querySelectorAll('.pb-look-sh__cell--head')];
+    expect(heads.filter((el) => el.getAttribute('aria-hidden') === 'true').map((el) => el.textContent)).toEqual(['과목', '구분']);
+    expect(texts(c, '.pb-look-sh__sr')).toEqual(['과목 ', '구분 ']);
   });
 
   it("답지 — '답지' · 빠른 정답 · 해설", () => {
@@ -175,6 +184,6 @@ describe('SchoolLookRunningHeader', () => {
     const { container: c } = render(<SchoolLookRunningHeader title="소리의 길이" edition="key" />);
     expect(c.firstElementChild?.className).toBe('pb-look-sr');
     expect(c.querySelector('.pb-look-sr__title')?.textContent).toBe('소리의 길이');
-    expect(c.querySelector('.pb-look-sr__org')?.textContent).toBe('아라국어논술 문제은행 · 답지');
+    expect(c.querySelector('.pb-look-sr__org')?.textContent).toBe('아라국어논술 · 답지');
   });
 });

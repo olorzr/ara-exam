@@ -118,6 +118,16 @@ export function useFontsReadyFor(wanted: FontFaceFilter | null): boolean {
   );
 }
 
+/**
+ * 기다릴 글꼴이 다 와 있는가 — 고른 것이 있으면 그것만, 없으면(`null`) 전부. 표가 든 해설 사본(`FitTablesHtml`)처럼 사본마다
+ * 붙는 곳이 한 번만 구독하게 한다 — 전부·고른 것을 둘 다 구독하면 쓰지 않는 쪽이 바뀔 때도 다시 그렸다(코덱스 마지막 라운드 14).
+ * @param wanted - 기다릴 글꼴을 고르는 함수(모듈 상수로). null 이면 모든 글꼴
+ * @returns 기다릴 글꼴 중 받는 것이 없으면 true
+ */
+export function useFontsReadyWithin(wanted: FontFaceFilter | null): boolean {
+  return useSyncExternalStore(subscribe, () => (wanted ? readyFor(wanted) : allReady()), () => true);
+}
+
 /** 고른 글꼴 중 못 받은(error) 것이 목록에 있는가 */
 function failedFor(wanted: FontFaceFilter): boolean {
   const fonts = fontSet();

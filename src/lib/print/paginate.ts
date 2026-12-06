@@ -50,6 +50,31 @@ export interface PaginateInput {
    * 블록이 하나도 없으면 채우지 않는다. 중철(`bookletSheets`)도 4의 배수로 맞추므로 함께 쓰면 중복일 뿐이다.
    */
   padPagesTo?: number;
+  /**
+   * 이 블록 앞에서 멈추고 그때의 상태를 결과의 `state` 로 돌려준다 — 결과의 쪽·축소·요청은 거기까지만이다.
+   * 잘라 보기 탐색(`part-split-search.ts`)이 문항 앞까지를 한 번만 배치하려고 쓴다. 없으면 끝까지(예전 그대로)
+   */
+  snapshotAt?: number;
+  /**
+   * `snapshotAt` 으로 뜬 상태에서 `from` 번 블록부터 이어 배치한다 — 그 앞 블록들은 상태를 뜰 때와 같아야 한다.
+   * ⚠️ 이때 블록별 배열(`blockHeights`·`splittable`·`breakBefore`·`gapTop`·`gapBottom`)은 **이어 놓을 블록만** 담는다
+   * (0 번 칸 = `from` 번 블록) — 후보마다 문서 전체 배열을 복사하지 않으려고(코덱스 마지막 라운드 15). 결과의 블록 번호는
+   * 문서 전체 번호이고, 축소·요청에는 `from` 앞 블록이 없다. 그리디라 앞 블록의 자리는 뒤 블록에 영향을 받지 않는다
+   */
+  resume?: { from: number; state: PaginateState };
+}
+
+/** 배치 도중의 상태 — 지금까지의 쪽들 · 지금 단 · 그 단의 남은 높이 */
+export interface PaginateState {
+  pages: readonly PagePlan[];
+  colIdx: number;
+  remaining: number;
+}
+
+/** 이어 쓸 쪽만 새로 — 앞 쪽들은 다시 쓰지 않으니 그대로 함께 쓴다 */
+function continuePages(pages: readonly PagePlan[]): PagePlan[] {
+  const last = pages[pages.length - 1];
+  return last ? [...pages.slice(0, -1), { ...last, columns: last.columns.map((column) => [...column]) }] : [];
 }
 
 /**
@@ -73,6 +98,8 @@ export interface PaginateResult {
    * 첫 요청만 정확하다 — 앞 블록을 쪼개면 뒤 블록의 남은 공간이 바뀌므로 호출부는 한 번에 하나만 처리한다.
    */
   splitRequests: SplitRequest[];
+  /** `snapshotAt` 을 줬을 때 그 블록 앞의 상태 */
+  state?: PaginateState;
 }
 
 /**
@@ -92,8 +119,10 @@ export function paginate({
   gapTop,
   gapBottom,
   padPagesTo,
+  snapshotAt,
+  resume,
 }: PaginateInput): PaginateResult {
-  const pages: PagePlan[] = [];
+  let pages: PagePlan[] = [];
   const oversized: number[] = [];
   const splitRequests: SplitRequest[] = [];
   if (blockHeights.length === 0) return { pages, oversized, splitRequests };
@@ -127,12 +156,23 @@ export function paginate({
     blank: true,
   });
 
-  openPage();
+  if (resume) {
+    pages = continuePages(resume.state.pages);
+    colIdx = resume.state.colIdx;
+    remaining = resume.state.remaining;
+  } else {
+    openPage();
+  }
 
-  for (let i = 0; i < blockHeights.length; i++) {
-    const height = blockHeights[i];
-    const lead = gapTop?.[i] ?? 0;
-    const trail = gapBottom?.[i] ?? 0;
+  // 이어 배치면 블록별 배열의 0 번 칸이 `from` 번 블록이다
+  const base = resume?.from ?? 0;
+  for (let i = base; i < base + blockHeights.length; i++) {
+    if (i === snapshotAt) {
+      return { pages, oversized, splitRequests, state: { pages: continuePages(pages), colIdx, remaining } };
+    }
+    const height = blockHeights[i - base];
+    const lead = gapTop?.[i - base] ?? 0;
+    const trail = gapBottom?.[i - base] ?? 0;
     // 단 맨 위면 위 여백을 안 센다(그려지지도 않는다). 아래 여백은 단을 끝낼 때 안 그려지므로 들어가는지 볼 때 뺀다 —
     // 다 차지 않아도 이 블록이 단 끝이면 그 여백은 안 그려지고, 다음 블록은 남은 자리가 모자라 다음 단으로 간다
     const atColumnTop = () => currentPage().columns[colIdx].length === 0;
@@ -140,7 +180,7 @@ export function paginate({
     const fits = () => placedHeight() - trail <= remaining;
     const place = () => commit(i, placedHeight());
 
-    const brk = breakBefore?.[i];
+    const brk = breakBefore?.[i - base];
     if (brk === 'column') {
       // 지금 단이 비어 있으면 이미 단 머리다 — 넘기면 빈 단이 생긴다
       if (currentPage().columns[colIdx].length > 0) {
@@ -168,7 +208,7 @@ export function paginate({
 
     // 쪼갤 수 있는 블록이면 지금 자리를 채우도록 요청만 남기고, 배치는 아래 규칙대로 계속한다
     // (호출부가 쪼개기 전에도 레이아웃은 유효해야 한다)
-    if (splittable?.[i]) splitRequests.push({ index: i, firstCapacity: remaining, laterCapacity });
+    if (splittable?.[i - base]) splitRequests.push({ index: i, firstCapacity: remaining, laterCapacity });
 
     // 같은 페이지의 다음 컬럼들을 먼저 시도
     let placed = false;

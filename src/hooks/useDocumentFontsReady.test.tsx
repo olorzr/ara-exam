@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { useDocumentFontsReady, useFontsReadyFor, useFontsReadyStuck } from './useDocumentFontsReady';
+import { useDocumentFontsReady, useFontsReadyFor, useFontsReadyStuck, useFontsReadyWithin } from './useDocumentFontsReady';
 
 /** document.fonts 대역 — 상태와 loading/loadingdone 이벤트만 흉내 낸다 */
 class FakeFonts extends EventTarget {
@@ -107,5 +107,21 @@ describe('useDocumentFontsReady', () => {
     faces[1].status = 'loaded';
     act(() => fonts.dispatchEvent(new Event('loadingdone')));
     expect(result.current).toEqual([true, true, false]);
+  });
+
+  it('기다릴 글꼴 하나로 — 고른 것이 있으면 그것만, 없으면 전부(코덱스 마지막 라운드 14)', () => {
+    const faces = [{ status: 'loading', family: 'Pretendard' }, { status: 'loading', family: 'Yet' }];
+    const fonts = Object.assign(new FakeFonts(), { forEach: (cb: (f: unknown) => void) => faces.forEach(cb) });
+    Object.defineProperty(document, 'fonts', { configurable: true, value: fonts });
+    act(() => fonts.set('loading'));
+    const yet = (face: FontFace) => face.family === 'Yet';
+    const { result } = renderHook(() => [useFontsReadyWithin(yet), useFontsReadyWithin(null)]);
+    expect(result.current).toEqual([false, false]);
+    faces[1].status = 'loaded';
+    act(() => fonts.dispatchEvent(new Event('loadingdone')));
+    expect(result.current).toEqual([true, false]);
+    faces[0].status = 'loaded';
+    act(() => fonts.dispatchEvent(new Event('loadingdone')));
+    expect(result.current).toEqual([true, true]);
   });
 });

@@ -163,6 +163,8 @@
   font-weight: 700;
 }
 :where(.pb-look--school) .pb-look-sh__edition { font-weight: 800; }
+/* 낭독용 칸 이름 — 위 줄 제목 칸과 떨어진 값 칸에 짝을 글자로 붙인다(모양에는 없다, 코덱스 마지막 라운드 11) */
+:where(.pb-look--school) .pb-look-sh__sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 :where(.pb-look--school) .pb-look-sh--teacher .pb-look-sh__edition { color: var(--pb-look-answer); }
 
 /* ── 둘째 쪽부터의 머리 ───────────────────────────── */

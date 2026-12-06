@@ -68,6 +68,20 @@ describe('questionUnits — 수능형', () => {
     expect(questionCuts(units, { from: 0, to: units.length })).toEqual([2, 3]);
   });
 
+  it('머리 뒤에 발문 조각이 하나 더 있어도 묶음이 든 문항은 머리 바로 뒤가 최후의 자리다(코덱스 마지막 라운드 14)', () => {
+    const units = questionUnits(
+      snap({ stem_html: '<p>물음</p><blockquote data-box="보기"><p>ㄱ</p></blockquote>' }), true, exam,
+    );
+    expect(kinds(units)).toEqual(['head', 'stem', 'choice-group', 'answer']);
+    // 평소 후보는 묶음 앞 하나 — 축소될 때만 머리 바로 뒤도 실제 배치로 본다
+    expect(questionCuts(units, { from: 0, to: units.length })).toEqual([2]);
+    expect(questionLastResortCuts(units, { from: 0, to: units.length })).toEqual([1]);
+    // 묶음이 범위 밖(이미 자른 앞 조각)이거나 기본 디자인이면 없다
+    expect(questionLastResortCuts(units, { from: 0, to: 2 })).toEqual([]);
+    const classic = questionUnits(snap({ stem_html: '<p>물음</p><blockquote data-box="보기"><p>ㄱ</p></blockquote>' }), true);
+    expect(questionLastResortCuts(classic, { from: 0, to: classic.length })).toEqual([]);
+  });
+
   it("교사용은 '정답' 꼬리표 폭까지 세어 배치가 달라질 수 있다", () => {
     const choices = ['가나', '다라', '마바', '사', '아자'];
     expect(questionUnits(snap({ choices }), false, exam).at(-1)).toEqual({ kind: 'choice-group', layout: 'row' });

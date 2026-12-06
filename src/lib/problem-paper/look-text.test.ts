@@ -11,14 +11,14 @@ const written: LookComposition = { total: 5, objective: 0, written: 5, kindLabel
 
 describe('이름표', () => {
   it('교사용·답지는 판 이름을 붙이고 학생용은 붙이지 않는다', () => {
-    expect(lookBrandLine('student')).toBe('아라국어논술 문제은행');
-    expect(lookBrandLine('teacher')).toBe('아라국어논술 문제은행 · 교사용');
-    expect(lookBrandLine('key')).toBe('아라국어논술 문제은행 · 답지');
+    expect(lookBrandLine('student')).toBe('아라국어논술');
+    expect(lookBrandLine('teacher')).toBe('아라국어논술 · 교사용');
+    expect(lookBrandLine('key')).toBe('아라국어논술 · 답지');
   });
 
   it('학년도를 모르면 이름표만 찍는다', () => {
-    expect(lookOrgLine('2026')).toBe('2026학년도 아라국어논술 문제은행');
-    expect(lookOrgLine('')).toBe('아라국어논술 문제은행');
+    expect(lookOrgLine('2026')).toBe('2026학년도 아라국어논술');
+    expect(lookOrgLine('')).toBe('아라국어논술');
   });
 
   it('쪽 수 한 줄', () => {

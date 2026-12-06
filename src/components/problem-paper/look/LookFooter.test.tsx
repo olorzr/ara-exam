@@ -19,16 +19,16 @@ function skeleton(root: Element | null): string {
 describe('ExamLookFooter', () => {
   it("이름표 · 쪽 번호 · 'N쪽 중 n쪽'", () => {
     const { container: c } = render(<ExamLookFooter edition="student" page={1} total={4} />);
-    expect(c.querySelector('.pb-look-xf__brand')?.textContent).toBe('아라국어논술 문제은행');
+    expect(c.querySelector('.pb-look-xf__brand')?.textContent).toBe('아라국어논술');
     expect(c.querySelector('.pb-look-xf__page')?.textContent).toBe('1');
     expect(c.querySelector('.pb-look-xf__count')?.textContent).toBe('4쪽 중 1쪽');
   });
 
   it('교사용·답지는 이름표에 판 이름이 붙는다', () => {
     const teacher = render(<ExamLookFooter edition="teacher" page={2} total={4} />).container;
-    expect(teacher.querySelector('.pb-look-xf__brand')?.textContent).toBe('아라국어논술 문제은행 · 교사용');
+    expect(teacher.querySelector('.pb-look-xf__brand')?.textContent).toBe('아라국어논술 · 교사용');
     const key = render(<ExamLookFooter edition="key" page={2} total={4} />).container;
-    expect(key.querySelector('.pb-look-xf__brand')?.textContent).toBe('아라국어논술 문제은행 · 답지');
+    expect(key.querySelector('.pb-look-xf__brand')?.textContent).toBe('아라국어논술 · 답지');
   });
 });
 
@@ -65,7 +65,7 @@ describe('SchoolLookFooter', () => {
     const { container: c } = render(<SchoolLookFooter edition="student" page={3} total={4} />);
     expect(c.querySelector('.pb-look-sf__page')?.textContent).toBe('- 3 -');
     expect(c.querySelector('.pb-look-sf__count')?.textContent).toBe('4쪽 중 3쪽');
-    expect(c.querySelector('.pb-look-sf__brand')?.textContent).toBe('아라국어논술 문제은행');
+    expect(c.querySelector('.pb-look-sf__brand')?.textContent).toBe('아라국어논술');
   });
 
   it('바닥 줄 아래에는 아무것도 없다 — 중철이 쪽 아래를 자른다', () => {

@@ -4,7 +4,7 @@ import { narrowBoxPart } from './box-parts';
 import type { PartMeasure } from './part-measure';
 import { extentOf, segmentHeight, WHOLE_SEGMENT, type PartSegment } from './part-segment';
 import {
-  layoutOrder, mayAllFit, place, ROUND_SETTLE_BUDGET, settler, withCut, type Plan, type SettleBudget,
+  firstPlaceable, layoutOrder, mayAllFit, newSettleBudget, place, placeKey, settler, withCut, type Plan, type SettleBudget,
 } from './part-split-search';
 
 export { segmentHeight, WHOLE_SEGMENT, type PartSegment } from './part-segment';
@@ -76,7 +76,7 @@ function firstCut(
   input: PaginateInput, plan: Plan, slots: readonly Slot[], measureAt: (index: number) => PartMeasure | null,
   budget: SettleBudget,
 ) {
-  const { splitRequests, oversized } = place(input, plan);
+  const { pages, splitRequests, oversized } = place(input, plan);
   for (const request of splitRequests) {
     const at = request.index;
     const { origin, segment } = slots[at];
@@ -91,8 +91,9 @@ function firstCut(
     }
     // 선지를 묶은 문항이 놓이는데 단을 채우려고 자를 때도 그 자르기가 새 축소를 만들지 않을 때만 — 놓이는 뒤 조각을 또
     // 잘라 마지막 조각이 줄었다(코덱스 마지막 라운드 7). 안 자르면 그대로 놓인다
+    const where = placeKey(origin, segment, pages, at, plan.heights);
     if (!oversized.includes(at)) {
-      if (usual !== null && settler(input, plan, at, measure, segment, SPLIT_SAFETY_PX, budget)(usual)) {
+      if (usual !== null && settler(input, plan, at, measure, segment, SPLIT_SAFETY_PX, budget, where)(usual)) {
         return { at, origin, segment, measure, cut: usual };
       }
       continue;
@@ -106,12 +107,12 @@ function firstCut(
     let cut: number | null = null;
     // 자를 수 없는 덩어리가 어느 단보다도 높으면 끝까지 잘라 보기는 헛수고다(마지막 라운드 8)
     for (const safety of mayAllFit(input, measure, segment) ? [SPLIT_SAFETY_PX, 0] : []) {
-      const settles = settler(input, plan, at, measure, segment, safety, budget);
+      const settles = settler(input, plan, at, measure, segment, safety, budget, where);
       cut = candidates.find(settles) ?? null;
       if (cut !== null) break;
     }
     // 끝까지 놓이는 자르기를 못 찾았으면(상한에 닿음 포함) 앞 조각이라도 놓이는 첫 자리 — 뒤 조각은 다음 차례에 또 본다
-    cut ??= candidates.find((k) => !place(input, withCut(plan, at, measure, segment, k)).oversized.includes(at)) ?? null;
+    cut ??= firstPlaceable(input, plan, at, measure, segment, candidates, budget, where);
     cut ??= pickCut(measure, segment, firstCapacity, laterCapacity, true);
     if (cut !== null) return { at, origin, segment, measure, cut };
   }
@@ -135,7 +136,7 @@ export function planSplitRound(
   };
   const slots: Slot[] = heights.map((_, origin) => ({ origin, segment: WHOLE_SEGMENT }));
   const cuts = new Map<number, number[]>();
-  const budget: SettleBudget = { left: ROUND_SETTLE_BUDGET };
+  const budget: SettleBudget = newSettleBudget();
 
   for (let round = 0; round < MAX_ROUND_CUTS; round += 1) {
     const hit = firstCut(input, plan, slots, measureAt, budget);

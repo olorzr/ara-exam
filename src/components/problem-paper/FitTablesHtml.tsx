@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useDocumentFontsReady, useFontsReadyFor } from '@/hooks/useDocumentFontsReady';
+import { useFontsReadyWithin } from '@/hooks/useDocumentFontsReady';
 import { useIsoLayoutEffect } from '@/hooks/useIsoLayoutEffect';
 import type { FontFaceFilter } from '@/lib/print/fonts-ready';
 import { fitWideTables, isMeasureCopy, type MeasuredZooms } from '@/lib/problem-paper/fit-wide-tables';
@@ -48,9 +48,8 @@ export default function FitTablesHtml({ html }: FitTablesHtmlProps) {
   const scope = useContext(FitTableScopeContext);
   const store = scope?.store;
   const fontFilter = scope?.fontFilter ?? null;
-  const allReady = useDocumentFontsReady();
-  const wantedReady = useFontsReadyFor(fontFilter);
-  const fontsReady = fontFilter ? wantedReady : allReady;
+  // 감싼 문서가 고른 글꼴만(없으면 전부) — 한 구독으로
+  const fontsReady = useFontsReadyWithin(fontFilter);
   const inner = useMemo(() => ({ __html: html }), [html]);
 
   useIsoLayoutEffect(() => {

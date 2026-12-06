@@ -39,6 +39,7 @@ export default function SchoolLookHeader({ title, edition, composition, today }:
   const fit = fitLookTitle('school', title);
   const student = edition === 'student';
   const range = lookRangeParts(composition.total);
+  const nameHead = student ? '이름' : '구분';
   return (
     <div className={`pb-look-sh pb-look-sh--${edition}`}>
       <div className="pb-look-sh__grid">
@@ -54,8 +55,9 @@ export default function SchoolLookHeader({ title, edition, composition, today }:
         >
           <span className="pb-look-title-text">{title}</span>
         </h2>
-        <div className="pb-look-sh__cell pb-look-sh__cell--head">과목</div>
-        <div className="pb-look-sh__cell pb-look-sh__cell--head">{student ? '이름' : '구분'}</div>
+        {/* 위 두 제목은 값이 날짜 칸 뒤 아랫줄에 있어 낭독이 짝을 잃는다 — 제목은 낭독에서 빼고 값 칸에 이름을 붙인다 */}
+        <div className="pb-look-sh__cell pb-look-sh__cell--head" aria-hidden="true">과목</div>
+        <div className="pb-look-sh__cell pb-look-sh__cell--head" aria-hidden="true">{nameHead}</div>
         <div className="pb-look-sh__cell pb-look-sh__cell--head">{composition.kindLabel}</div>
         <div className="pb-look-sh__cell pb-look-sh__cell--end pb-look-sh__range">
           {range.map((part) => <span key={part}>{part}</span>)}
@@ -65,8 +67,9 @@ export default function SchoolLookHeader({ title, edition, composition, today }:
           <span>{today ?? todayText()}</span>
           <span>{LOOK_ACADEMY_NAME}</span>
         </div>
-        <div className="pb-look-sh__cell">{SUBJECT}</div>
+        <div className="pb-look-sh__cell"><span className="pb-look-sh__sr">과목 </span>{SUBJECT}</div>
         <div className="pb-look-sh__cell">
+          <span className="pb-look-sh__sr">{nameHead} </span>
           {/* 색만으로 알리지 않는다 — 판 이름을 글자로 찍는다 */}
           {student ? null : <strong className="pb-look-sh__edition">{LOOK_EDITION_LABELS[edition]}</strong>}
         </div>

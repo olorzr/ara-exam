@@ -190,4 +190,18 @@ describe('planSplitRound — 축소될 묶음 문항(코덱스 14~17R)', () => {
     const passage: PartMeasure = { ...grouped(850, 1000), lastResortCuts: undefined, grouped: undefined };
     expect(plan(layout([800, 800, 170], 1000, 800, 950), passage)).toBeUndefined();
   });
+
+  it('머리 뒤 발문 조각 다음에 묶음이 와도 머리 바로 뒤를 최후의 자리로 실제 배치에서 고른다(마지막 라운드 14)', () => {
+    // 머리 550 · 묶음 앞 990 · 끝 여백 앞 1,070 · 전체 1,092 — 자리 0(머리 뒤, 최후의 자리) · 1(묶음 앞) · 2(여백 앞)
+    const twoStems: PartMeasure = {
+      ...grouped(550, 1092), prefixHeights: [550, 990, 1070], continuationTop: [6, 6, 0], emptyTailCut: 2,
+      lastResortCuts: [0],
+    };
+    const input = layout([], 1092, 800, 950);
+    expect(paginate(input).oversized).toEqual([0]);
+    // 묶음 앞(990)·여백 앞으로는 두 조각이 다 안 든다 — 머리 뒤에서 잘라 550 · 548 두 조각
+    expect(plan(input, twoStems)).toEqual([0]);
+    const pieces = { ...input, blockHeights: [550, 548], splittable: [false, true] };
+    expect(paginate(pieces).oversized).toEqual([]);
+  });
 });
