@@ -19,6 +19,10 @@
 @import "shadcn/tailwind.css";
 @import "../styles/print-a4.css";
 @import "../styles/problem-paper.css";
+@import "../styles/paper-look.css";
+@import "../styles/paper-look-exam.css";
+@import "../styles/paper-look-school.css";
+@import "../styles/paper-look-key.css";
 @import "../styles/reference-sheet.css";
 @import "../styles/reference-phrase-marks.css";
 @import "../styles/reference-attached.css";

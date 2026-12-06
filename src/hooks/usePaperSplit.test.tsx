@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { A4Document } from '@/components/print';
 import { renderPaperBlocks } from '@/components/problem-paper/PaperPrintBlocks';
 import { buildPaperBlocks, type PaperBlock, type PassagePartBlock } from '@/lib/problem-paper/blocks';
+import { isLookFallbackFace } from '@/lib/problem-paper/paper-look';
 import type { PaperItemSnapshot, PaperSettings } from '@/types/problem-bank';
 import { MAX_SPLIT_PASSES, PAPER_SPLIT_ADAPTER, usePaperSplit } from './usePaperSplit';
 import { stubPrintLayout, PRINT_LINE_H } from '@/test-utils/print-layout-stub';
@@ -17,8 +18,10 @@ const part = (html: string, over: Partial<PassagePartBlock> = {}): PassagePartBl
 });
 const poem = (lines: number) => `<p>${Array.from({ length: lines }, (_, i) => `행${i + 1}`).join('<br>')}</p>`;
 
-function Sheet({ blocks, columns = 1, resetKey }: { blocks: PaperBlock[]; columns?: 1 | 2; resetKey?: unknown }) {
-  const split = usePaperSplit(blocks, PAPER_SPLIT_ADAPTER, { resetKey });
+function Sheet({ blocks, columns = 1, resetKey, fontFilter }: {
+  blocks: PaperBlock[]; columns?: 1 | 2; resetKey?: unknown; fontFilter?: (face: FontFace) => boolean;
+}) {
+  const split = usePaperSplit(blocks, PAPER_SPLIT_ADAPTER, { resetKey, fontFilter });
   const nodes = useMemo(
     () => renderPaperBlocks({ blocks: split.blocks, settings: SETTINGS, imageUrls: new Map() }),
     [split.blocks],
@@ -161,6 +164,58 @@ describe('usePaperSplit — 지문 문단', () => {
     expect(stacked(container).querySelectorAll('.pb-passage-part').length).toBeGreaterThan(1);
     expect(stacked(container).querySelector('.a4-block--scaled')).toBeNull();
     Reflect.deleteProperty(document, 'fonts');
+  });
+
+  it('목록의 글꼴이 다 와도 전체 상태가 받는 중으로 남으면(꺼 둔 시트의 멈춘 글꼴) 다시 재어 쪼갠다 — `fonts.ready` 가 안 풀린다', async () => {
+    vi.useFakeTimers();
+    try {
+      const face = { status: 'loading' };
+      const fonts = Object.assign(new EventTarget(), {
+        status: 'loading', ready: new Promise<void>(() => {}),
+        forEach: (cb: (f: unknown) => void) => [face].forEach(cb),
+      });
+      Object.defineProperty(document, 'fonts', { configurable: true, value: fonts });
+      const { container } = render(<Sheet blocks={[part(poem(120))]} />);
+      // 처음 측정들(크기 감시 · 프레임)이 받는 중에 다 지나가게 한다
+      await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+      expect(stacked(container).querySelectorAll('.pb-passage-part')).toHaveLength(1);
+
+      face.status = 'loaded';
+      await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+      expect(stacked(container).querySelectorAll('.pb-passage-part').length).toBeGreaterThan(1);
+      expect(stacked(container).querySelector('.a4-block--scaled')).toBeNull();
+    } finally {
+      Reflect.deleteProperty(document, 'fonts');
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('usePaperSplit — 고른 글꼴만 기다리는 문서', () => {
+  it('fontFilter 면 고른 글꼴(옛한글)만 기다린다 — 안 쓰는 글꼴이 끝내 안 와도 고른 글꼴이 오면 쪼갠다(코덱스 10·11R)', async () => {
+    vi.useFakeTimers();
+    const yet = { status: 'loading', family: '"Nanum Barun Gothic YetHangul Text"' };
+    const faces = [{ status: 'loading', family: '"Pretendard Variable"' }, yet];
+    const fonts = Object.assign(new EventTarget(), {
+      status: 'loading', ready: new Promise<void>(() => {}), forEach: (cb: (f: unknown) => void) => faces.forEach(cb),
+    });
+    Object.defineProperty(document, 'fonts', { configurable: true, value: fonts });
+    try {
+      const all = render(<Sheet blocks={[part(poem(120))]} />);
+      const { container } = render(<Sheet blocks={[part(poem(120))]} fontFilter={isLookFallbackFace} />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+      expect(stacked(container).querySelectorAll('.pb-passage-part')).toHaveLength(1);
+
+      yet.status = 'loaded';
+      await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+      expect(stacked(container).querySelectorAll('.pb-passage-part').length).toBeGreaterThan(1);
+      expect(stacked(container).querySelector('.a4-block--scaled')).toBeNull();
+      // 전부 기다리는 문서는 Pretendard 가 안 와 그대로다
+      expect(stacked(all.container).querySelectorAll('.pb-passage-part')).toHaveLength(1);
+    } finally {
+      Reflect.deleteProperty(document, 'fonts');
+      vi.useRealTimers();
+    }
   });
 });
 

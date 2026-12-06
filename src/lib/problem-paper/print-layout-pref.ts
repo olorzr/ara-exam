@@ -1,9 +1,10 @@
 'use client';
 
 import { DEFAULT_BOOKLET_DUPLEX, type BookletDuplex } from '@/lib/print/booklet';
+import { DEFAULT_PAPER_DESIGN, isPaperDesign, type PaperDesign } from './paper-look';
 
 /**
- * 문제지 인쇄 선택 (브라우저 전용) — 인쇄 방식, 중철의 양면 넘김 방향, '묻는 작품만 인쇄'.
+ * 문제지 인쇄 선택 (브라우저 전용) — 인쇄 방식, 중철의 양면 넘김 방향, '묻는 작품만 인쇄', 시험지 디자인.
  *
  * 학원에서 한 번 정하면 계속 같은 방식으로 뽑으므로 매번 고르게 하지 않고 기억한다
  * (`work-tree-pref.ts` 와 같은 규약 — 보는 방법이라 공용 PC 에 남아도 위험하지 않다).
@@ -26,6 +27,8 @@ const LAYOUT_KEY = 'ara-paper-print-layout';
 const TRIM_WORKS_KEY = 'ara-paper-trim-works';
 /** 프린터마다 정해진 값이라 그 컴퓨터에 남긴다 — 한 번 고르면 다시 안 고른다 */
 const BOOKLET_DUPLEX_KEY = 'ara-paper-booklet-duplex';
+/** 시험지 디자인(기본·수능형·내신형) — 보기 화면에서 고른다(2026-12-05 원장 결정, 만들 때가 아니다) */
+const DESIGN_KEY = 'ara-paper-design';
 
 /**
  * 저장값을 읽는다 — 없거나 저장소에 못 닿으면 null.
@@ -127,4 +130,22 @@ export function readPaperTrimWorks(): boolean {
  */
 export function writePaperTrimWorks(on: boolean): void {
   writeRaw(TRIM_WORKS_KEY, on ? '1' : '0');
+}
+
+/**
+ * 저장된 시험지 디자인을 읽는다.
+ * @returns 저장값 (없거나 모르는 값이면 기본 디자인 — 지금 모양 그대로)
+ */
+export function readPaperDesign(): PaperDesign {
+  const raw = readRaw(DESIGN_KEY) ?? '';
+  return isPaperDesign(raw) ? raw : DEFAULT_PAPER_DESIGN;
+}
+
+/**
+ * 시험지 디자인을 저장한다. 모르는 값은 무시한다.
+ * @param design - 저장할 디자인
+ */
+export function writePaperDesign(design: PaperDesign): void {
+  if (!isPaperDesign(design)) return;
+  writeRaw(DESIGN_KEY, design);
 }

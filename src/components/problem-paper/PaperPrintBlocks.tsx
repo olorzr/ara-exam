@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { renderFiguresInHtml } from '@/lib/problem-bank/figure-render';
 import type { PaperBlock } from '@/lib/problem-paper/blocks';
+import { lookDigitClass, questionNumberText, type PaperLook } from '@/lib/problem-paper/paper-look';
 import type { PaperSettings } from '@/types/problem-bank';
 import PaperBoxFrame from './PaperBoxFrame';
 import { PrintImage, QuestionSource, TeacherAnswer } from './PaperPrintParts';
@@ -34,6 +35,17 @@ interface RenderArgs {
    * 0·1 이면 아무것도 더하지 않는다.
    */
   omrSheetCount?: number;
+  /**
+   * 수능형·내신형 디자인(보기 화면에서 고른다). **안 주면 DOM 이 예전과 글자 그대로 같다** — 책 내지·기출 공유 사이트는
+   * 이 인자를 모른다. 주면 번호가 `1.` 꼴이 되고 들여쓰기가 번호 자릿수를 따라간다(모양은 `.pb-look` 범위의 CSS).
+   */
+  look?: PaperLook;
+}
+
+/** 새 디자인에서만 붙는 자릿수 클래스 — 앞에 빈칸을 달아 className 뒤에 그대로 잇는다(없으면 빈 글자) */
+function digitSuffix(number: number, look: PaperLook | undefined): string {
+  const digit = look ? lookDigitClass(number) : '';
+  return digit ? ` ${digit}` : '';
 }
 
 /**
@@ -42,7 +54,7 @@ interface RenderArgs {
  * @returns 블록 순서 그대로의 노드 배열
  */
 export function renderPaperBlocks({
-  blocks, settings, imageUrls, showAnswers = false, omrSheetCount = 0,
+  blocks, settings, imageUrls, showAnswers = false, omrSheetCount = 0, look,
 }: RenderArgs): ReactNode[] {
   const multiSheet = omrSheetCount > 1;
   // 구분 줄은 문항 **앞**에 붙어 그 문항과 한 블록이 된다 — 지문 조각 앞에 붙이면 안 된다
@@ -89,16 +101,16 @@ export function renderPaperBlocks({
 
       case 'problem-image':
         return wrap(
-          <div key={block.key} className={problemClassName(block.snapshot, showAnswers)}>
+          <div key={block.key} className={`${problemClassName(block.snapshot, showAnswers)}${digitSuffix(block.number, look)}`}>
             {/* 출처 표시는 글 문항과 같아야 한다 — 그림 문항만 빠지면 표기가 들쭉날쭉해진다 */}
             <QuestionSource snapshot={block.snapshot} settings={settings} showAnswers={showAnswers} />
             <div className="pb-q__head">
-              <span className="q-num q-num--mint">{String(block.number).padStart(2, '0')}</span>
+              <span className="q-num q-num--mint">{questionNumberText(block.number, look)}</span>
             </div>
             <PrintImage path={block.path} urls={imageUrls} alt={`${block.number}번 문항`} />
             {/* 이미지 문항의 정답·해설도 교사용에는 있어야 한다 — 글로 옮기지 못했을 뿐
                 채점은 똑같이 한다. 빠지면 그 문항만 답을 따로 찾게 된다 */}
-            {showAnswers && <TeacherAnswer snapshot={block.snapshot} />}
+            {showAnswers && <TeacherAnswer snapshot={block.snapshot} look={look} />}
           </div>,
           block.number,
           block.key,
@@ -110,7 +122,7 @@ export function renderPaperBlocks({
             key={block.key}
             className={`pb-q__explanation pb-q__explanation--part${
               block.first ? ' pb-q__explanation--first' : ''
-            }${block.last ? ' pb-q__explanation--last' : ''}`}
+            }${block.last ? ' pb-q__explanation--last' : ''}${digitSuffix(block.number, look)}`}
           >
             {/* 갈라 낸 해설은 문항과 다른 장에 찍힐 수 있다 — 첫 조각에 번호를 달아
                 떨어져 나가도 어느 문항의 해설인지 알 수 있게 한다 */}
@@ -130,6 +142,7 @@ export function renderPaperBlocks({
             settings={settings}
             imageUrls={imageUrls}
             showAnswers={showAnswers}
+            look={look}
           />
         );
         // 구분 줄은 그 문항의 첫 조각에만 붙는다 — 이어지는 조각마다 찍히면 안내가 되풀이된다

@@ -1,0 +1,112 @@
+/*
+ * 수능형·내신형 답지 — 빠른 정답 표(열 문항씩) · '■ 해설' 머리 · 문항별 해설.
+ *
+ * 빠른 정답 표는 새 마크업이다(components/problem-paper/look/LookAnswerGrid.tsx). 해설 쪽은 **마크업이 기본 디자인과 같고**
+ * (`pb-key-exp*`·`data-gap-*`·넓은 표 줄이기 그대로) 여기서 모양만 바꾼다. 두 디자인의 차이(글꼴·머리 칸 색·크기)는
+ * 변수로 받는다(paper-look-exam.css · paper-look-school.css).
+ */
+
+/* ── 빠른 정답 ────────────────────────────────────── */
+
+:where(.pb-look) .pb-look-key-head,
+.pb-look .section-bar:not(.mc-sheet-break) {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: var(--pb-look-label-font);
+  font-size: 13px;
+  font-weight: var(--pb-look-head-weight);
+  line-height: 1.4;
+  letter-spacing: var(--pb-look-head-ls);
+  color: var(--pb-look-ink);
+}
+:where(.pb-look) .pb-look-key-head { margin: 0 0 8px; }
+:where(.pb-look) .pb-look-key-head__note {
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--pb-look-sub);
+}
+
+.pb-look .pb-look-qt {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-family: var(--pb-look-label-font);
+}
+.pb-look .pb-look-qt th,
+.pb-look .pb-look-qt td {
+  height: 24px;
+  border: 1px solid var(--pb-look-ink);
+  padding: 0;
+  font-size: 13px;
+  line-height: 1.2;
+  text-align: center;
+  vertical-align: middle;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+.pb-look .pb-look-qt th {
+  background: var(--pb-look-th-bg);
+  font-size: 11px;
+  font-weight: 700;
+}
+.pb-look .pb-look-qt .pb-look-qt__side { width: 38px; }
+/* 복수 정답·'해설'(주관식) — 칸이 좁아 작은 글자로 */
+.pb-look .pb-look-qt .pb-look-qt__answer--small {
+  font-size: 10.5px;
+  letter-spacing: -0.5px;
+}
+/* 색만으로 알리지 않는다 — 칸에 '미입력' 글자가 찍힌다 */
+.pb-look .pb-look-qt .pb-look-qt__answer--missing {
+  font-size: 8px;
+  color: #b45309;
+}
+/* 표 사이 — 뒤 표의 위 padding. 단 맨 위에서는 엔진이 그리지도 세지도 않는다(`data-gap-top`) */
+:where(.pb-look) .pb-look-qgrid--next { padding-top: 5px; }
+
+/* ── 해설 ─────────────────────────────────────────── */
+
+/* '■ 해설' 머리 — 기본 디자인의 민트 띠와 같은 요소다. 아래 띄움 8px = 여기 4px + 해설 줄의 위 padding 4px */
+.pb-look .section-bar:not(.mc-sheet-break) {
+  margin: 0 0 4px;
+  border-bottom: 1px solid var(--pb-look-ink);
+  padding: 0 0 5px;
+}
+.pb-look .section-bar:not(.mc-sheet-break)::before { content: '■'; }
+
+.pb-look .pb-key-exp {
+  gap: 10px;
+  padding-left: 0;
+  padding-right: 0;
+  --pb-key-num: var(--pb-look-key-num-w);
+}
+/* 이어지는 조각 — 번호 칸 + 틈만큼 들여 같은 자리에서 이어 읽힌다(기본 디자인의 `8px + 번호 칸 + 6px` 자리) */
+.pb-look .pb-key-exp--part { padding-left: calc(var(--pb-key-num) + 10px); }
+.pb-look .pb-key-exp > .pb-answer-num {
+  font-family: var(--pb-look-label-font);
+  font-size: var(--pb-look-key-num-size);
+  font-weight: var(--pb-look-head-weight);
+  line-height: 1.2;
+  color: var(--pb-look-ink);
+}
+.pb-look .pb-key-exp__body {
+  font-size: var(--pb-look-key-body-size);
+  line-height: 1.65;
+}
+/* 정답 줄 — 꼬리표와 선지 기호만 굵다(주관식 답은 문장이라 보통 굵기) */
+.pb-look .pb-key-exp__answer {
+  font-family: var(--pb-look-label-font);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--pb-look-ink);
+}
+.pb-look .pb-key-exp__answer-label {
+  font-weight: 700;
+  color: inherit;
+}
+.pb-look .pb-key-exp__answer-value--choice {
+  font-size: 14px;
+  font-weight: 700;
+}

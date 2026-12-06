@@ -1,7 +1,9 @@
 import { useMemo, type ReactNode } from 'react';
 import type { AnswerRow, ExplanationEntry } from '@/lib/problem-paper/answers';
 import { explanationParts } from '@/lib/problem-paper/explanation-parts';
+import type { PaperLook } from '@/lib/problem-paper/paper-look';
 import FitTablesHtml from './FitTablesHtml';
+import { lookGridBlocks } from './look/LookAnswerGrid';
 export { FitTableScope } from './FitTablesHtml';
 
 /** 한 줄에 담을 문항 수 — 줄 하나가 인쇄 블록 하나다(쪽이 갈려도 줄은 안 쪼개진다) */
@@ -22,6 +24,12 @@ export interface AnswerKeyBlockOptions {
    * 쪽 머리(전체 폭)에 두면 2단에서 오른쪽 단에 온 해설 위에도 그 띠가 걸린다.
    */
   gridTitle?: string;
+  /**
+   * 수능형·내신형 디자인(문제지 보기 화면에서 고른다). **안 주면 블록이 예전과 글자 그대로 같다** — 책의 정답 및 해설 판은
+   * 이 인자를 모른다. 주면 빠른 정답이 열 문항씩 표(번호 줄·정답 줄)가 되고 `gridTitle` 대신 제 머리를 단다.
+   * 해설 블록의 마크업은 그대로다(모양만 `.pb-look` 범위의 CSS 가 바꾼다).
+   */
+  look?: PaperLook;
 }
 
 /**
@@ -140,7 +148,7 @@ function entryBlocks(entry: ExplanationEntry, keyPrefix: string, band: ReactNode
  * 같은 문항이 두 인쇄물에서 다르게 찍힌다.
  * @param rows - `buildAnswerRows(items)`
  * @param explanations - `explanationEntries(items)`
- * @param options - key 접두사 · 빠른 정답 띠 제목
+ * @param options - key 접두사 · 빠른 정답 띠 제목 · 디자인
  * @returns 인쇄 블록
  */
 export function renderAnswerKeyBlocks(
@@ -148,8 +156,8 @@ export function renderAnswerKeyBlocks(
   explanations: readonly ExplanationEntry[],
   options: AnswerKeyBlockOptions = {},
 ): ReactNode[] {
-  const { keyPrefix = '', gridTitle } = options;
-  const out = gridBlocks(rows, keyPrefix, gridTitle);
+  const { keyPrefix = '', gridTitle, look } = options;
+  const out = look ? lookGridBlocks(rows, keyPrefix) : gridBlocks(rows, keyPrefix, gridTitle);
 
   // ⚠️ 실을 것이 하나도 없으면 제목 줄도 내지 않는다 — 기출은 해설이 안 달린 문항이 흔해서,
   //    빈 '해설' 띠만 찍히면 "해설이 인쇄에서 빠졌나" 로 읽힌다.

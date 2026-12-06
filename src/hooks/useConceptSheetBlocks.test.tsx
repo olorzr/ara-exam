@@ -1,5 +1,7 @@
-import { beforeAll, describe, expect, it } from 'vitest';
-import { render } from '@testing-library/react';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { act, render } from '@testing-library/react';
+import type { BeforePaginateHandler } from './useA4Pagination';
+import { areFontsReady } from '@/lib/print/fonts-ready';
 import { A4Document } from '@/components/print';
 import { SHEET_BODY_CLASS, useConceptSheetBlocks } from './useConceptSheetBlocks';
 
@@ -33,8 +35,12 @@ beforeAll(() => {
 });
 
 /** 개념지 렌더러와 같은 구조 — 훅이 만든 블록을 A4Document 에 넘긴다 */
-function Sheet({ html }: { html: string }) {
-  const { blocks, splittable, handleBeforePaginate, handleSplitRequest } = useConceptSheetBlocks(html);
+function Sheet({ html, onFit }: { html: string; onFit?: (fontsReady: boolean) => void }) {
+  const { blocks, splittable, handleBeforePaginate: fit, handleSplitRequest } = useConceptSheetBlocks(html);
+  const handleBeforePaginate: BeforePaginateHandler = (root, width) => {
+    onFit?.(areFontsReady());
+    return fit(root, width);
+  };
   return (
     <A4Document
       blocks={blocks.map((chunk, i) => (
@@ -105,6 +111,30 @@ describe('useConceptSheetBlocks', () => {
       const headerCells = Array.from(sheet.querySelectorAll('tr')[0]?.children ?? []).map((c) => c.textContent);
       expect(headerCells).toEqual(['단어', '뜻']);
     });
+  });
+
+  it('목록의 글꼴이 다 와도 전체 상태가 받는 중으로 남으면(꺼 둔 시트의 멈춘 글꼴) 다시 재어 열 폭을 맞춘다 — `fonts.ready` 가 안 풀린다(코덱스 9R)', async () => {
+    vi.useFakeTimers();
+    try {
+      const face = { status: 'loading' };
+      const fonts = Object.assign(new EventTarget(), {
+        status: 'loading', ready: new Promise<void>(() => {}),
+        forEach: (cb: (f: unknown) => void) => [face].forEach(cb),
+      });
+      Object.defineProperty(document, 'fonts', { configurable: true, value: fonts });
+      const fits: boolean[] = [];
+      render(<Sheet html={longTable(3)} onFit={(ready) => fits.push(ready)} />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+      expect(fits.length).toBeGreaterThan(0);
+      expect(fits.every((ready) => !ready)).toBe(true);
+
+      face.status = 'loaded';
+      await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+      expect(fits.at(-1)).toBe(true);
+    } finally {
+      Reflect.deleteProperty(document, 'fonts');
+      vi.useRealTimers();
+    }
   });
 
   it('쪼갤 수 없는 병합 묶음은 축소해서 담고 렌더가 끝난다', () => {

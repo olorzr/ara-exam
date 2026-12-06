@@ -34,12 +34,23 @@ export function A4Footer({ page, total, showPageNumber = true }: A4FooterProps) 
   );
 }
 
+/**
+ * 바닥글을 갈아 끼우는 함수 — 쪽 번호와 전체 쪽 수를 받아 그 쪽의 바닥글을 돌려준다.
+ *
+ * ⚠️ 높이가 **쪽마다 같아야 한다.** 엔진은 `(1, 1)` 로 한 번 재서 모든 쪽의 본문 용량을 정한다 —
+ *    쪽 번호 자릿수나 쪽마다 다른 글 때문에 줄이 늘면 그 쪽 본문이 잘린다. 빈 값을 돌려주지도 말 것
+ *    (바닥글 자리가 0 이 되어 본문이 종이 끝까지 내려간다).
+ */
+export type A4FooterRenderer = (page: number, total: number) => ReactNode;
+
 interface A4SheetProps {
   /** 이 페이지의 헤더 (1페이지는 전체 헤더, 이후는 컴팩트 헤더) */
   header?: ReactNode;
   page: number;
   total: number;
   showPageNumber?: boolean;
+  /** 기본 바닥글(`A4Footer`) 대신 그릴 바닥글. 안 주면 예전 마크업 그대로다 */
+  footer?: A4FooterRenderer;
   /** 마지막 낱장이면 뒤에 페이지를 넘기지 않는다 (빈 장 방지) */
   isLast?: boolean;
   className?: string;
@@ -57,6 +68,7 @@ export default function A4Sheet({
   page,
   total,
   showPageNumber = true,
+  footer,
   isLast = false,
   className = '',
   children,
@@ -73,7 +85,7 @@ export default function A4Sheet({
     >
       {header ? <div className="a4-sheet__header">{header}</div> : null}
       <div className="a4-sheet__body">{children}</div>
-      <A4Footer page={page} total={total} showPageNumber={showPageNumber} />
+      {footer ? footer(page, total) : <A4Footer page={page} total={total} showPageNumber={showPageNumber} />}
     </section>
   );
 }

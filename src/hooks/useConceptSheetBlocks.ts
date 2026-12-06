@@ -11,6 +11,7 @@ import {
   measureRowHeights,
 } from '@/lib/print/table-measure';
 import type { BeforePaginateHandler, SplitRequestHandler } from './useA4Pagination';
+import { useFontsReadyStuck } from './useDocumentFontsReady';
 
 /**
  * 시트 본문 래퍼 클래스.
@@ -96,6 +97,9 @@ export function useConceptSheetBlocks(bodyHTML: string): UseConceptSheetBlocksRe
 
   // 본문이 바뀌면 렌더 중에 바로 다시 쪼갠다 (effect + setState 는 한 프레임 늦다)
   if (state.source !== bodyHTML) setState(initialState(bodyHTML));
+  // 폴백 글꼴로 맞춘 열 폭은 글꼴이 온 뒤의 측정(`fonts.ready`)이 다시 맞추는데, 크롬은 꺼 둔 시험지 디자인 시트의 멈춘
+  // 글꼴 때문에 그 약속을 영영 안 풀 수 있다 — 그 상태가 되는 순간 다시 그려져 엔진이 다시 재고 열 폭을 다시 맞춘다(코덱스 9R)
+  useFontsReadyStuck();
 
   const handleBeforePaginate = useCallback<BeforePaginateHandler>(
     (root, columnWidth) => {

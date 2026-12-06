@@ -5,10 +5,12 @@ import Link from 'next/link';
 import { ArrowLeft, BookOpen, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { COVER_LAYOUT_LABELS, type PaperCover } from '@/lib/problem-paper/cover';
+import type { PaperDesign } from '@/lib/problem-paper/paper-look';
 import type { PaperPrintLayout } from '@/lib/problem-paper/print-layout-pref';
 import type { ProblemPaper } from '@/types/problem-bank';
 import ProblemReportButton from '@/components/problem-report/ProblemReportButton';
 import PaperEditEntry from './PaperEditEntry';
+import PaperDesignToggle from './PaperDesignToggle';
 import PaperGradeSyncButton from './PaperGradeSyncButton';
 import PaperPrintLayoutToggle from './PaperPrintLayoutToggle';
 import { Badge } from '@/components/ui/badge';
@@ -40,6 +42,11 @@ interface PaperViewToolbarProps {
    * 문제지·교사용에 함께 걸린다(problem-paper/trim-works.ts).
    */
   trimWorks?: { checked: boolean; onChange: (on: boolean) => void };
+  /**
+   * 시험지 디자인 고르기(기본 · 수능형 · 내신형) — 문제지·교사용·답지에 함께 걸린다. 안 넘기면 단추를 그리지 않는다.
+   * 만들 때가 아니라 **여기서** 고른다(2026-12-05 원장 결정).
+   */
+  design?: { value: PaperDesign; onChange: (next: PaperDesign) => void };
   /** 학원 성적에 (다시) 보낸 뒤 — 보기 화면이 문제지 판을 다시 확인한다(그사이 다른 곳에서 고쳤을 수 있다) */
   onGradeSynced?: () => void;
 }
@@ -51,13 +58,13 @@ function coverLabel(cover: PaperCover | null): string {
 }
 
 /**
- * 저장된 문제지 화면 위쪽 줄 — 목록으로 · 제목 · 수정 · 보기 모드 · 표지 · 인쇄 방식 · 인쇄(오류 신고는 오른쪽 아래에 떠 있다).
+ * 저장된 문제지 화면 위쪽 줄 — 목록으로 · 제목 · 수정 · 보기 모드 · 디자인 · 표지 · 인쇄 방식 · 인쇄(오류 신고는 오른쪽 아래에 떠 있다).
  * 인쇄물에는 나가지 않는다(`data-no-print`). 수정 입구와 '성적 반영 대기' 경고는 `PaperEditEntry` 가 그린다 —
  * 학원 성적에 다시 등록하면 그 경고를 다시 묻는다(`syncRound`).
  */
 export default function PaperViewToolbar({
   paper, itemCount, mode, onModeChange, printLayout, onPrintLayoutChange,
-  cover, onCoverClick, printLabel, printDisabled, onPrint, trimWorks, onGradeSynced,
+  cover, onCoverClick, printLabel, printDisabled, onPrint, trimWorks, design, onGradeSynced,
 }: PaperViewToolbarProps) {
   const [syncRound, setSyncRound] = useState(0);
   return (
@@ -96,6 +103,12 @@ export default function PaperViewToolbar({
           </Button>
         ))}
         <span className="mx-1 h-5 w-px bg-gray-200" aria-hidden="true" />
+        {design && (
+          <>
+            <PaperDesignToggle value={design.value} onChange={design.onChange} />
+            <span className="mx-1 h-5 w-px bg-gray-200" aria-hidden="true" />
+          </>
+        )}
         <Button
           type="button" size="sm" variant={cover ? 'secondary' : 'outline'}
           onClick={onCoverClick}

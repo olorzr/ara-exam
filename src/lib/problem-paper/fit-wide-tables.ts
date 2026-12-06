@@ -145,11 +145,44 @@ function labelNeed(box: HTMLElement): number {
     + unquote(style.getPropertyValue('--pb-box-close'));
   probe.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font-size:${label.fontSize};`
     + `font-weight:${label.fontWeight};padding:${label.padding}`;
+  // 글자 사이·글꼴을 바꾼 말머리(시험지 디자인)도 같은 폭으로 잰다 — 기본 말머리는 둘 다 물려받은 값이라 그대로다
+  if (label.letterSpacing && label.letterSpacing !== 'normal') probe.style.letterSpacing = label.letterSpacing;
+  if (label.fontFamily) probe.style.fontFamily = label.fontFamily;
   box.appendChild(probe);
   const scale = rect / box.offsetWidth;
-  const need = probe.getBoundingClientRect().width / scale + (parseFloat(label.left) || 0) * 2;
+  const need = probe.getBoundingClientRect().width / scale + labelSlack(label, style);
   probe.remove();
   return need > 0 ? Math.ceil(need) : 0;
+}
+
+/**
+ * 말머리 한 줄 폭 말고 상자에 더 잡을 폭(px).
+ * - 상자 안 **흐름에 둔** 말머리(`--pb-box-label-flow: 1` — 수능형 표 칸 안·내신형 상자)는 상자의 안쪽 폭에 놓이므로 좌우
+ *   안쪽 여백·테두리와 말머리 자신의 가로 여백을 더한다(최소 폭은 테두리까지 센다). 빼면 최소 폭 상자에서 말머리가
+ *   꺾였다(코덱스 12·13·20R)
+ * - 왼쪽에 붙은 말머리는 그 거리(`left`)만큼 양옆에 둔다 — 예전 그대로. 놓임새(`position`)로 가르지 말 것: 기본 (가)
+ *   말머리는 static 인데 `left: 8px` 이 남아 그만큼 잡아 왔다(코덱스 6R)
+ * - ⚠️ 제 폭의 반만큼 왼쪽으로 당긴 말머리(`left: 50%` + `translate(-50%)`)는 가운데라 0 — 계산된 `left` 는 상자 폭의
+ *   반이라 그대로 더하면 상자 폭만큼 넓게 잡는다(코덱스 5R)
+ */
+function labelSlack(label: CSSStyleDeclaration, box: CSSStyleDeclaration): number {
+  // 표시는 상속된다 — 그 상자 안 [A] 상자처럼 말머리가 떠 있으면 예전 길로(코덱스 14R)
+  if (label.position === 'static' && box.getPropertyValue('--pb-box-label-flow').trim() === '1') {
+    const sides = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth']
+      .reduce((sum, side) => sum + (parseFloat(box[side as 'paddingLeft']) || 0), 0);
+    // 말머리 자신의 가로 여백도 — 내신형은 왼쪽으로 5px 당긴다(코덱스 20R)
+    return sides + (parseFloat(label.marginLeft) || 0) + (parseFloat(label.marginRight) || 0);
+  }
+  return pulledLeft(label.transform) ? 0 : (parseFloat(label.left) || 0) * 2;
+}
+
+/** 계산된 변환이 가로로 옮기는가(`matrix(a, b, c, d, tx, ty)`·`matrix3d(… tx, ty, tz, 1)`) */
+function pulledLeft(transform: string): boolean {
+  const match = /^matrix(3d)?\(([^)]*)\)$/.exec(transform.trim());
+  if (!match) return false;
+  const values = match[2].split(',').map((v) => parseFloat(v));
+  const tx = match[1] ? values[12] : values[4];
+  return Number.isFinite(tx) && tx < 0;
 }
 
 /** 표 안 상자들(차례가 측정용 사본과 낱장에서 같다) */

@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { AlertTriangle } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import ProblemPaperView from '@/components/problem-paper/ProblemPaperView';
 import ProblemAnswerKeyView from '@/components/problem-paper/ProblemAnswerKeyView';
 import PaperBackCoverAdvice from '@/components/problem-paper/PaperBackCoverAdvice';
+import PaperBrokenImagesNotice from '@/components/problem-paper/PaperBrokenImagesNotice';
+import PaperLookFontsPending from '@/components/problem-paper/PaperLookFontsPending';
 import PaperCoverAlerts from '@/components/problem-paper/PaperCoverAlerts';
 import PaperCoverDialog from '@/components/problem-paper/PaperCoverDialog';
 import PaperRenumberNotice from '@/components/problem-paper/PaperRenumberNotice';
@@ -16,6 +16,7 @@ import PaperStaleNotice from '@/components/problem-paper/PaperStaleNotice';
 import { PaperPrintLayoutNotice } from '@/components/problem-paper/PaperPrintLayoutToggle';
 import PaperViewToolbar, { type PaperViewMode } from '@/components/problem-paper/PaperViewToolbar';
 import { useImagesReady } from '@/hooks/useImagesReady';
+import { useLookFonts } from '@/hooks/useLookFonts';
 import { useCoverFontsReady } from '@/hooks/useCoverFontsReady';
 import { useCoverImages } from '@/hooks/useCoverImages';
 import { usePaperCover } from '@/hooks/usePaperCover';
@@ -29,6 +30,7 @@ import {
 } from '@/lib/problem-paper/blocks';
 import { adviseDropBackCover, coverWithoutBack } from '@/lib/problem-paper/booklet-advice';
 import { coverTeacherName, coverYearOf } from '@/lib/problem-paper/cover-text';
+import { lookOf } from '@/lib/problem-paper/paper-look';
 import { paperPrintLabel } from '@/lib/problem-paper/print-label';
 import { trimmableGroupCount } from '@/lib/problem-paper/trim-works';
 import { usePaperPrintPrefs } from '@/hooks/usePaperPrintPrefs';
@@ -54,10 +56,12 @@ export default function ProblemPaperViewPage() {
   /** 열어 둔 사이 다른 곳에서 고쳐졌는가 — 고쳐졌으면 옛 차례를 인쇄하지 않는다 */
   const revisionWatch = usePaperRevisionWatch(paperId, paper?.updated_at);
   const [mode, setMode] = useState<PaperViewMode>('paper');
-  // 인쇄 방식·'묻는 작품만 인쇄' 는 브라우저에 기억해 둔 값으로 시작한다
+  // 인쇄 방식·'묻는 작품만 인쇄'·시험지 디자인은 브라우저에 기억해 둔 값으로 시작한다
   const {
-    printLayout, changePrintLayout, bookletDuplex, changeBookletDuplex, trimWorks, changeTrimWorks,
+    printLayout, changePrintLayout, bookletDuplex, changeBookletDuplex, trimWorks, changeTrimWorks, design, changeDesign,
   } = usePaperPrintPrefs();
+  /** 판 + 디자인 — 쪽 수는 둘 다에 달렸다. 문서도 이 열쇠로 새로 마운트한다(아래 `key`) */
+  const edition = `${mode}:${design}`;
   const [coverOpen, setCoverOpen] = useState(false);
   const coverState = usePaperCover(paperId);
   const { cover } = coverState;
@@ -65,7 +69,7 @@ export default function ProblemPaperViewPage() {
   const [skipCover, setSkipCover] = useState(false);
   const coverUnknown = coverState.failed && !skipCover;
   /** 지금 판의 본문 쪽 수 — 중철에서 뒷표지만 빼면 딱 맞는지 가른다 */
-  const { bodyPages, handleLayout } = usePaperBodyPages(mode);
+  const { bodyPages, handleLayout } = usePaperBodyPages(edition);
   /** '그대로 두기' — 이 화면에서만 뒷표지 안내를 접는다(저장하지 않는다) */
   const [keepBackCover, setKeepBackCover] = useState(false);
   const adviseDrop = !keepBackCover && adviseDropBackCover({ printLayout, cover, coverUnknown, bodyPages });
@@ -129,8 +133,13 @@ export default function ProblemPaperViewPage() {
   // 디자인 표지는 글꼴 조각을 받기 전에 인쇄하면 표지만 대체 글꼴로 찍힌다 — 그동안 단추를 잠근다(fail-open)
   const coverYear = coverYearOf(paper?.created_at);
   const teacher = coverTeacherName(cover, creatorName);
-  const fontsReady = useCoverFontsReady(cover, { paperTitle: paper?.title ?? '', year: coverYear, teacher });
+  const coverFontsReady = useCoverFontsReady(cover, { paperTitle: paper?.title ?? '', year: coverYear, teacher });
 
+  /** 문서를 그리는 조건(아래 return 과 같다, 스타일시트 빼고) — 그린 **뒤에만** 그 판의 글꼴 조각을 기다린다(코덱스 2R) */
+  const documentShown = loaded && !!paper && !coverState.loading && !coverImages.pending && !revisionWatch.stale;
+  // 수능형·내신형 글꼴은 고른 때만 받는다 — 시트 전엔 문서를 안 그리고, 그린 판의 조각까지 기다린다(작품 잘라 찍기도 글자가 바뀐다)
+  const lookFonts = useLookFonts(lookOf(design), documentShown ? `${edition}|${trimWorks}` : null);
+  const fontsReady = lookFonts.ready && coverFontsReady;
   /** 인쇄를 막는 것들 — 그림·표지·글꼴 준비, 다른 곳에서 고쳐짐 */
   const printBlocked = (printsProblems && imagesBlocked) || coverBlocked || !fontsReady || revisionWatch.stale;
   /** 판을 확인하는 중 — 단추를 잠근다(두 번 눌러 겹쳐 돌지 않게) */
@@ -194,6 +203,7 @@ export default function ProblemPaperViewPage() {
         printDisabled={printBlocked || checked.checking}
         onPrint={() => { void handlePrint(); }}
         trimWorks={trimmable ? { checked: trimWorks, onChange: changeTrimWorks } : undefined}
+        design={{ value: design, onChange: changeDesign }}
         onGradeSynced={() => { void revisionWatch.check(); }}
       />
 
@@ -204,7 +214,7 @@ export default function ProblemPaperViewPage() {
         />
       )}
 
-      {adviseDrop && cover && (
+      {adviseDrop && lookFonts.ready && cover && (
         <PaperBackCoverAdvice
           backIsImage={cover.backKind === 'image'}
           busy={coverState.saving}
@@ -221,20 +231,7 @@ export default function ProblemPaperViewPage() {
         onRetryImage={coverImages.reload}
       />
 
-      {printsProblems && brokenCount > 0 && (
-        <div
-          className="flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
-          data-no-print
-        >
-          <AlertTriangle className="h-4 w-4" />
-          <span>
-            이미지 {brokenCount}개를 불러오지 못했어요. 지금 인쇄하면 그 문항이 빈칸으로 나갑니다.
-          </span>
-          <Button type="button" variant="outline" size="sm" onClick={images.reload}>
-            다시 시도
-          </Button>
-        </div>
-      )}
+      {printsProblems && brokenCount > 0 && <PaperBrokenImagesNotice count={brokenCount} onRetry={images.reload} />}
 
       {printsProblems && renumbered.length > 0 && (
         <PaperRenumberNotice renumbered={renumbered} acked={renumberAcked} onAck={() => setRenumberAcked(true)} />
@@ -243,13 +240,14 @@ export default function ProblemPaperViewPage() {
       {/* 다른 곳에서 고쳐졌으면 인쇄를 잠그고, Cmd/Ctrl+P 로 뽑아도 이 안내가 함께 찍힌다(sql/103 고치기, 코덱스 4R) */}
       {revisionWatch.stale && <PaperStaleNotice />}
 
-      {/* 문제지와 교사용은 같은 컴포넌트다 — `key` 로 모드마다 따로 마운트해 A4Document 가 새로 재고 쪽 수를
+      {/* 문제지와 교사용은 같은 컴포넌트다 — `key` 로 판·디자인마다 따로 마운트해 A4Document 가 새로 재고 쪽 수를
           반드시 알리게 한다(같은 인스턴스면 쪽 배정이 우연히 같을 때 알림이 안 와 뒷표지 안내가 빠진다) */}
       {/* 다른 곳에서 고쳐졌으면 문서 대신 위 안내만 — 중철 면 앞에 안내가 끼면 면 짝이 밀린다(코덱스 9R) */}
-      {printsProblems && !revisionWatch.stale && (
+      {documentShown && !lookFonts.sheetsReady && <PaperLookFontsPending />}
+      {printsProblems && lookFonts.sheetsReady && !revisionWatch.stale && (
         <ProblemPaperView
-          key={mode}
-          paper={paper} items={items} imageUrls={images.urls}
+          key={lookFonts.fallback ? `${edition}|fallback` : edition}
+          paper={paper} items={items} imageUrls={images.urls} design={design} fontFallback={lookFonts.fallback}
           showAnswers={mode === 'teacher'} trimWorks={trimWorks}
           booklet={booklet} bookletDuplex={bookletDuplex}
           cover={cover} coverImages={coverImages} coverTeacher={teacher}
@@ -257,9 +255,10 @@ export default function ProblemPaperViewPage() {
           onLayout={handleLayout}
         />
       )}
-      {mode === 'key' && !revisionWatch.stale && (
+      {mode === 'key' && lookFonts.sheetsReady && !revisionWatch.stale && (
         <ProblemAnswerKeyView
-          paper={paper} items={items}
+          key={lookFonts.fallback ? `${edition}|fallback` : edition}
+          paper={paper} items={items} design={design} fontFallback={lookFonts.fallback}
           booklet={booklet} bookletDuplex={bookletDuplex}
           cover={cover} coverImages={coverImages} coverTeacher={teacher}
           coverNotice={coverUnknown ? COVER_FETCH_FAILED_NOTICE : undefined}

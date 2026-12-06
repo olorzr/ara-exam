@@ -30,6 +30,13 @@ export interface PartMeasure {
   minChunkPx: number;
   /** 뒤 조각이 없는 자리(문항 사이 간격만 떼는 자르기)의 후보 번호 */
   emptyTailCut?: number;
+  /** 축소될 때만 쓰는 후보 번호들(`questionLastResortCuts`) — 실제 배치로 고를 때 맨 나중에 본다 */
+  lastResortCuts?: readonly number[];
+  /**
+   * 선지 묶음(`choice-group`, 디자인에서만 생긴다)이 든 문항 — 축소될 때 자를 자리를 실제 배치로 끝까지 잘라 보며 고른다(`settler`).
+   * 묶음 앞이 최후의 자리가 아니어도(발문 뒤 묶음) 그렇다(코덱스 19R)
+   */
+  grouped?: true;
 }
 
 /** 줄 높이 — 계산값이 없으면 자리 사이의 가장 작은 간격 */

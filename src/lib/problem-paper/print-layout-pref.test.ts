@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
-  readBookletDuplex, readPaperPrintLayout, readPaperTrimWorks,
-  writeBookletDuplex, writePaperPrintLayout, writePaperTrimWorks,
+  readBookletDuplex, readPaperDesign, readPaperPrintLayout, readPaperTrimWorks,
+  writeBookletDuplex, writePaperDesign, writePaperPrintLayout, writePaperTrimWorks,
 } from './print-layout-pref';
 
 /**
@@ -111,5 +111,31 @@ describe('print-layout-pref', () => {
     });
     expect(readPaperTrimWorks()).toBe(true);
     expect(() => writePaperTrimWorks(false)).not.toThrow();
+  });
+
+  it('시험지 디자인 — 처음엔 기본, 고르면 새로고침해도 남는다', () => {
+    expect(readPaperDesign()).toBe('classic');
+    writePaperDesign('exam');
+    expect(readPaperDesign()).toBe('exam');
+    expect(window.localStorage.getItem('ara-paper-design')).toBe('exam');
+    writePaperDesign('school');
+    expect(readPaperDesign()).toBe('school');
+  });
+
+  it('시험지 디자인 — 모르는 값은 읽을 때 기본, 쓸 때는 무시한다', () => {
+    window.localStorage.setItem('ara-paper-design', 'toeic');
+    expect(readPaperDesign()).toBe('classic');
+    writePaperDesign('school');
+    writePaperDesign('toeic' as never);
+    expect(readPaperDesign()).toBe('school');
+  });
+
+  it('저장소가 막혀도 시험지 디자인은 기본으로 돈다', () => {
+    setStorage({
+      getItem: () => { throw new Error('blocked'); },
+      setItem: () => { throw new Error('blocked'); },
+    });
+    expect(readPaperDesign()).toBe('classic');
+    expect(() => writePaperDesign('exam')).not.toThrow();
   });
 });

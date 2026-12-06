@@ -1,0 +1,259 @@
+/*
+ * 내신형 디자인 (`.pb-look--school`) — 값 · 쪽 테두리 · 표 머리 · 둘째 쪽 머리 · 바닥글 · 안내 상자 · < 보 기 > 말머리.
+ * 뼈대(문항·선지·교사용)는 paper-look.css, 답지는 paper-look-key.css.
+ *
+ * 글꼴: 나눔고딕 한 벌 — 이 디자인을 골랐을 때만 받는다(hooks/useLookFonts.ts).
+ * ⚠️ 아래 변수의 번호 칸·선지 값은 lib/problem-paper/paper-look.ts 의 `LOOK_METRICS.school` 과 같은 값이다
+ *    — styles/paper-look.test.ts 가 대조한다.
+ *
+ * 쪽 테두리(2px)는 **세 조각**이다 — 본문 폭(679.7px)을 바꾸지 않으려고 각 조각을 좌우로 16px 내민다:
+ *   ① 머리 래퍼(윗변 + 옆선)  ② 낱장의 본문 칸(옆선: 내민 16px = 선 2px + 안쪽 14px)  ③ 바닥글의 닫는 띠(옆선 + 아랫변)
+ * ⚠️ 세 조각의 내민 폭(16px)·선 굵기(2px)가 같아야 선이 이어진다. ② 의 `2px + 14px = 16px` 을 깨면 본문 폭이 달라져
+ *    잰 줄바꿈(측정 컨테이너는 `.a4-sheet` 가 아니라 이 규칙을 안 받는다)과 그린 줄바꿈이 갈린다.
+ */
+
+.pb-look--school {
+  --pb-look-ink: #111;
+  --pb-look-src: #555;
+  --pb-look-sub: #444;
+  --pb-look-answer: #0b72b9;
+  --pb-look-body-font: 'Nanum Gothic', 'Nanum Barun Gothic YetHangul', 'Pretendard Variable', Pretendard, sans-serif;
+  --pb-look-label-font: 'Nanum Gothic', 'Nanum Barun Gothic YetHangul', 'Pretendard Variable', Pretendard, sans-serif;
+  --pb-look-base-size: 13px;
+  --pb-look-base-lh: 1.65;
+  --pb-look-num-w: 15px;
+  --pb-look-num-w2: 22px;
+  --pb-look-num-w3: 30px;
+  --pb-look-num-gap: 5px;
+  --pb-look-num-weight: 800;
+  --pb-look-stem-size: 14px;
+  --pb-look-stem-weight: 400;
+  --pb-look-stem-lh: 1.6;
+  --pb-look-src-weight: 400;
+  --pb-look-src-gap: 3px;
+  --pb-look-choice-size: 13.5px;
+  --pb-look-choice-gap: 2px;
+  --pb-look-choice-top: 7px;
+  --pb-look-glyph-w: 15px;
+  --pb-look-glyph-gap: 6px;
+  --pb-look-answer-top: 10px;
+  --pb-look-answer-pad: 6px;
+  --pb-look-answer-weight: 800;
+  --pb-look-divider-style: dashed;
+  --pb-look-th-bg: #e8e8e8;
+  --pb-look-head-weight: 800;
+  --pb-look-head-ls: 1px;
+  --pb-look-key-num-size: 15px;
+  --pb-look-key-num-w: 22px;
+  --pb-look-key-body-size: 12.5px;
+}
+
+/* 시간 상한 안에 디자인 글꼴을 다 못 받았을 때 — 문서 전체를 기기 글꼴 한 벌로(수능형 대체 글꼴 규칙의 설명 참고) */
+.pb-look--school.pb-look--fallback:not(.a4-sheet--cover),
+.pb-look--school.pb-look--fallback:not(.a4-sheet--cover) :not(.yet-hangul, .yet-hangul-serif, .yet-hangul *, .yet-hangul-serif *) {
+  font-family: 'Nanum Barun Gothic YetHangul', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif !important;
+  /* 가상 요소(말머리·번호 등)는 위 선택자에 안 걸리고 글꼴 변수를 쓴다 — 변수도 같은 한 벌로 */
+  --pb-look-body-font: 'Nanum Barun Gothic YetHangul', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif;
+  --pb-look-label-font: 'Nanum Barun Gothic YetHangul', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', sans-serif;
+}
+/* 문항 사이 — 시안대로 촘촘하게(2026-12-05 원장 결정) */
+.pb-sheet.pb-look--school { --pb-q-gap: 22px; }
+
+/* 출처 줄은 단의 왼쪽 끝에서 시작한다(시안) */
+.pb-look--school .pb-q__source { padding-left: 0; }
+
+/* ── 쪽 테두리 ② — 낱장의 본문 칸 ─────────────────── */
+
+.a4-sheet.pb-look--school > .a4-sheet__body {
+  margin: 0 -16px;
+  border-left: 2px solid var(--pb-look-ink);
+  border-right: 2px solid var(--pb-look-ink);
+  padding: 0 14px;
+}
+
+/* ── < 보 기 > — 말머리를 상자 안 왼쪽 위에 ───────────── */
+
+.pb-look--school blockquote:is([data-box^='보기'], [data-box^='자료'], [data-box^='조건']) {
+  --pb-box-open: '<';
+  --pb-box-close: '>';
+  --pb-box-label-flow: 1;
+  border-color: var(--pb-look-ink);
+  padding-top: 5px;
+  padding-right: 12px;
+  padding-bottom: 8px;
+  padding-left: 12px;
+  margin-top: 9px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.pb-look--school blockquote:is([data-box^='보기'], [data-box^='자료'], [data-box^='조건'])::before {
+  position: static;
+  display: block;
+  transform: none;
+  background: transparent;
+  padding: 0;
+  margin: 0 0 1px -5px;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 4px;
+}
+/*
+ * 발문 속 상자는 번호 칸까지 당겨 단 폭 전체를 쓴다(시안). 번호 칸 폭이 변수라 음수 왼쪽 여백으로 당긴다.
+ * 발문이 상자로 시작하는 문항(`pb-q--boxlead`, PaperQuestion)은 당기지 않는다 — 번호와 상자 선이 겹친다.
+ * 조각마다 같은 규칙이 걸려 쪼갠 상자의 옆선이 이어진다.
+ */
+.pb-look--school .pb-q:not(.pb-q--boxlead) .pb-q__stem > .pb-q__unit
+  > blockquote:is([data-box^='보기'], [data-box^='자료'], [data-box^='조건']) {
+  margin-left: calc(-1 * var(--pb-look-indent));
+}
+
+/* ── 쪽 테두리 ① — 첫 쪽 표 머리 ──────────────────── */
+
+:where(.pb-look--school) .pb-look-sh,
+:where(.pb-look--school) .pb-look-sr {
+  margin: 0 -16px;
+  border: 2px solid var(--pb-look-ink);
+  border-bottom: 0;
+  color: var(--pb-look-ink);
+}
+:where(.pb-look--school) .pb-look-sh { padding-bottom: 14px; }
+:where(.pb-look--school) .pb-look-sh__grid {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr) 54px 118px 86px 152px;
+  grid-template-rows: repeat(2, minmax(29px, auto));
+  font-size: 13px;
+  line-height: 1.3;
+}
+:where(.pb-look--school) .pb-look-sh__cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  border-right: 1px solid var(--pb-look-ink);
+  border-bottom: 1px solid var(--pb-look-ink);
+  padding: 2px 4px;
+  text-align: center;
+  white-space: nowrap;
+}
+:where(.pb-look--school) .pb-look-sh__cell--head { font-weight: 800; }
+:where(.pb-look--school) .pb-look-sh__cell--end { border-right: 0; }
+:where(.pb-look--school) .pb-look-sh__logo {
+  grid-row: span 2;
+  padding: 0;
+}
+:where(.pb-look--school) .pb-look-sh__logo img {
+  width: 50px;
+  height: 50px;
+  object-fit: contain;
+}
+:where(.pb-look--school) .pb-look-sh__title {
+  margin: 0;
+  font-weight: 800;
+}
+/* 가장 작은 글자로도 한 줄에 안 드는 제목만 줄을 바꾼다(look-title-fit.ts 의 `wide`) */
+:where(.pb-look--school) .pb-look-sh__title--wide {
+  white-space: normal;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+:where(.pb-look--school) .pb-look-sh__range { gap: 8px; }
+:where(.pb-look--school) .pb-look-sh__date {
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 700;
+}
+:where(.pb-look--school) .pb-look-sh__edition { font-weight: 800; }
+:where(.pb-look--school) .pb-look-sh--teacher .pb-look-sh__edition { color: var(--pb-look-answer); }
+
+/* ── 둘째 쪽부터의 머리 ───────────────────────────── */
+
+:where(.pb-look--school) .pb-look-sr { padding-bottom: 12px; }
+:where(.pb-look--school) .pb-look-sr__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  border-bottom: 1px solid var(--pb-look-ink);
+  padding: 8px 16px 3px;
+}
+:where(.pb-look--school) .pb-look-sr__title {
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+:where(.pb-look--school) .pb-look-sr__org {
+  flex: none;
+  font-size: 11px;
+  color: var(--pb-look-sub);
+  white-space: nowrap;
+}
+
+/* ── 쪽 테두리 ③ + 바닥 줄 — 높이는 쪽마다 같다 ───────── */
+
+:where(.pb-look--school) .pb-look-sf {
+  flex: none;
+  color: var(--pb-look-ink);
+}
+:where(.pb-look--school) .pb-look-sf__close {
+  margin: 0 -16px;
+  border: 2px solid var(--pb-look-ink);
+  border-top: 0;
+  padding: 0 16px 8px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+/* 교사용·답지 — 글 없는 얇은 띠 */
+:where(.pb-look--school) .pb-look-sf__close--plain {
+  height: 10px;
+  padding: 0;
+}
+:where(.pb-look--school) .pb-look-sf__line {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--pb-look-sub);
+  white-space: nowrap;
+}
+:where(.pb-look--school) .pb-look-sf__page {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--pb-look-ink);
+}
+:where(.pb-look--school) .pb-look-sf__count { justify-self: end; }
+
+/* ── 안내 상자(학생용 첫 블록) — 아래 띄움은 래퍼의 padding ── */
+
+:where(.pb-look--school) .pb-look-notice--school { padding-bottom: 20px; }
+:where(.pb-look--school) .pb-look-notice--school .pb-look-notice__inner {
+  border: 1.5px solid var(--pb-look-ink);
+  font-size: 12px;
+  line-height: 1.55;
+}
+:where(.pb-look--school) .pb-look-notice__row {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) minmax(0, 1fr);
+  border-bottom: 1px solid var(--pb-look-ink);
+  text-align: center;
+}
+:where(.pb-look--school) .pb-look-notice__head,
+:where(.pb-look--school) .pb-look-notice__cell {
+  min-width: 0;
+  padding: 4px 2px;
+  overflow-wrap: anywhere;
+}
+:where(.pb-look--school) .pb-look-notice__head {
+  border-right: 1px solid var(--pb-look-ink);
+  background: var(--pb-look-th-bg);
+  font-weight: 700;
+}
+:where(.pb-look--school) .pb-look-notice--school .pb-look-notice__lines { padding: 5px 8px; }

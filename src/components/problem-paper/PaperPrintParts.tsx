@@ -1,7 +1,8 @@
 'use client';
 
 import { sourceLabelWithNumber } from '@/lib/problem-bank/source-label';
-import { explanationHtml, formatAnswer, splitsExplanation } from '@/lib/problem-paper/answers';
+import { answerStyle, explanationHtml, formatAnswer, splitsExplanation } from '@/lib/problem-paper/answers';
+import { fillChoiceGlyphs, type PaperLook } from '@/lib/problem-paper/paper-look';
 import { yetHangulClass } from '@/lib/yet-hangul';
 import type { PaperItemSnapshot, PaperSettings } from '@/types/problem-bank';
 
@@ -82,9 +83,14 @@ export function QuestionSource({
  *    담으면 한 쪽을 넘기는 순간 인쇄 엔진이 **문항·선지·답까지 통째로 축소**해 찍는다
  *    (코덱스 정지 리뷰). 긴 해설은 `blocks.ts` 가 문단 단위 블록으로 갈라 흘려 보낸다 —
  *    **판정은 두 곳이 같은 `splitsExplanation`** 을 쓴다(갈리면 두 번 찍히거나 사라진다).
+ *
+ * `look`(수능형·내신형)을 주면 선지 기호 정답을 채운 기호로 적는다('정답 ❸' — 정답 선지의 채운 기호와 같은 모양).
+ * 마크업은 같다 — 안 주면 글자 그대로 예전과 같다.
  */
-export function TeacherAnswer({ snapshot }: { snapshot: PaperItemSnapshot }) {
-  const answer = formatAnswer(snapshot.question_type, snapshot.answer, snapshot.choices.length);
+export function TeacherAnswer({ snapshot, look }: { snapshot: PaperItemSnapshot; look?: PaperLook }) {
+  const formatted = formatAnswer(snapshot.question_type, snapshot.answer, snapshot.choices.length);
+  const isChoice = answerStyle(snapshot.question_type, snapshot.answer, snapshot.choices.length) === 'choice';
+  const answer = look && isChoice ? fillChoiceGlyphs(formatted) : formatted;
   // ⚠️ 판정도 그릴 것도 **정화한 값** 기준이다 — 날글자로 재면 지워질 태그만 든 해설을
   //    '길다' 고 보고 갈라낸 뒤 그릴 것이 없어진다(코덱스 정지 리뷰 2R)
   const explanation = splitsExplanation(snapshot.explanation_html)

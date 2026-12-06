@@ -1,0 +1,248 @@
+/*
+ * 문제지 보기 화면에서 고르는 시험지 디자인 — 공통 뼈대 (수능형·내신형이 같이 쓴다).
+ *
+ * 범위는 `.pb-look`(낱장·측정 컨테이너에 붙는다, lib/problem-paper/paper-look.ts 의 `lookClassName`) 안뿐이다 —
+ * 기본 디자인·책 내지·O,X·프린트 문답은 이 클래스가 없어 한 줄도 걸리지 않는다. 디자인마다 다른 값은 CSS 변수로
+ * 받는다(paper-look-exam.css · paper-look-school.css). 머리글·바닥글·안내·답지 표는 그 두 파일에 있다.
+ *
+ * 지킬 것 (설계 검증, CLAUDE.md '시험지 디자인' 항목):
+ *  - ⚠️ 이 파일들은 globals.css 에서 problem-paper.css **뒤에** 불러온다 — 같은 특이도의 규칙을 차례로 이긴다.
+ *    globals.css 본문의 규칙(`.q-num`·`.section-bar`·`.mc-sheet-break`)은 더 뒤라서 특이도(범위 클래스)로 이긴다
+ *  - ⚠️ 문항 사이 간격은 `--pb-q-gap` 만 바꾼다(여백은 padding — 인쇄 엔진이 블록 높이를 잰다)
+ *  - ⚠️ 상자 규칙은 특이도 (0,2,1) 을 넘기지 않는다 — 쪼갠 조각 규칙 (0,3,1) 이 이겨야 조각마다 윗선·말머리가
+ *    되살아나지 않는다(problem-paper.css 의 `.pb-box-part`). 새 말머리 모양은 보기·자료·조건만((가)·[A] 는 그대로)
+ *  - ⚠️ 글꼴은 범위 뿌리에만 건다. 옛한글 블록(`.yet-hangul*`)은 제 글꼴을 그대로 쓴다(대체 글꼴 문서만 예외 — 아래)
+ *  - ⚠️ 번호 칸 폭과 들여쓰기 변수는 **문항 뿌리(`.pb-q`)에서 다시 선언**한다 — `var()` 는 선언한 요소에서 풀려
+ *    물려지므로, 뿌리에만 두면 두·세 자리 번호(`pb-q--d2`·`--d3`)가 폭을 바꿔도 들여쓰기가 안 따라온다
+ *  - ⚠️ 단위 래퍼(`.pb-q__unit`)에 `flow-root` 금지 · 좁은 칸은 `min-width: 0` + `overflow-wrap: anywhere`
+ *  - ⚠️ 뿌리의 글꼴·크기·색은 표지 낱장(`.a4-sheet--cover`)을 뺀다 — 표지도 같은 className 을 받는다
+ */
+
+/* ── 범위 뿌리 ───────────────────────────────────── */
+
+/* 표지 낱장도 같은 className 을 받는다(A4CoverSheet) — 표지는 제 글꼴·크기를 쓰므로 뺀다 */
+.pb-sheet.pb-look:not(.a4-sheet--cover) {
+  color: var(--pb-look-ink);
+  font-family: var(--pb-look-body-font);
+  font-size: var(--pb-look-base-size);
+  line-height: var(--pb-look-base-lh);
+  /* 한글은 낱말 단위로 꺾는다(시안 그대로). 긴 글자열은 `.pb-sheet` 의 overflow-wrap 이 꺾는다 */
+  word-break: keep-all;
+  --pb-look-indent: calc(var(--pb-look-num-w) + var(--pb-look-num-gap));
+}
+
+.pb-look .pb-q,
+.pb-look .pb-q__explanation--part {
+  --pb-look-indent: calc(var(--pb-look-num-w) + var(--pb-look-num-gap));
+}
+.pb-look .pb-q--d2 { --pb-look-num-w: var(--pb-look-num-w2); }
+.pb-look .pb-q--d3 { --pb-look-num-w: var(--pb-look-num-w3); }
+
+/* 대체 글꼴 문서의 옛한글 블록 — 전역 스택(globals.css)은 큰 얼굴을 못 받으면 현대 음절이 CDN 의 Pretendard 로 떨어져
+   늦게 오면 자른 자리가 바뀐다(코덱스 12R). 같은 출처 글꼴 다음은 기기 글꼴로 — 나머지는 디자인 파일의 대체 글꼴 규칙 */
+.pb-look.pb-look--fallback:not(.a4-sheet--cover) .yet-hangul {
+  font-family: 'Nanum Barun Gothic YetHangul Text', 'Nanum Barun Gothic YetHangul', 'Apple SD Gothic Neo', 'Malgun Gothic',
+    'Noto Sans CJK KR', sans-serif !important;
+}
+.pb-look.pb-look--fallback:not(.a4-sheet--cover) .yet-hangul-serif {
+  font-family: 'Nanum Myeongjo YetHangul', 'Nanum Barun Gothic YetHangul Text', 'Nanum Barun Gothic YetHangul', AppleMyungjo,
+    Batang, 'Noto Serif CJK KR', serif !important;
+}
+
+/* 단 구분선 — 색·모양만 덮는다(자리·폭은 엔진 값 그대로) */
+.pb-look .a4-col--divided::before {
+  border-left-color: var(--pb-look-ink);
+  border-left-style: var(--pb-look-divider-style);
+}
+
+.pb-look u { text-underline-offset: 3px; }
+
+/* ── 문항 ─────────────────────────────────────────── */
+
+.pb-look .pb-q__head {
+  gap: var(--pb-look-num-gap);
+  line-height: var(--pb-look-stem-lh);
+}
+.pb-look .q-num {
+  width: auto;
+  min-width: var(--pb-look-num-w);
+  text-align: left;
+  white-space: nowrap;
+  color: var(--pb-look-ink);
+  font-family: var(--pb-look-label-font);
+  font-size: var(--pb-look-stem-size);
+  font-weight: var(--pb-look-num-weight);
+}
+.pb-look .pb-q__stem {
+  font-size: var(--pb-look-stem-size);
+  font-weight: var(--pb-look-stem-weight);
+}
+.pb-look .pb-q__source {
+  font-family: var(--pb-look-label-font);
+  font-size: 11px;
+  font-weight: var(--pb-look-src-weight);
+  line-height: 1.4;
+  color: var(--pb-look-src);
+  margin-bottom: var(--pb-look-src-gap);
+}
+
+/* 지문 머리글·틀 — 먹색 한 벌 */
+.pb-look .pb-passage-header {
+  font-family: var(--pb-look-label-font);
+  font-size: var(--pb-look-choice-size);
+  color: var(--pb-look-ink);
+}
+.pb-look .pb-passage-part { border-color: var(--pb-look-ink); }
+.pb-look blockquote:not([data-box]) { border-color: var(--pb-look-ink); }
+/* 흐름 안 말머리 표시(`--pb-box-label-flow`)는 그 규칙을 직접 받는 상자에만 — 사용자 정의 속성은 물려받아, 〈보기〉 안
+   (가) 상자도 1 을 받아 떠 있는 말머리 몫(left 8px × 2)이 답지 표 칸 최소 폭에서 빠졌다(코덱스 마지막 라운드) */
+:where(.pb-look) blockquote[data-box] { --pb-box-label-flow: 0; }
+.pb-look th,
+.pb-look td { border-color: var(--pb-look-ink); }
+
+/* ── 선지 ─────────────────────────────────────────── */
+
+.pb-look .pb-q__choices {
+  gap: var(--pb-look-choice-gap);
+  padding-left: var(--pb-look-indent);
+  margin-top: var(--pb-look-choice-top);
+}
+.pb-look .pb-q__choice {
+  display: flex;
+  align-items: baseline;
+  gap: var(--pb-look-glyph-gap);
+  min-width: 0;
+  font-size: var(--pb-look-choice-size);
+  line-height: 1.6;
+  color: var(--pb-look-ink);
+}
+/* 선지 글 — 기호 칸 바로 뒤. 칸보다 긴 글이 줄어들 수 있어야 단 밖으로 밀지 않는다 */
+.pb-look .pb-q__choice-glyph + span { min-width: 0; }
+.pb-look .pb-q__choice-glyph {
+  flex: none;
+  min-width: var(--pb-look-glyph-w);
+  margin-right: 0;
+  color: inherit;
+  font-family: var(--pb-look-label-font);
+  font-weight: 400;
+}
+
+/* 한 줄 선지 — 판정은 단위를 만들 때 한다(choice-layout.ts). 어림이 틀려도 줄을 바꿔 단 안에 든다 */
+.pb-look .pb-q__choices--row {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 8px;
+}
+.pb-look .pb-q__choices--row > .pb-q__choice {
+  /* 한 선지가 단보다 길면(어림이 모자란 드문 경우) 단 안에서 꺾는다 — 줄에 둘 이상이면 늘 들어가 꺾이지 않는다(코덱스 1R) */
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+/* 선지가 셋 이하면 양 끝으로 벌리지 않는다 — 둘뿐인 선지가 단의 양 끝에 떨어진다 */
+.pb-look .pb-q__choices--row:not(:has(> :nth-child(4))) {
+  justify-content: flex-start;
+  column-gap: 32px;
+}
+/* 세 칸 선지(수능형) — 칸 수·틈은 choice-layout.ts 의 CHOICE_GRID_COLUMNS·CHOICE_GRID_GAP_PX 와 같은 값 */
+.pb-look .pb-q__choices--grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 8px;
+  row-gap: var(--pb-look-choice-gap);
+}
+
+/* 표 선지 */
+.pb-look .pb-q__paired-choices {
+  margin-top: var(--pb-look-choice-top);
+  margin-left: var(--pb-look-indent);
+}
+.pb-look .pb-q__paired-choices :is(th, td) { font-size: var(--pb-look-choice-size); }
+.pb-look .pb-q__lines { padding-left: var(--pb-look-indent); }
+
+/* ── 교사용 — 정답 선지 · 답 줄 · 해설 ──────────────── */
+
+/* 색만으로 알리지 않는다: 채운 기호(❸) + '정답' 꼬리표가 함께 찍힌다(PaperQuestion) */
+.pb-look .pb-q__choice--answer {
+  background: transparent;
+  border-radius: 0;
+  font-weight: 800;
+  color: var(--pb-look-answer);
+}
+.pb-look .pb-q__choice--answer .pb-q__choice-glyph { font-weight: 800; }
+.pb-look .pb-q__choice-answer-mark {
+  flex: none;
+  /* 선지 글과의 틈(6px)을 4px 로 — choice-layout.ts 의 꼬리표 폭 어림(36px)과 같은 값이 되게 */
+  margin-left: -2px;
+  border: 1px solid var(--pb-look-answer);
+  padding: 2px 4px;
+  font-family: var(--pb-look-label-font);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 1px;
+  color: var(--pb-look-answer);
+  white-space: nowrap;
+}
+.pb-look .pb-q__paired-choices .pb-q__choice-answer-mark { margin-left: 4px; }
+
+.pb-look .pb-q__answer {
+  margin-top: var(--pb-look-answer-top);
+  margin-left: var(--pb-look-indent);
+  border-top: 1px dashed var(--pb-look-answer);
+  padding: var(--pb-look-answer-pad) 0 0;
+  font-family: var(--pb-look-label-font);
+  font-size: 12.5px;
+  font-weight: var(--pb-look-answer-weight);
+  line-height: 1.6;
+  color: var(--pb-look-answer);
+}
+.pb-look .pb-q__answer-label { color: inherit; }
+.pb-look .pb-q__explanation {
+  padding-left: var(--pb-look-indent);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--pb-look-answer);
+}
+.pb-look .pb-q__explanation-label {
+  font-family: var(--pb-look-label-font);
+  color: inherit;
+}
+
+/* ── 본문 안의 띠 — OMR 답안지 구분 줄 ───────────────── */
+
+.pb-look .section-bar {
+  border-radius: 0;
+  background: transparent;
+  padding: 4px 0;
+  font-family: var(--pb-look-label-font);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--pb-look-ink);
+}
+.pb-look .mc-sheet-break {
+  border-top-color: var(--pb-look-ink);
+  border-bottom-color: var(--pb-look-ink);
+}
+
+/*
+ * 머리글 제목은 줄 수에 상한을 둔다 — 제목 칸 길이 제한이 없어 아주 긴 제목이 첫 쪽을 다 차지하면 본문 칸이 모자라
+ * 쪼개기가 서고 표지·중철 배치가 빠졌다(코덱스 21R). 첫 쪽 내신형 표 칸만 좁아 3줄, 나머지는 2줄, 넘치면 '…'
+ */
+:where(.pb-look) .pb-look-title-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  min-width: 0;
+  overflow: hidden;
+}
+:where(.pb-look) .pb-look-sh__title .pb-look-title-text { -webkit-line-clamp: 3; }
+
+/* ── 안내(학생용 첫 블록) — 틀만. 값은 디자인 파일 ────── */
+
+:where(.pb-look) .pb-look-notice__line {
+  display: flex;
+  gap: 4px;
+}
+:where(.pb-look) .pb-look-notice__line > span { min-width: 0; overflow-wrap: anywhere; }
+:where(.pb-look) .pb-look-notice__bullet { flex: none; }

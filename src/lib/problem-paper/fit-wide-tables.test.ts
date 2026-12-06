@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fitWideTables, type MeasuredTable } from './fit-wide-tables';
 
 /**
@@ -118,5 +118,76 @@ describe('fitWideTables', () => {
     sizedTable(table, 270);
     fitWideTables(root);
     expect(table.style.zoom).toBe('');
+  });
+
+  describe('칸 안 상자 말머리 몫', () => {
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    /** 칸 안 〈보기〉 상자 하나 — 말머리의 계산된 모양을 손으로 준다(jsdom 은 `::before` 를 계산하지 않는다) */
+    function boxedTable(label: Partial<CSSStyleDeclaration>, styleBox?: (box: HTMLElement) => void): HTMLElement {
+      const root = document.createElement('div');
+      root.innerHTML = '<div id="a"><table id="t"><tr><td><blockquote data-box="보기">글</blockquote></td></tr></table></div>';
+      sizedParent(root.querySelector('#a')!, 280);
+      sizedTable(root.querySelector<HTMLElement>('#t')!, 200);
+      const box = root.querySelector<HTMLElement>('blockquote')!;
+      sizedParent(box, 200);
+      styleBox?.(box);
+      const real = window.getComputedStyle.bind(window);
+      vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+        if (el !== box || pseudo !== '::before') return real(el, pseudo);
+        return { content: '"보기"', fontSize: '13px', fontWeight: '500', padding: '0px', fontFamily: '', ...label } as CSSStyleDeclaration;
+      });
+      // 잰 글자 폭 — 글자 사이를 벌렸으면 그만큼 넓다
+      vi.spyOn(HTMLSpanElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLSpanElement) {
+        return { width: this.style.letterSpacing === '6px' ? 90 : 60 } as DOMRect;
+      });
+      fitWideTables(root);
+      return box;
+    }
+
+    it('왼쪽에 붙은 말머리는 그 거리를 양옆에 둔다 — 기본 디자인 그대로', () => {
+      const box = boxedTable({ position: 'absolute', left: '8px', transform: 'matrix(1, 0, 0, 1, 0, -10)' });
+      expect(box.style.minWidth).toBe('76px');
+    });
+
+    it('가운데 둔 말머리(수능형)는 상자 폭의 반인 left 를 더하지 않고, 벌린 글자 사이까지 잰다(코덱스 5R)', () => {
+      const box = boxedTable({
+        position: 'absolute', left: '100px', transform: 'matrix(1, 0, 0, 1, -45, -10)', letterSpacing: '6px',
+      });
+      expect(box.style.minWidth).toBe('90px');
+    });
+
+    it('상자 안 흐름에 둔 말머리(수능형 표 칸)는 상자 안쪽 여백·테두리까지 잡는다 — 최소 폭 상자에서 꺾이지 않게(코덱스 12·13R)', () => {
+      const box = boxedTable({ position: 'static', left: 'auto', transform: 'none', letterSpacing: '6px' }, (el) => {
+        el.style.setProperty('--pb-box-label-flow', '1');
+        el.style.padding = '6px 14px 10px';
+        el.style.borderLeft = '1.5px solid';
+        el.style.borderRight = '1.5px solid';
+      });
+      expect(box.style.minWidth).toBe(`${90 + 14 * 2 + 3}px`);
+    });
+
+    it('흐름 안 말머리의 가로 여백도 센다 — 내신형은 왼쪽으로 5px 당긴다(코덱스 20R)', () => {
+      const box = boxedTable({ position: 'static', left: '8px', transform: 'none', marginLeft: '-5px', letterSpacing: '6px' }, (el) => {
+        el.style.setProperty('--pb-box-label-flow', '1');
+        el.style.padding = '5px 12px 8px';
+        el.style.borderLeft = '1px solid';
+        el.style.borderRight = '1px solid';
+      });
+      expect(box.style.minWidth).toBe(`${90 + 12 * 2 + 2 - 5}px`);
+    });
+
+    it('흐름 표시를 물려받은 안쪽 상자도 말머리가 떠 있으면 예전처럼 잰다 — 〈보기〉 안 [A](코덱스 14R)', () => {
+      const box = boxedTable({ position: 'absolute', left: '8px', transform: 'matrix(1, 0, 0, 1, 0, -10)' }, (el) => {
+        el.style.setProperty('--pb-box-label-flow', '1');
+        el.style.padding = '6px 14px 10px';
+      });
+      expect(box.style.minWidth).toBe('76px');
+    });
+
+    it('놓임새가 static 이어도 남은 left 는 예전처럼 양옆에 둔다 — 기본 (가) 말머리(코덱스 6R)', () => {
+      const box = boxedTable({ position: 'static', left: '8px', transform: 'none' });
+      expect(box.style.minWidth).toBe('76px');
+    });
   });
 });

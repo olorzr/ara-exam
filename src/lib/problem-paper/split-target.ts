@@ -2,7 +2,7 @@ import type { PaperBlock, PaperProblemBlock, PassagePartBlock } from './blocks';
 import { cutCandidatesOf, cutParagraph, isSplittablePartHtml, paragraphOf, partSignature } from './part-cuts';
 import { measurePart, type PartMeasure } from './part-measure';
 import { chunkPartBlocks } from './part-split-plan';
-import { questionCuts, type QuestionRange, type QuestionUnit } from './question-units';
+import { questionCuts, questionLastResortCuts, type QuestionRange, type QuestionUnit } from './question-units';
 
 /**
  * 블록 종류마다 재는 법과 자르는 법 — 언제 어디서 자를지(part-split-plan.ts)는 종류를 모른다.
@@ -32,7 +32,7 @@ function rangeOf(block: PaperProblemBlock): QuestionRange {
  */
 export function questionCutsOf(block: PaperProblemBlock): number[] {
   const range = rangeOf(block);
-  const cuts = questionCuts(block.units, range);
+  const cuts = [...questionLastResortCuts(block.units, range), ...questionCuts(block.units, range)];
   return range.to === block.units.length && !block.tight ? [...cuts, range.to] : cuts;
 }
 
@@ -89,6 +89,15 @@ function measureQuestion(blockEl: HTMLElement, block: PaperProblemBlock): PartMe
   const paddingTop = px(getComputedStyle(question).paddingTop);
   const totalHeight = endOf(range.to - 1) - box.top;
   const cuts = questionCutsOf(block);
+  const lastResort = questionLastResortCuts(block.units, range);
+  // 뒤 조각 맨 위의 여백. 선지 묶음(디자인에서만 생긴다) 앞은 그 위 여백이 이미 높이 차(끝 − 자른 자리)에 들어 있어
+  // 그만큼 뺀다 — 두 번 세면 두 조각이 들어가는 문항도 통째로 줄었다(코덱스 18R). 기본 디자인 단위는 예전 그대로
+  const continuationTopAt = (k: number) => {
+    const top = paddingTop + marginAbove(elementOf(k), block.units[k]);
+    if (block.units[k].kind !== 'choice-group') return top;
+    const counted = elementOf(k).getBoundingClientRect().top - endOf(k - 1);
+    return Math.max(0, top - Math.max(0, counted));
+  };
 
   return {
     prefixHeights: cuts.map((k) => endOf(k - 1) - box.top),
@@ -96,9 +105,11 @@ function measureQuestion(blockEl: HTMLElement, block: PaperProblemBlock): PartMe
     topChrome: 0,
     bottomChrome: Math.max(0, box.height - totalHeight),
     lineHeight: 0,
-    continuationTop: cuts.map((k) => (k < range.to ? paddingTop + marginAbove(elementOf(k), block.units[k]) : 0)),
+    continuationTop: cuts.map((k) => (k < range.to ? continuationTopAt(k) : 0)),
     minChunkPx: 0,
     ...(cuts.at(-1) === range.to ? { emptyTailCut: cuts.length - 1 } : {}),
+    ...(lastResort.length > 0 ? { lastResortCuts: lastResort.map((unit) => cuts.indexOf(unit)) } : {}),
+    ...(block.units.slice(range.from, range.to).some((unit) => unit.kind === 'choice-group') ? { grouped: true as const } : {}),
   };
 }
 

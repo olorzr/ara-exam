@@ -1,7 +1,14 @@
-import { paginate, type BreakBefore, type PaginateInput, type SplitRequest } from '@/lib/print/paginate';
+import type { PaginateInput } from '@/lib/print/paginate';
 import type { PassagePartBlock } from './blocks';
 import { narrowBoxPart } from './box-parts';
 import type { PartMeasure } from './part-measure';
+import { extentOf, segmentHeight, WHOLE_SEGMENT, type PartSegment } from './part-segment';
+import {
+  layoutOrder, mayAllFit, place, ROUND_SETTLE_BUDGET, settler, withCut, type Plan, type SettleBudget,
+} from './part-split-search';
+
+export { segmentHeight, WHOLE_SEGMENT, type PartSegment } from './part-segment';
+export { layoutOrder } from './part-split-search';
 
 /**
  * 지문 문단·문항을 어디서 자를지 정한다 (순수 함수 — 테스트의 중심). 재는 값(`PartMeasure`)만 다르고 계획은 하나다.
@@ -22,39 +29,6 @@ export const SPLIT_SAFETY_PX = 2;
 /** 한 라운드에 자르는 횟수의 안전 상한 — 진짜 종료 조건은 '자를수록 구간이 줄어든다' 이다 */
 export const MAX_ROUND_CUTS = 2000;
 
-/** 문단의 한 구간 — 자르기 후보 번호로 잰다. `from` 이 -1 이면 문단 처음, `to` 가 후보 수 이상이면 문단 끝 */
-export interface PartSegment {
-  from: number;
-  to: number;
-}
-
-/** 아직 자르지 않은 문단 전체 */
-export const WHOLE_SEGMENT: PartSegment = { from: -1, to: Number.POSITIVE_INFINITY };
-
-/** 구간의 시작·끝 높이와 위아래 군살 */
-function extentOf(m: PartMeasure, segment: PartSegment) {
-  const opened = segment.from >= 0;
-  const closed = segment.to < m.prefixHeights.length;
-  return {
-    start: opened ? m.prefixHeights[segment.from] : 0,
-    end: closed ? m.prefixHeights[segment.to] : m.totalHeight,
-    top: opened ? m.continuationTop[segment.from] : m.topChrome,
-    bottom: closed ? 0 : m.bottomChrome,
-  };
-}
-
-/**
- * 구간의 블록 높이.
- * @param m - 문단 실측
- * @param segment - 구간
- * @returns 조각으로 그렸을 때의 높이(px)
- */
-export function segmentHeight(m: PartMeasure, segment: PartSegment): number {
-  if (segment.from === m.emptyTailCut) return 0;
-  const { start, end, top, bottom } = extentOf(m, segment);
-  return top + end - start + bottom;
-}
-
 /**
  * 구간을 어디서 자를지 고른다 — 앞 조각이 지금 자리에 드는 가장 뒤쪽.
  *
@@ -64,10 +38,12 @@ export function segmentHeight(m: PartMeasure, segment: PartSegment): number {
  * @param segment - 구간
  * @param firstCapacity - 지금 자리의 남은 높이
  * @param laterCapacity - 다음 단의 높이
+ * @param allowResort - 최후의 자리(선지 묶음 앞, `lastResortCuts`)도 후보로 — 축소될 문항을 실제 배치로 살릴 자리가
+ *   없을 때만(`planSplitRound`). 평소에 쓰면 번호와 발문만 단 바닥에 남는다(코덱스 13R)
  * @returns 자를 후보 번호. 안 자르면 null
  */
 export function pickCut(
-  m: PartMeasure, segment: PartSegment, firstCapacity: number, laterCapacity: number,
+  m: PartMeasure, segment: PartSegment, firstCapacity: number, laterCapacity: number, allowResort = false,
 ): number | null {
   const { start, end, top } = extentOf(m, segment);
   const last = Math.min(segment.to, m.prefixHeights.length);
@@ -75,6 +51,7 @@ export function pickCut(
   const lastFitting = (capacity: number): number | null => {
     let best: number | null = null;
     for (let k = segment.from + 1; k < last; k += 1) {
+      if (!allowResort && m.lastResortCuts?.includes(k)) continue;
       const height = m.prefixHeights[k] - start;
       const rest = end - m.prefixHeights[k];
       if (height >= m.minChunkPx && rest >= m.minChunkPx && top + height <= capacity - SPLIT_SAFETY_PX) best = k;
@@ -96,14 +73,47 @@ interface Slot {
 
 /** 요청들 가운데 처음으로 잘리는 것 */
 function firstCut(
-  requests: readonly SplitRequest[], slots: readonly Slot[], measureAt: (index: number) => PartMeasure | null,
+  input: PaginateInput, plan: Plan, slots: readonly Slot[], measureAt: (index: number) => PartMeasure | null,
+  budget: SettleBudget,
 ) {
-  for (const request of requests) {
-    const { origin, segment } = slots[request.index];
+  const { splitRequests, oversized } = place(input, plan);
+  for (const request of splitRequests) {
+    const at = request.index;
+    const { origin, segment } = slots[at];
     const measure = measureAt(origin);
     if (!measure) continue;
-    const cut = pickCut(measure, segment, request.firstCapacity, request.laterCapacity);
-    if (cut !== null) return { at: request.index, origin, segment, measure, cut };
+    const { firstCapacity, laterCapacity } = request;
+    const usual = pickCut(measure, segment, firstCapacity, laterCapacity);
+    // 묶음 없는 측정(지문·기본 디자인 문항)은 예전 그대로
+    if (measure.grouped !== true) {
+      if (usual !== null) return { at, origin, segment, measure, cut: usual };
+      continue;
+    }
+    // 선지를 묶은 문항이 놓이는데 단을 채우려고 자를 때도 그 자르기가 새 축소를 만들지 않을 때만 — 놓이는 뒤 조각을 또
+    // 잘라 마지막 조각이 줄었다(코덱스 마지막 라운드 7). 안 자르면 그대로 놓인다
+    if (!oversized.includes(at)) {
+      if (usual !== null && settler(input, plan, at, measure, segment, SPLIT_SAFETY_PX, budget)(usual)) {
+        return { at, origin, segment, measure, cut: usual };
+      }
+      continue;
+    }
+    // 예전 판정의 자리를 먼저 — 지금 단을 채운다. 실제 배치로 고르기를 먼저 하면 앞 조각을 다음 단으로 미뤄 빈자리가
+    // 생기고 쪽이 늘었다(하네스 실측 — 다섯 벌 중 셋이 한 쪽씩). 그다음 실제 배치 차례. 각 후보는 끝까지 잘라 봐서
+    // 문항이 하나도 안 주는 첫 자리(`settler`) — 여유 2px 로 먼저, 아무 자리도 없으면 여유 없이(발문이 단에 딱 맞는
+    // 경우, 마지막 라운드 1·3). 그래도 없으면 예전 최후 수단
+    const order = layoutOrder(measure, segment);
+    const candidates = usual === null ? order : [usual, ...order.filter((k) => k !== usual)];
+    let cut: number | null = null;
+    // 자를 수 없는 덩어리가 어느 단보다도 높으면 끝까지 잘라 보기는 헛수고다(마지막 라운드 8)
+    for (const safety of mayAllFit(input, measure, segment) ? [SPLIT_SAFETY_PX, 0] : []) {
+      const settles = settler(input, plan, at, measure, segment, safety, budget);
+      cut = candidates.find(settles) ?? null;
+      if (cut !== null) break;
+    }
+    // 끝까지 놓이는 자르기를 못 찾았으면(상한에 닿음 포함) 앞 조각이라도 놓이는 첫 자리 — 뒤 조각은 다음 차례에 또 본다
+    cut ??= candidates.find((k) => !place(input, withCut(plan, at, measure, segment, k)).oversized.includes(at)) ?? null;
+    cut ??= pickCut(measure, segment, firstCapacity, laterCapacity, true);
+    if (cut !== null) return { at, origin, segment, measure, cut };
   }
   return null;
 }
@@ -118,24 +128,22 @@ export function planSplitRound(
   input: PaginateInput, measureAt: (index: number) => PartMeasure | null,
 ): Map<number, number[]> {
   const heights = [...input.blockHeights];
-  const splittable = heights.map((_, i) => input.splittable?.[i] ?? false);
-  const breaks: BreakBefore[] = heights.map((_, i) => input.breakBefore?.[i] ?? false);
+  let plan: Plan = {
+    heights,
+    splittable: heights.map((_, i) => input.splittable?.[i] ?? false),
+    breaks: heights.map((_, i) => input.breakBefore?.[i] ?? false),
+  };
   const slots: Slot[] = heights.map((_, origin) => ({ origin, segment: WHOLE_SEGMENT }));
   const cuts = new Map<number, number[]>();
+  const budget: SettleBudget = { left: ROUND_SETTLE_BUDGET };
 
   for (let round = 0; round < MAX_ROUND_CUTS; round += 1) {
-    const { splitRequests } = paginate({ ...input, blockHeights: heights, splittable, breakBefore: breaks });
-    const hit = firstCut(splitRequests, slots, measureAt);
+    const hit = firstCut(input, plan, slots, measureAt, budget);
     if (!hit) break;
     const { at, origin, segment, measure, cut } = hit;
-    const lead: PartSegment = { from: segment.from, to: cut };
-    const rest: PartSegment = { from: cut, to: segment.to };
-    // 앞 조각은 자리에 맞춰 잘랐으니 이번 라운드에는 더 안 쪼갠다. 뒤 조각은 엔진이 다시 자리를 알려 준다.
-    // 간격만 뗀 자리는 뒤 조각이 없고, 그 뒤 블록은 다음 단에서 시작한다(`usePaperSplit` 의 `breakBefore` 와 같은 규칙)
-    heights.splice(at, 1, segmentHeight(measure, lead), segmentHeight(measure, rest));
-    splittable.splice(at, 1, false, true);
-    breaks.splice(at, 1, breaks[at], cut === measure.emptyTailCut ? 'column' : false);
-    slots.splice(at, 1, { origin, segment: lead }, { origin, segment: rest });
+    // 뒤 조각은 엔진이 다시 자리를 알려 준다
+    plan = withCut(plan, at, measure, segment, cut);
+    slots.splice(at, 1, { origin, segment: { from: segment.from, to: cut } }, { origin, segment: { from: cut, to: segment.to } });
     cuts.set(origin, [...(cuts.get(origin) ?? []), cut].sort((a, b) => a - b));
   }
   return cuts;

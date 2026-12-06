@@ -1,13 +1,14 @@
 'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { areFontsReady } from '@/lib/print/fonts-ready';
+import { areFontsReady, type FontFaceFilter } from '@/lib/print/fonts-ready';
 import type { BreakBefore } from '@/lib/print/paginate';
 import type { PaperBlock } from '@/lib/problem-paper/blocks';
 import type { PartMeasure } from '@/lib/problem-paper/part-measure';
 import { planSplitRound } from '@/lib/problem-paper/part-split-plan';
 import { splitTargetOf } from '@/lib/problem-paper/split-target';
 import type { SplitRequestHandler } from './useA4Pagination';
+import { useFontsReadyFor, useFontsReadyStuck } from './useDocumentFontsReady';
 
 /**
  * 측정 패스 상한(안전망) — 한 패스에 그 라운드의 자르기를 전부 하므로 보통 두세 번이면 끝난다.
@@ -42,6 +43,12 @@ interface PaperSplitOptions {
   blockOffset?: number;
   /** 이 값의 참조가 바뀌면 처음부터 다시 쪼갠다 — 높이를 바꾸는 값(그림 주소)을 넘긴다 */
   resetKey?: unknown;
+  /**
+   * 이 글꼴만 기다린다(없으면 전부) — 문서가 웹 글꼴을 거의 안 쓸 때(시험지 디자인의 대체 글꼴은 옛한글 글꼴만,
+   * `isLookFallbackFace`). 그 문서가 안 쓰는 글꼴(화면의 Pretendard 등)이 멈춰 있으면 전부 기다릴 때 영영 안 쪼갠다.
+   * 고른 글꼴이 다 오는 순간 다시 그려 엔진이 다시 잰다. 모듈 함수로 넘길 것(참조가 안정적이어야 한다)
+   */
+  fontFilter?: FontFaceFilter;
 }
 
 interface UsePaperSplitResult<T> {
@@ -91,13 +98,18 @@ function cutBlock<T>(block: T, cuts: readonly number[], adapter: PaperSplitAdapt
  * @returns 쪼갠 블록과 엔진에 넘길 값들
  */
 export function usePaperSplit<T>(
-  base: readonly T[], adapter: PaperSplitAdapter<T>, { blockOffset = 0, resetKey }: PaperSplitOptions = {},
+  base: readonly T[], adapter: PaperSplitAdapter<T>, { blockOffset = 0, resetKey, fontFilter }: PaperSplitOptions = {},
 ): UsePaperSplitResult<T> {
   const [state, setState] = useState<SplitState<T>>({ source: base, resetKey, blocks: base, pass: 0 });
 
   // 원본이 바뀌면 렌더 중에 바로 되돌린다 (effect + setState 는 한 프레임 늦다)
   if (state.source !== base || state.resetKey !== resetKey) setState({ source: base, resetKey, blocks: base, pass: 0 });
   const { blocks } = state;
+  // 엔진은 글꼴이 오면 `fonts.ready` 로 다시 재는데, 크롬은 꺼 둔 스타일시트의 멈춘 글꼴(쓰지 않는 시험지 디자인,
+  // `useLookFonts`) 때문에 목록이 비어도 그 약속을 영영 안 푼다. 그 상태가 되는 순간 다시 그려져(엔진은 그릴 때마다 잰다)
+  // 기다리던 쪼개기가 돈다. 보통은 늘 false 라 다시 그리는 일이 없다
+  useFontsReadyStuck();
+  useFontsReadyFor(fontFilter ?? null);
 
   const splittable = useMemo(() => blocks.map((block) => {
     const paper = adapter.paperBlockOf(block);
@@ -111,7 +123,7 @@ export function usePaperSplit<T>(
   }), [blocks, adapter]);
 
   const handleSplitRequest = useCallback<SplitRequestHandler>((_, measureRoot, input) => {
-    if (state.pass >= MAX_SPLIT_PASSES || !areFontsReady() || hasPendingImages(measureRoot)) return;
+    if (state.pass >= MAX_SPLIT_PASSES || !areFontsReady(fontFilter) || hasPendingImages(measureRoot)) return;
     // DOM 읽기는 업데이터 밖에서 끝낸다 (업데이터는 순수해야 한다)
     const blockEls = measureRoot.querySelectorAll<HTMLElement>('[data-measure="block"]');
     const measured = new Map<number, PartMeasure | null>();
@@ -136,7 +148,7 @@ export function usePaperSplit<T>(
 
     // 잰 뒤에 다른 갱신이 끼었으면 이 자르기는 낡은 값이다 — 다음 측정이 다시 정한다
     setState((prev) => (prev.blocks === blocks ? { ...prev, blocks: next, pass: prev.pass + 1 } : prev));
-  }, [adapter, blockOffset, blocks, state.pass]);
+  }, [adapter, blockOffset, blocks, state.pass, fontFilter]);
 
   return { blocks, splittable, breakBefore, handleSplitRequest };
 }

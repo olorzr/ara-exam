@@ -6,8 +6,11 @@ import { hasTabulatedChoices, matrixChoices, pairedChoices } from '@/lib/problem
 import { sanitizeProblemHTML } from '@/lib/sanitize-problem';
 import { markYetHangul } from '@/lib/yet-hangul';
 import type { PaperItemSnapshot } from '@/types/problem-bank';
+import { correctChoiceIndices } from './answers';
 import { isInlineNode, splitPassagePieces, type BoxPart, type PassagePiece } from './box-parts';
+import { choiceGroupLayout, type ChoiceGroupLayout } from './choice-layout';
 import { stripTrailingEmptyParagraphs } from './html-trim';
+import type { PaperLook } from './paper-look';
 import { splitLongLinePieces, type StemLinePiece } from './stem-line-units';
 
 /**
@@ -32,6 +35,11 @@ export type QuestionUnit =
   /** 자리표시자 없이 발문 끝에 붙는 그림 */
   | { kind: 'figure'; path: string }
   | { kind: 'choice'; index: number }
+  /**
+   * 한 줄·세 칸으로 놓는 짧은 선지 전부 — 통째로 한 단위(수능형·내신형 디자인에서만, choice-layout.ts).
+   * 배치를 **단위에 싣는다** — 그리는 쪽이 다시 판정하면 재는 쪽과 갈릴 수 있다
+   */
+  | { kind: 'choice-group'; layout: ChoiceGroupLayout }
   /** 짝(㉮㉯)·행렬 표 선지 — 통째 */
   | { kind: 'choices-table' }
   /** 주관식·서술형 답 쓰는 빈칸 (학생용만) */
@@ -111,11 +119,44 @@ function pieceMarks(piece: StemLinePiece | undefined): { box?: BoxPart; inner?: 
   };
 }
 
+/**
+ * 단위를 만들 때 보는 디자인 — **`look` 이 없으면 단위가 예전과 글자 그대로 같다**(기본 디자인·책 내지).
+ * 수능형·내신형에서는 짧은 선지를 한 줄·세 칸으로 묶는데, 들어가는지는 단 폭과 번호 칸 폭에 달렸다.
+ */
+export interface QuestionUnitOptions {
+  look?: PaperLook;
+  /** 문제지 단 수 (기본 2) */
+  columns?: 1 | 2;
+  /** 문항 번호 — 들여쓰기가 번호 자릿수를 따라간다 (기본 1) */
+  number?: number;
+}
+
+/** 묶어 놓을 수 있는 선지면 그 배치 — 디자인이 없으면 늘 null */
+function groupLayoutOf(
+  snapshot: PaperItemSnapshot, showAnswers: boolean, options: QuestionUnitOptions,
+): ChoiceGroupLayout | null {
+  if (!options.look) return null;
+  return choiceGroupLayout(snapshot.choices, {
+    look: options.look,
+    columns: options.columns ?? 2,
+    number: options.number ?? 1,
+    answerIndices: showAnswers
+      ? correctChoiceIndices(snapshot.question_type, snapshot.answer, snapshot.choices.length)
+      : [],
+  });
+}
+
 /** 선지 자리의 단위들 */
-function answerAreaUnits(snapshot: PaperItemSnapshot, layout: QuestionChoiceLayout, showAnswers: boolean): QuestionUnit[] {
+function answerAreaUnits(
+  snapshot: PaperItemSnapshot, layout: QuestionChoiceLayout, showAnswers: boolean, options: QuestionUnitOptions,
+): QuestionUnit[] {
   if (layout.paired || layout.matrix) return [{ kind: 'choices-table' }];
   if (layout.tabulated) return [];
-  if (layout.objective) return snapshot.choices.map((_, index) => ({ kind: 'choice', index }));
+  if (layout.objective) {
+    const group = groupLayoutOf(snapshot, showAnswers, options);
+    if (group) return [{ kind: 'choice-group', layout: group }];
+    return snapshot.choices.map((_, index) => ({ kind: 'choice', index }));
+  }
   return showAnswers ? [] : [{ kind: 'blank' }];
 }
 
@@ -123,9 +164,12 @@ function answerAreaUnits(snapshot: PaperItemSnapshot, layout: QuestionChoiceLayo
  * 문항의 단위들.
  * @param snapshot - 문항 스냅샷
  * @param showAnswers - 교사용인가
+ * @param options - 디자인(수능형·내신형)과 그때의 단 수·번호. 안 주면 예전 단위 그대로
  * @returns 차례대로의 단위 (첫 칸은 늘 머리)
  */
-export function questionUnits(snapshot: PaperItemSnapshot, showAnswers: boolean): QuestionUnit[] {
+export function questionUnits(
+  snapshot: PaperItemSnapshot, showAnswers: boolean, options: QuestionUnitOptions = {},
+): QuestionUnit[] {
   const layout = questionChoiceLayout(snapshot);
   const html = questionStemHtml(snapshot, layout);
   const [head, ...rest] = splitLongLinePieces(stemPieces(html, snapshot.figure_paths));
@@ -133,7 +177,7 @@ export function questionUnits(snapshot: PaperItemSnapshot, showAnswers: boolean)
     { kind: 'head', html: head?.html ?? '', ...pieceMarks(head) },
     ...rest.map((piece): QuestionUnit => ({ kind: 'stem', html: piece.html, ...pieceMarks(piece) })),
     ...unplacedFigures(html, snapshot.figure_paths).map(({ path }): QuestionUnit => ({ kind: 'figure', path })),
-    ...answerAreaUnits(snapshot, layout, showAnswers),
+    ...answerAreaUnits(snapshot, layout, showAnswers, options),
     ...(showAnswers ? [{ kind: 'answer' } as const] : []),
   ];
 }
@@ -155,4 +199,19 @@ export function questionCuts(units: readonly QuestionUnit[], range: QuestionRang
     if (units[k].kind !== 'blank' && units[k].kind !== 'answer') cuts.push(k);
   }
   return cuts;
+}
+
+/**
+ * 문항이 **빈 단에도 안 들어갈 때만** 쓰는 경계 — 머리 바로 뒤의 선지 묶음(수능형·내신형) 앞.
+ *
+ * 머리 뒤에 바로 묶음이 오면(교사용이면 그 뒤 답) `questionCuts` 가 자를 자리를 하나도 못 내 문항이 통째로 줄어 찍혔다
+ * (코덱스 13R). 평소에는 번호와 발문만 단 바닥에 남기지 않으려 쓰지 않고, 문항이 단보다 클 때만 묶음과 답을 함께
+ * 다음 단으로 넘긴다(`pickCut` 의 `lastResortCuts`). 묶음은 디자인에서만 생기므로 기본 디자인은 늘 빈 목록이다.
+ * @param units - 문항의 단위들
+ * @param range - 지금 조각의 범위
+ * @returns 단위 번호들(없으면 빈 배열)
+ */
+export function questionLastResortCuts(units: readonly QuestionUnit[], range: QuestionRange): number[] {
+  const k = range.from + 1;
+  return range.from === 0 && k < range.to && units[k].kind === 'choice-group' ? [k] : [];
 }

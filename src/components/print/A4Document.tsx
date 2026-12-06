@@ -11,7 +11,7 @@ import type { BookletDuplex } from '@/lib/print/booklet';
 import { A4_WIDTH_PX, CONTENT_WIDTH, getColumnWidth } from '@/lib/print/constants';
 import type { BreakBefore, PagePlan } from '@/lib/print/paginate';
 import A4CoverSheet from './A4CoverSheet';
-import A4Sheet, { A4BlankSheet, A4Footer } from './A4Sheet';
+import A4Sheet, { A4BlankSheet, A4Footer, type A4FooterRenderer } from './A4Sheet';
 import BookletStack from './BookletStack';
 
 interface A4DocumentBaseProps {
@@ -25,6 +25,11 @@ interface A4DocumentBaseProps {
   /** 매 페이지·매 컬럼 상단에 반복되는 헤더 (단어장 컬럼 헤더) */
   columnHeader?: ReactNode;
   showPageNumber?: boolean;
+  /**
+   * 기본 바닥글 대신 그릴 바닥글(문제지의 수능형·내신형 디자인). 측정 사본은 `(1, 1)` 로, 낱장은 그 쪽 번호로 부른다 —
+   * **높이가 쪽마다 같아야 한다**(`A4FooterRenderer`). 안 주면 예전 바닥글 그대로다.
+   */
+  footer?: A4FooterRenderer;
   /**
    * 표지 한 장(본문 앞). 실측 배정 밖의 고정 한 장이라 **쪽 번호를 세지 않는다**.
    * 측정이 끝나기 전 폴백에는 그리지 않는다. 중철에서 빈 면이 생기면 표지 바로 뒤 자리가 빈다.
@@ -89,6 +94,7 @@ export default function A4Document({
   laterPageHeader,
   columnHeader,
   showPageNumber = true,
+  footer,
   breakAfterLast = false,
   booklet = false,
   coverPage,
@@ -142,6 +148,7 @@ export default function A4Document({
       page={pageIndex + 1}
       total={pages.length}
       showPageNumber={showPageNumber}
+      footer={footer}
       // 뒷표지가 있으면 마지막 낱장은 뒷표지다 — 본문 마지막 장에서 멈추면 뒷표지가 다음 장에 붙지 못한다
       isLast={pageIndex === pages.length - 1 && !breakAfterLast && !backCoverPage}
     >
@@ -189,7 +196,8 @@ export default function A4Document({
           </div>
         ) : null}
         <div data-measure="footer" className="a4-block" style={{ width: CONTENT_WIDTH }}>
-          <A4Footer page={1} total={1} showPageNumber={showPageNumber} />
+          {/* 낱장과 같은 마크업을 잰다 — 갈아 끼운 바닥글도 (1, 1) 로 한 번 */}
+          {footer ? footer(1, 1) : <A4Footer page={1} total={1} showPageNumber={showPageNumber} />}
         </div>
         {columnHeader ? (
           <div data-measure="column-header" className="a4-block" style={{ width: columnWidth }}>
@@ -224,6 +232,7 @@ export default function A4Document({
             page={1}
             total={1}
             showPageNumber={showPageNumber}
+            footer={footer}
             isLast={!breakAfterLast}
           >
             <div className="a4-cols">

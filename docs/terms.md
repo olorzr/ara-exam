@@ -930,6 +930,16 @@
 - 코드에서의 사용: `QuestionUnit`, `PaperProblemBlock.units`·`range`·`tight`, `questionCuts`
 - 관련 파일: src/lib/problem-paper/question-units.ts, src/lib/problem-paper/split-target.ts, src/components/problem-paper/PaperQuestion.tsx
 
+## 시험지 디자인 (paper design · look)
+- 정의: 문제지 보기 화면에서 고르는 인쇄 모양. `기본`(지금까지의 모양) · `수능형`(수능 시험지 문법) · `내신형`(중·고등학교 내신 시험지 문법). 문제지·교사용·답지에 함께 걸리고, 고른 값은 그 컴퓨터(localStorage)에 기억된다. 문제지에 저장하지 않는다. 기본이면 DOM 이 예전과 글자 그대로 같다
+- 코드에서의 사용: `PaperDesign`('classic'·'exam'·'school'), `PaperLook`('exam'·'school' — 기본은 없음), `lookOf`, 렌더러의 선택 인자 `look`, CSS 범위 `.pb-look`·`.pb-look--exam`·`.pb-look--school`·`.pb-look--fallback`(디자인 글꼴을 못 받아 기기 글꼴로 찍는 판), `useLookFonts`
+- 관련 파일: src/lib/problem-paper/paper-look.ts, src/lib/problem-paper/print-layout-pref.ts, src/hooks/useLookFonts.ts, src/components/problem-paper/PaperDesignToggle.tsx, src/components/problem-paper/look/, src/styles/paper-look*.css
+
+## 선지 묶음 (choice group)
+- 정의: 수능형·내신형에서 짧은 선지들을 한 줄(`row`)이나 세 칸(`grid`, 수능형만)에 함께 놓으려고 하나로 묶은 문항 단위(선지 수는 정해져 있지 않다 — 글자 폭 어림으로 정한다). 배치는 단위를 만들 때 한 번 정해 단위에 싣는다. 머리 바로 뒤 묶음 앞은 '최후의 자리' — 안 자르면 문항이 줄어 찍힐 때만 자른다
+- 코드에서의 사용: `QuestionUnit` 의 `{ kind: 'choice-group', layout }`, `choiceGroupLayout`, `questionLastResortCuts`, `PartMeasure.lastResortCuts`·`grouped`, `layoutOrder`·`settler`(축소될 묶음 문항은 후보마다 끝까지 잘라 본다)
+- 관련 파일: src/lib/problem-paper/choice-layout.ts, src/lib/problem-paper/question-units.ts, src/lib/problem-paper/part-split-plan.ts
+
 ## 오류 신고 (problem report)
 - 정의: 선생님이 문제지를 풀리다(또는 문제 은행에서) 찾은 문항 오류를 원장에게 알리는 기록. 신고 때의 문항 모습(스냅샷)·문제지 제목·문제지 안 번호를 복사해 두어 문항이 다시 올라와도 무엇을 신고했는지 남는다. 처리(고침·반려)는 원장만
 - 코드에서의 사용: `ProblemReport`, `ReportCategory`(answer·text·passage·figure·tag·source·other — tag 는 작품·단원·영역 꼬리표, source 는 출처·원래 번호 줄, sql/114), `ReportStatus`(open·fixed·rejected), `reportPlaceLabel`, `notified_at`, `tags`(신고 때 원본 문항의 작품·단원·영역·문법 태그, `parseReportTags`·`reportTagLines`), `reportSourceLabel`(출처 줄 — 스냅샷 출처로 카드와 같은 규칙), `ReportState`(태그·출처 신고 창이 보여 주는 지금 상태 + 지문 `token`, `useReportState`)
