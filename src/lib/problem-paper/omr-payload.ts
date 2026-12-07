@@ -1,4 +1,5 @@
 import { omrSheetCount } from '@/lib/omr-sheet';
+import { LEGACY_OMR_CARD_NAME, type PaperOmrCard } from '@/lib/problem-paper/omr-card-advice';
 import type { PaperItemSnapshot } from '@/types/problem-bank';
 
 /**
@@ -149,12 +150,13 @@ export function omrEligible(plan: OmrKeyPlan): boolean {
 }
 
 /**
- * 학생이 쓸 90A 답안지 장 수 — **버블로 채점하는 마지막 번호**로 잰다(ara-system `lastBubbledQuestion` 과 같은 규칙).
+ * 학생이 쓸 답안지 장 수 — **버블로 채점하는 마지막 번호**로 잰다(ara-system `lastBubbledQuestion` 과 같은 규칙).
  * 뒤쪽이 주관식인 문제지는 그만큼 덜 쓴다.
  * @param plan - `buildOmrAnswerKey` 결과
+ * @param perSheet - 카드 한 장의 칸 수(기본 90A). 고른 카드가 있으면 그 칸 수
  */
-export function omrSheetCountOf(plan: OmrKeyPlan): number {
-  return omrSheetCount(plan.lastObjectiveNo);
+export function omrSheetCountOf(plan: OmrKeyPlan, perSheet?: number): number {
+  return omrSheetCount(plan.lastObjectiveNo, perSheet);
 }
 
 /**
@@ -176,8 +178,9 @@ export interface OmrPlanNotice {
 /**
  * OMR 을 켠 문제지에 대한 안내 한 줄. 알릴 것이 없으면 null.
  * @param plan - `buildOmrAnswerKey` 결과
+ * @param card - 고른 카드(없으면 90A)
  */
-export function describeOmrPlan(plan: OmrKeyPlan): OmrPlanNotice | null {
+export function describeOmrPlan(plan: OmrKeyPlan, card?: Pick<PaperOmrCard, 'name' | 'perSheet'> | null): OmrPlanNotice | null {
   if (plan.blockers.length > 0) {
     return { tone: 'block', text: `OMR 로 채점할 수 없어요 — ${describeOmrBlockers(plan.blockers)}. 정답을 고치거나 그 문항을 빼 주세요.` };
   }
@@ -187,7 +190,7 @@ export function describeOmrPlan(plan: OmrKeyPlan): OmrPlanNotice | null {
   const notes: string[] = [];
   if (plan.subjectiveNos.length > 0) notes.push(`주관식·서술형 ${plan.subjectiveNos.length}문항은 스캔 뒤 검수 화면에서 O/X 로 채점해요`);
   if (plan.multiNos.length > 0) notes.push(`복수 정답 ${plan.multiNos.length}문항은 정답 보기를 모두 칠해야 정답이에요`);
-  const sheets = omrSheetCountOf(plan);
-  if (sheets > 1) notes.push(`90A 답안지 ${sheets}장`);
+  const sheets = omrSheetCountOf(plan, card?.perSheet);
+  if (sheets > 1) notes.push(`${card ? `'${card.name}'` : LEGACY_OMR_CARD_NAME} 답안지 ${sheets}장`);
   return notes.length > 0 ? { tone: 'info', text: `${notes.join(' · ')}.` } : null;
 }

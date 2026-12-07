@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, BookOpen, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -14,6 +13,10 @@ import PaperDesignToggle from './PaperDesignToggle';
 import PaperGradeSyncButton from './PaperGradeSyncButton';
 import PaperPrintLayoutToggle from './PaperPrintLayoutToggle';
 import { Badge } from '@/components/ui/badge';
+import { LEGACY_OMR_CARD_NAME } from '@/lib/problem-paper/omr-card-advice';
+import PaperOmrCardLink from './PaperOmrCardLink';
+import type { OmrCardLiveState } from '@/hooks/useOmrCardLive';
+import type { PaperSyncHoldLink } from '@/hooks/usePaperSyncHold';
 
 /** 보기 모드 — 문제지 / 교사용 / 답지 */
 export type PaperViewMode = 'paper' | 'teacher' | 'key';
@@ -49,6 +52,12 @@ interface PaperViewToolbarProps {
   design?: { value: PaperDesign; onChange: (next: PaperDesign) => void };
   /** 학원 성적에 (다시) 보낸 뒤 — 보기 화면이 문제지 판을 다시 확인한다(그사이 다른 곳에서 고쳤을 수 있다) */
   onGradeSynced?: () => void;
+  /** 문제지에 굳힌 OMR 카드의 확인(보기 화면이 들고 인쇄 직전에도 다시 읽는다) */
+  omrLive: OmrCardLiveState;
+  /** 이 문제지의 고치기 상태(인쇄 지킴과 같은 차례의 값) — '수정' 입구·반영 대기 경고·'카드 PDF' 가 쓴다(코덱스 23~26R) */
+  editStatus: PaperSyncHoldLink;
+  /** 문제지 판 확인 — '카드 PDF' 가 옛 판의 카드를 열지 않게(코덱스 9R) */
+  revision: { stale: boolean; check: () => Promise<boolean | 'unavailable'>; staleNow?: () => boolean };
 }
 
 function coverLabel(cover: PaperCover | null): string {
@@ -60,13 +69,13 @@ function coverLabel(cover: PaperCover | null): string {
 /**
  * 저장된 문제지 화면 위쪽 줄 — 목록으로 · 제목 · 수정 · 보기 모드 · 디자인 · 표지 · 인쇄 방식 · 인쇄(오류 신고는 오른쪽 아래에 떠 있다).
  * 인쇄물에는 나가지 않는다(`data-no-print`). 수정 입구와 '성적 반영 대기' 경고는 `PaperEditEntry` 가 그린다 —
- * 학원 성적에 다시 등록하면 그 경고를 다시 묻는다(`syncRound`).
+ * 값은 보기 화면의 인쇄 지킴과 같은 것(`editStatus`)이고, 학원 성적에 다시 등록하면 다시 묻는다(코덱스 26R).
  */
 export default function PaperViewToolbar({
   paper, itemCount, mode, onModeChange, printLayout, onPrintLayoutChange,
-  cover, onCoverClick, printLabel, printDisabled, onPrint, trimWorks, design, onGradeSynced,
+  cover, onCoverClick, printLabel, printDisabled, onPrint, trimWorks, design, onGradeSynced, omrLive, editStatus, revision,
 }: PaperViewToolbarProps) {
-  const [syncRound, setSyncRound] = useState(0);
+  const omrCardName = paper.settings.omrCard?.name ?? LEGACY_OMR_CARD_NAME;
   return (
     <div className="flex flex-wrap items-center gap-2" data-no-print>
       <Link
@@ -79,9 +88,14 @@ export default function PaperViewToolbar({
       <span className="ml-2 min-w-0 break-keep font-semibold text-gray-900 [overflow-wrap:anywhere]">{paper.title}</span>
       <span className="text-sm text-gray-500">{itemCount}문항</span>
       {paper.settings.omr && (
-        <Badge title="학원 성적 시스템에 시험으로 등록되고 90A 답안지로 채점해요">OMR 채점</Badge>
+        // 카드 이름까지 — 카드에 식별 표식이 없어 다른 종이에 마킹하면 못 가른다(인쇄 안내와 함께 막는다)
+        <Badge title={`학원 성적 시스템에 시험으로 등록되고 '${omrCardName}' 답안지로 채점해요`}>
+          OMR 채점 · {omrCardName}
+        </Badge>
       )}
-      <PaperEditEntry paperId={paper.id} refreshKey={syncRound} omr={paper.settings.omr} />
+      {paper.settings.omr && paper.settings.omrCard && <PaperOmrCardLink card={paper.settings.omrCard} live={omrLive} revision={revision} hold={editStatus} viewedRevision={paper.updated_at} paperId={paper.id} />}
+      <PaperEditEntry paperId={paper.id} omr={paper.settings.omr} state={editStatus.state} failed={editStatus.failed}
+        cardDrift={paper.settings.omrCard ? { drift: omrLive.drift, name: paper.settings.omrCard.name } : null} />
 
       <div className="ml-auto flex flex-wrap items-center gap-1">
         {/* 학생에게 풀리다 찾은 오류를 그 자리에서 신고한다 — 원장님께 웍스로 간다(sql/113).
@@ -90,7 +104,7 @@ export default function PaperViewToolbar({
         {paper.settings.omr && (
           <PaperGradeSyncButton
             paperId={paper.id} revision={paper.updated_at}
-            onSynced={() => { setSyncRound((n) => n + 1); onGradeSynced?.(); }}
+            onSynced={(settled) => { if (!settled) editStatus.refresh(); onGradeSynced?.(); }}
           />
         )}
         {VIEW_LABELS.map((v) => (

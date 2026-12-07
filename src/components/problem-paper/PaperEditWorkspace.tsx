@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import PaperComposeBody from '@/components/problem-paper/PaperComposeBody';
 import PaperEditBanner from '@/components/problem-paper/PaperEditBanner';
@@ -46,14 +46,23 @@ export default function PaperEditWorkspace({ data, state, withWorkbook, doneHref
   const seed = useMemo(() => seedOf(data), [data]);
   const paper = usePaperComposer(seed);
   const omr = data.paper.settings.omr;
-  const save = usePaperEditSave({ paperId: data.paper.id, expectUpdatedAt: data.paper.updated_at, omr, paper });
+  const save = usePaperEditSave({
+    paperId: data.paper.id, expectUpdatedAt: data.paper.updated_at, omr, savedCard: data.paper.settings.omrCard, paper,
+  });
   const dirty = isPaperEditDirty(seed, paper);
   // ⚠️ 저장하는 동안에도 켜 둔다(코덱스 7R) — 화면은 inert 로 잠기지만 사이드바·새로 고침은 열려 있어, 그때 떠나면 저장이
   //    끊기거나 실패한 저장의 고친 것이 말없이 사라진다. 저장에 성공하면 router.push 로 떠난다(이 보호는 링크 누름·창 닫기만 막는다)
   useUnsavedGuard(dirty, LEAVE_MESSAGE);
 
+  // 저장·재등록을 기다리는 사이 화면을 떠났으면 끌고 가지 않는다(코덱스 76R) — 표시는 커밋 안(레이아웃 정리)에서 내린다
+  const aliveRef = useRef(true);
+  useLayoutEffect(() => {
+    aliveRef.current = true;
+    return () => { aliveRef.current = false; };
+  }, []);
+
   const handleSave = async () => {
-    if (await save.save()) router.push(doneHref);
+    if (await save.save() && aliveRef.current) router.push(doneHref);
   };
 
   const header = (
@@ -79,7 +88,7 @@ export default function PaperEditWorkspace({ data, state, withWorkbook, doneHref
       header={header}
       saving={save.saving}
       onSave={handleSave}
-      edit={{ dirty, onReset: paper.reset }}
+      edit={{ dirty, onReset: paper.reset, savedOmrCard: data.paper.settings.omrCard }}
       hidePaperId={data.paper.id}
       reportPaper={{ id: data.paper.id, revision: data.paper.updated_at }}
     />

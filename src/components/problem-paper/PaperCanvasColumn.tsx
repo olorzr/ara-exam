@@ -10,6 +10,8 @@ import type { CanvasItemDisplay } from '@/lib/problem-paper/canvas-display';
 import type { ReportTarget } from '@/lib/problem-report/report-target';
 import { groupsOf, type PaperItem } from '@/lib/problem-paper/compose';
 import { describeOmrPlan } from '@/lib/problem-paper/omr-payload';
+import PaperOmrCardPicker from '@/components/problem-paper/PaperOmrCardPicker';
+import { useOmrCardChoice } from '@/hooks/useOmrCardChoice';
 
 interface PaperCanvasColumnProps {
   paper: PaperComposer;
@@ -45,6 +47,10 @@ const LONGEST_PASSAGE_CHARS = 0;
 export default function PaperCanvasColumn({
   paper, drag, canvasRef, preview, displayFor, reportTargetFor, onReport, saving, saveBlocked, edit, onStartMove, onSave,
 }: PaperCanvasColumnProps) {
+  const editing = edit !== undefined;
+  const cardChoice = useOmrCardChoice({
+    settings: paper.settings, setSettings: paper.setSettings, plan: paper.omrPlan, editing, saved: edit?.savedOmrCard,
+  });
   const groups = useMemo(() => groupsOf(paper.items), [paper.items]);
   const groupStarts = useMemo(() => new Set(groups.map((g) => g.start)), [groups]);
   /**
@@ -79,11 +85,13 @@ export default function PaperCanvasColumn({
         count={paper.items.length}
         saving={saving}
         longestPassageChars={LONGEST_PASSAGE_CHARS}
-        omrNotice={paper.omrPlan ? describeOmrPlan(paper.omrPlan) : null}
+        omrNotice={paper.omrPlan ? describeOmrPlan(paper.omrPlan, paper.settings.omrCard) : null}
         edit={edit}
-        saveBlocked={saveBlocked}
+        saveBlocked={saveBlocked || cardChoice.blocksSave}
+        saveBlockedReason={!saveBlocked ? (cardChoice.blockReason ?? undefined) : undefined}
+        omrSlot={<PaperOmrCardPicker choice={cardChoice} card={paper.settings.omrCard} editing={editing} saved={edit?.savedOmrCard} />}
         onTitle={paper.setTitle}
-        onSettings={(patch) => paper.setSettings({ ...paper.settings, ...patch })}
+        onSettings={(patch) => paper.setSettings((prev) => ({ ...prev, ...patch }))}
         onShuffle={paper.shuffle}
         onClear={paper.clear}
         onSave={onSave}

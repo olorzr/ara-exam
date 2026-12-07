@@ -490,6 +490,18 @@
 - 코드에서의 사용: `PaperSettings.omr`, `buildOmrAnswerKey`, `/api/sync-paper-to-grades`
 - 관련 파일: src/lib/problem-paper/omr-payload.ts, src/app/api/sync-paper-to-grades/route.ts,
   src/components/problem-paper/PaperOmrMarks.tsx, sql/54_problem_paper_omr_setting.sql
+- 【2026-12-06 · 0.9.110】 답안지는 이제 **OMR 카드**(아래)로 고른다 — 카드가 없는 옛 문제지는 그대로 90A 다
+
+## OMR 카드 (omr card)
+- 정의: OMR 채점 문제지에 붙는 답안지 양식. 관리자센터 `public.omr_templates` 의 한 행이고, 문제지 설정에는
+  `{ id, name, perSheet }` 스냅샷으로 굳는다(`perSheet` = 한 장의 객관식 칸 수). 성적 시스템 시험에도 같은 양식이 붙어 그대로 스캔된다
+- **추천 카드**: 학원 카드 10종(객관식 20·30·40·45·50·60·70·80·90·100 — 출결번호 있음 · 주관식 0 · 5지선다) 가운데
+  **객관식 마지막 번호**가 들어가는 장 수가 가장 적고, 그중 칸이 가장 작은 카드. 만들기 화면의 기본값이고 직접 고르면 그 카드다.
+  기성 **90A**(`MC90A`)는 추천 후보가 아니고 직접 고를 수만 있다(종이를 다 쓸 때까지)
+- 고치기 화면은 카드를 저절로 바꾸지 않는다(이미 뽑았을 수 있다) — 추천만 한 줄로 알린다
+- 코드에서의 사용: `PaperSettings.omrCard`, `PaperOmrCard`, `adviseOmrCard`, `useOmrCardChoice`, 발신 본문 `omrTemplateId`
+- 관련 파일: src/lib/problem-paper/omr-card-advice.ts, src/lib/problem-paper/omr-cards.ts, src/hooks/useOmrCardChoice.ts,
+  src/components/problem-paper/PaperOmrCardPicker.tsx, sql/122_problem_paper_omr_card.sql
 
 ## 교사용 (teacher sheet)
 - 정의: 문항 **바로 밑에** 정답과 해설이 붙은 문제지. 객관식은 정답 선지에 표시가 붙고,

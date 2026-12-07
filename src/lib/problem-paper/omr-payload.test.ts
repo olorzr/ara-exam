@@ -116,4 +116,14 @@ describe('안내 문구', () => {
     expect(info?.text).toContain('복수 정답 1문항');
     expect(describeOmrPlan(buildOmrAnswerKey([mc('2')]))).toBeNull();
   });
+
+  it('고른 카드의 칸 수로 장 수를 세고 이름을 적는다 — 카드가 없으면 예전 90A 문구 그대로', () => {
+    const thirtyFive = Array.from({ length: 35 }, () => mc('2'));
+    expect(omrSheetCountOf(buildOmrAnswerKey(thirtyFive), 30)).toBe(2);
+    expect(describeOmrPlan(buildOmrAnswerKey(thirtyFive), { name: '객관식 30', perSheet: 30 })?.text)
+      .toBe("'객관식 30' 답안지 2장.");
+    expect(describeOmrPlan(buildOmrAnswerKey(thirtyFive))).toBeNull();
+    const ninetyOne = Array.from({ length: 91 }, () => mc('2'));
+    expect(describeOmrPlan(buildOmrAnswerKey(ninetyOne))?.text).toBe('90A 답안지 2장.');
+  });
 });

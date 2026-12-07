@@ -63,6 +63,22 @@ describe('PaperCanvasColumn — 최신 지문으로', () => {
   });
 });
 
+describe('PaperCanvasColumn — 툴바 설정 바꾸기(코덱스 53R)', () => {
+  it('지난 렌더의 설정을 덮어쓰지 않고 지금 값에 합친다 — 그사이 맞춘 추천 카드가 사라지지 않는다', () => {
+    const setSettings = vi.fn();
+    draw({ setSettings }, false);
+    setSettings.mockClear();
+    fireEvent.click(screen.getByLabelText('출처 숨기기'));
+    expect(setSettings).toHaveBeenCalledTimes(1);
+    const update = setSettings.mock.calls[0][0];
+    expect(typeof update).toBe('function');
+    // 추천 카드를 맞추는 갱신이 먼저 들어가 있던 지금 값 — 카드가 남고 출처만 바뀐다
+    const card = { id: '00000000-0000-4000-8000-000000000030', name: '객관식 30', perSheet: 30 };
+    const next = update({ ...DEFAULT_PAPER_SETTINGS, omr: true, omrCard: card });
+    expect(next).toEqual({ ...DEFAULT_PAPER_SETTINGS, omr: true, omrCard: card, showSource: false });
+  });
+});
+
 describe('PaperCanvasColumn — 오류 신고', () => {
   const shown: CanvasItemDisplay = { stemHtml: '<p>물음</p>', sourceLabel: '상현중 2026 3번', workTitle: '', areaPath: [], hasAnswer: true };
   const target: ReportTarget = { kind: 'problem', problemId: 'a', label: '상현중 3번' };

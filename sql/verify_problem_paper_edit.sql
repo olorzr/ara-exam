@@ -19,8 +19,7 @@ DECLARE
   v_bad_obj   UUID;
   v_subj      UUID;
   v_p3_snap   JSONB;
-  v_audit0    BIGINT;
-  v_audit1    BIGINT;
+  v_left      BIGINT;
   v_paper     UUID;
   v_paper2    UUID;
   v_omr       UUID;
@@ -75,7 +74,6 @@ BEGIN
   v_jwt_own := json_build_object('sub', v_owner, 'role', 'authenticated', 'email', 'ara0723@araeducation.co.kr')::text;
   v_jwt_out := json_build_object('sub', v_a, 'role', 'authenticated', 'email', 'verify@gmail.com')::text;
 
-  SELECT count(*) INTO v_audit0 FROM exam.audit_log;
 
   BEGIN
     -- 거절을 잡아 'SQLSTATE|HINT|문구' 로 돌려주는 시험용 함수(이 하위 트랜잭션과 함께 사라진다)
@@ -341,6 +339,7 @@ BEGIN
     IF (v_json -> v_omr::text ->> 'pending')::boolean IS NOT TRUE OR v_json -> v_omr::text -> 'reason' <> 'null'::jsonb THEN
       RAISE EXCEPTION '⑦ OMR 수정 뒤 상태가 이상하다: %', v_json;
     END IF;
+    -- 얼어붙은 수정·남은 표시 거두기(sql/122)는 sql/verify_problem_paper_sync_reconcile.sql 이 따로 본다(300줄 상한, 코덱스 28R)
     IF (SELECT settings ->> 'omr' FROM exam.problem_papers WHERE id = v_omr) <> 'true' THEN
       RAISE EXCEPTION '⑦ OMR 문제지의 omr 이 꺼졌다';
     END IF;
@@ -385,11 +384,15 @@ BEGIN
   IF current_user <> session_user THEN
     RAISE EXCEPTION '검증 뒤 역할이 되돌아가지 않았다 (%)', current_user;
   END IF;
-  SELECT count(*) INTO v_audit1 FROM exam.audit_log;
-  SELECT count(*) INTO v_n FROM exam.problem_papers WHERE title LIKE '검증용 임시 문제지%';
-  IF v_n <> 0 OR v_audit1 <> v_audit0 OR to_regproc('exam.zz_verify_try') IS NOT NULL
-     OR EXISTS (SELECT 1 FROM exam.books WHERE title = '검증용 임시 책') THEN
-    RAISE EXCEPTION '뒷정리가 안 됐다 — 검증 문제지 %장, 감사 로그 증가 %건 (직접 살펴볼 것)', v_n, v_audit1 - v_audit0;
+  -- 감사 로그는 표 전체 개수가 아니라 검증 행·가짜 계정의 기록으로 본다(코덱스 30R — 그 사이 선생님이 저장하면 헛실패)
+  SELECT count(*) INTO v_left FROM exam.audit_log
+   WHERE actor_id IN (v_a, v_b)
+      OR record_id = ANY (ARRAY[v_paper, v_paper2, v_omr, v_book] || COALESCE(v_oids, '{}'));
+  -- 남은 검증 행도 제목이 아니라 잡아 둔 id 로 본다(코덱스 34R — 같은 제목의 실제 문제지·책이 있으면 헛실패)
+  SELECT count(*) INTO v_n FROM exam.problem_papers WHERE id = ANY (ARRAY[v_paper, v_paper2, v_omr]);
+  IF v_n <> 0 OR v_left <> 0 OR to_regproc('exam.zz_verify_try') IS NOT NULL
+     OR EXISTS (SELECT 1 FROM exam.books WHERE id = v_book) THEN
+    RAISE EXCEPTION '뒷정리가 안 됐다 — 검증 문제지 %장, 검증 행의 감사 로그 %건 (직접 살펴볼 것)', v_n, v_left;
   END IF;
   IF position('exam_results' IN pg_get_functiondef('public.problem_paper_exam_state(uuid,boolean)'::regprocedure)) = 0 THEN
     RAISE EXCEPTION '계약 함수가 시험용으로 바뀐 채 남았다 — Ara-system mig598 을 다시 돌릴 것';

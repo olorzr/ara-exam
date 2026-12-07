@@ -71,15 +71,42 @@ describe('parsePaperEditStates · fetchPaperEditStates', () => {
   it('까닭·책·반영 대기를 읽고, 모르는 까닭은 고칠 수 없음으로 친다', () => {
     const states = parsePaperEditStates({
       a: { reason: null, in_book: true, pending: false, workbook: true },
-      b: { reason: 'graded', in_book: false, pending: true },
+      b: { reason: 'graded', in_book: false, pending: true, frozen: true, card_unverified: true },
       c: { reason: 'weird' },
       d: 'nope',
     });
-    expect(states.get('a')).toEqual({ reason: null, inBook: true, pending: false, workbook: true });
-    expect(states.get('b')).toEqual({ reason: 'graded', inBook: false, pending: true, workbook: false });
+    expect(states.get('a')).toEqual({ reason: null, inBook: true, pending: false, frozen: false, workbook: true, cardUnverified: false });
+    expect(states.get('b')).toEqual({
+      reason: 'graded', inBook: false, pending: true, frozen: true, workbook: false, cardUnverified: true,
+    });
     expect(states.get('c')?.reason).toBe('grade_check_failed');
     expect(states.has('d')).toBe(false);
     expect(parsePaperEditStates(null).size).toBe(0);
+  });
+
+  it('카드 PDF 주소와 판은 키가 있을 때만 싣고, https 주소만 받는다(코덱스 63R)', () => {
+    const states = parsePaperEditStates({
+      a: { reason: null, card_file_url: 'https://x.supabase.co/o/c30.pdf', revision: '2026-12-06 02:30:00.123456+00' },
+      b: { reason: null, card_file_url: 'http://x.co/c.pdf', revision: 5 },
+      c: { reason: null, card_file_url: null, revision: null },
+      d: { reason: null },
+    });
+    expect(states.get('a')).toMatchObject({ cardFileUrl: 'https://x.supabase.co/o/c30.pdf', cardRevision: '2026-12-06 02:30:00.123456+00' });
+    expect(states.get('b')).toMatchObject({ cardFileUrl: null, cardRevision: null });
+    expect(states.get('c')).toMatchObject({ cardFileUrl: null, cardRevision: null });
+    expect(states.get('d')).not.toHaveProperty('cardFileUrl');   // 옛 RPC — 카드 읽기의 주소로 연다
+    expect(states.get('d')).not.toHaveProperty('cardRevision');
+  });
+
+  it('문제지 판(paper_revision)은 반영 대기와 상관없이 키가 있을 때만 싣는다(코덱스 78R)', () => {
+    const states = parsePaperEditStates({
+      a: { reason: null, pending: true, revision: null, paper_revision: '2026-12-06 02:31:00.5+00' },
+      b: { reason: null, paper_revision: 7 },
+      c: { reason: null },
+    });
+    expect(states.get('a')).toMatchObject({ pending: true, cardRevision: null, paperRevision: '2026-12-06 02:31:00.5+00' });
+    expect(states.get('b')).toMatchObject({ paperRevision: null });
+    expect(states.get('c')).not.toHaveProperty('paperRevision');   // 옛 RPC
   });
 
   it(`${PAPER_EDIT_STATES_MAX}개씩 나눠 묻는다`, async () => {
@@ -89,6 +116,46 @@ describe('parsePaperEditStates · fetchPaperEditStates', () => {
     expect(rpc).toHaveBeenCalledTimes(2);
     expect(rpc.mock.calls[0][0]).toBe('problem_paper_edit_states');
     expect((rpc.mock.calls[1][1] as { p_paper_ids: string[] }).p_paper_ids).toEqual([`p${PAPER_EDIT_STATES_MAX}`]);
+  });
+
+  it('겉모양이 어긋난 응답은 빈 지도(= 지워짐)가 아니라 실패다(코덱스 82R)', async () => {
+    for (const data of [null, [], 'x', { p1: null }, { p1: [] }]) {
+      rpc.mockResolvedValueOnce({ data, error: null });
+      await expect(fetchPaperEditStates(['p1'])).rejects.toThrow('문제지 상태 응답을 읽지 못했어요');
+    }
+    rpc.mockResolvedValueOnce({ data: {}, error: null });
+    expect((await fetchPaperEditStates(['p1'])).has('p1')).toBe(false);   // 올바른 빈 답은 그대로 '없음'
+  });
+
+  it('물어보지 않은 키 · 칸 형식이 어긋난 줄도 실패다 — 옛 RPC 의 칸만 있는 줄은 받는다(코덱스 83R)', async () => {
+    const row = { reason: null, in_book: false, pending: true, workbook: false };
+    const bad: unknown[] = [
+      { data: { p1: row } },                       // 한 겹 싼 응답 — p1 이 '지워짐' 으로 읽혔다
+      { p1: { ...row, pending: 'true' } },        // 글자 'true' 가 반영 대기 없음으로 읽혔다
+      { p1: row, p2: row },                        // 물어보지 않은 문제지
+      { p1: { reason: null } },                    // 늘 오는 칸이 빠짐
+      { p1: { ...row, reason: 3 } },
+      { p1: { ...row, frozen: 'no' } },            // 새 칸이 있으면 형식도 맞아야 한다
+      { p1: { ...row, paper_revision: 7 } },
+    ];
+    for (const data of bad) {
+      rpc.mockResolvedValueOnce({ data, error: null });
+      await expect(fetchPaperEditStates(['p1'])).rejects.toThrow('문제지 상태 응답을 읽지 못했어요');
+    }
+    rpc.mockResolvedValueOnce({ data: { p1: row }, error: null });
+    expect((await fetchPaperEditStates(['p1'])).get('p1')).toMatchObject({ pending: true, frozen: false });
+    rpc.mockResolvedValueOnce({
+      data: { p1: { ...row, frozen: true, card_unverified: false, card_file_url: null, revision: null, paper_revision: '2026-12-06 02:31:00+00' } },
+      error: null,
+    });
+    expect((await fetchPaperEditStates(['p1'])).get('p1')).toMatchObject({ frozen: true, paperRevision: '2026-12-06 02:31:00+00' });
+  });
+
+  it('대문자 id 로 물어도 소문자 키의 답을 받아 물어본 글자로 돌려준다(코덱스 84R)', async () => {
+    const upper = 'A1B2C3D4-0000-4000-8000-00000000000F';
+    rpc.mockResolvedValueOnce({ data: { [upper.toLowerCase()]: { reason: null, in_book: false, pending: false, workbook: false } }, error: null });
+    const states = await fetchPaperEditStates([upper]);
+    expect(states.get(upper)).toMatchObject({ pending: false });
   });
 });
 
@@ -113,6 +180,18 @@ describe('paperEditError · updatePaper', () => {
       p_entries: [{ item: 'i1' }, { problem: 'q2' }], p_settings: { columns: 2, showSource: false },
     });
     expect(result).toEqual({ updatedAt: 'v2', totalQuestions: 2, passageChanged: [2] });
+  });
+
+  it('OMR 카드는 실을 때만 보낸다(sql/122 — 없으면 서버가 저장값을 지킨다)', async () => {
+    rpc.mockResolvedValue({ data: { updated_at: 'v2', total_questions: 1, passage_changed: [] }, error: null });
+    const card = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: '객관식 30', perSheet: 30 };
+    await updatePaper({
+      paperId: 'p1', expectUpdatedAt: 'v1', title: 't', entries: [{ item: 'i1' }],
+      settings: { columns: 2, showSource: true, omrCard: card },
+    });
+    expect(rpc).toHaveBeenLastCalledWith('update_problem_paper', expect.objectContaining({
+      p_settings: { columns: 2, showSource: true, omrCard: card },
+    }));
   });
 
   it('거절이면 갈래 오류를 던진다', async () => {

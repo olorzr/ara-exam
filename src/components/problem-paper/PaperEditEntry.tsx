@@ -1,10 +1,11 @@
 'use client';
 
-import { useMemo } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, Lock, Pencil } from 'lucide-react';
-import { usePaperEditStates } from '@/hooks/usePaperEditStates';
-import { PAPER_EDIT_BLOCK_MESSAGES, paperEditHref, type PaperEditBlock } from '@/lib/problem-paper/paper-edit';
+import {
+  PAPER_EDIT_BLOCK_MESSAGES, PAPER_EDIT_FROZEN_MESSAGE, paperEditHref, type PaperEditBlock, type PaperEditState,
+} from '@/lib/problem-paper/paper-edit';
+import { holdOutranksDrift, omrCardDriftMessage, type OmrCardDrift } from '@/lib/problem-paper/omr-card-drift';
 
 /** 툴바에 들어갈 짧은 까닭 — 긴 말은 `title` 로 */
 const SHORT_REASON: Record<Exclude<PaperEditBlock, 'not_owner'>, string> = {
@@ -15,10 +16,14 @@ const SHORT_REASON: Record<Exclude<PaperEditBlock, 'not_owner'>, string> = {
 
 interface PaperEditEntryProps {
   paperId: string;
-  /** 바뀌면 다시 묻는다 — 학원 성적에 다시 등록한 뒤 '반영 대기' 를 지우려고 */
-  refreshKey: number;
+  /** 보기 화면이 든 고치기 상태(`usePaperSyncHold` — 인쇄 지킴과 같은 차례의 값, 코덱스 26R). 아직 못 읽었으면 undefined */
+  state: PaperEditState | undefined;
+  /** 가장 새로 끝난 물음이 실패했다 */
+  failed: boolean;
   /** OMR 채점 문제지인가 — 상태를 못 읽었을 때 '반영 여부를 확인하지 못했다' 를 알린다 */
   omr: boolean;
+  /** 고른 카드와 그 카드 읽기가 확인한 문제(없어짐 · 못 씀 · 칸 수) — 카드 없는 문제지면 null */
+  cardDrift?: { drift: OmrCardDrift | null; name: string } | null;
 }
 
 const ALERT_LINE = 'order-last flex basis-full items-center gap-2 rounded-md border p-2.5 text-sm';
@@ -31,13 +36,13 @@ const ALERT_LINE = 'order-last flex basis-full items-center gap-2 rounded-md bor
  * - OMR 문제지를 고쳤는데 학원 성적 정답표가 아직 옛것이면 **누구에게나** 경고 줄을 띄운다(sql/103 의 반영 대기 표시).
  *   그 줄은 툴바의 다음 줄을 통째로 쓴다(`basis-full order-last`). 다시 물어 실패해도 마지막으로 알던 경고를 지키고,
  *   OMR 문제지인데 상태를 못 읽었으면 '확인하지 못했다' 를 띄운다(코덱스 2R — 경고가 조용히 사라지면 안 된다).
- * @param props - 문제지 id · 다시 묻기 열쇠 · OMR 여부
+ * - 채점 전 반영 대기인데 카드 문제가 확인됐으면 '다시 보내 주세요' 대신 카드 문제를 보인다(`holdOutranksDrift` — 인쇄 안내 ·
+ *   '카드 PDF' 자리와 같은 규칙, 코덱스 99R: 다시 보내도 지워진 카드라 거절된다). 채점 뒤는 원장님 안내 그대로.
+ * - 상태는 스스로 묻지 않고 보기 화면이 든 값을 그린다 — 따로 물으면 늦게 온 옛 응답이 인쇄 지킴과 어긋났다(코덱스 24~26R).
+ * @param props - 문제지 id · 고치기 상태 · 실패 여부 · OMR 여부 · 카드 문제
  * @returns 입구와 경고
  */
-export default function PaperEditEntry({ paperId, refreshKey, omr }: PaperEditEntryProps) {
-  const ids = useMemo(() => [paperId], [paperId]);
-  const { states, failed } = usePaperEditStates(ids, refreshKey);
-  const state = states.get(paperId);
+export default function PaperEditEntry({ paperId, state, failed, omr, cardDrift = null }: PaperEditEntryProps) {
   const unverified = failed && omr && !state?.pending ? (
     <p role="status" className={`${ALERT_LINE} border-amber-200 bg-amber-50 text-amber-900`}>
       <AlertTriangle className="h-4 w-4 shrink-0" />
@@ -70,8 +75,14 @@ export default function PaperEditEntry({ paperId, refreshKey, omr }: PaperEditEn
       {state.pending && (
         <p role="alert" className={`${ALERT_LINE} border-red-200 bg-red-50 text-red-800`}>
           <AlertTriangle className="h-4 w-4 shrink-0" />
-          고친 내용이 학원 성적의 정답표에 아직 반영되지 않았어요. 이대로 채점하면 틀리게 매겨져요 —
-          &lsquo;학원 성적에 등록&rsquo; 을 눌러 다시 보내 주세요.
+          {/* 채점이 이미 시작됐으면 다시 보내도 안 닿는다 — 다시 보내라고 하지 않는다(코덱스 23R) */}
+          {state.frozen ? PAPER_EDIT_FROZEN_MESSAGE : cardDrift?.drift && !holdOutranksDrift('pending', cardDrift.drift)
+            ? omrCardDriftMessage(cardDrift.drift, cardDrift.name) : (
+            <>
+              고친 내용이 학원 성적의 정답표에 아직 반영되지 않았어요. 이대로 채점하면 틀리게 매겨져요 —
+              &lsquo;학원 성적에 등록&rsquo; 을 눌러 다시 보내 주세요.
+            </>
+          )}
         </p>
       )}
       {unverified}

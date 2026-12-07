@@ -1,4 +1,5 @@
 import type { PaperSettings } from '@/types/problem-bank';
+import { normalizeOmrCard } from '@/lib/problem-paper/omr-card-advice';
 
 /**
  * 문제지 인쇄 설정 (순수 함수).
@@ -31,6 +32,9 @@ export const DEFAULT_PAPER_SETTINGS: PaperSettings = {
 export function normalizePaperSettings(raw: unknown): PaperSettings {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...DEFAULT_PAPER_SETTINGS };
   const value = raw as Record<string, unknown>;
+  const omr = value.omr === true;
+  // sql/122 와 1:1 — OMR 문제지이고 모양이 맞을 때만 카드를 둔다. 없으면 키도 없다(옛 문제지 모양 그대로)
+  const omrCard = omr ? normalizeOmrCard(value.omrCard) : null;
   return {
     columns: value.columns === 1 ? 1 : 2,
     // 옛 문제지에 true 로 저장돼 있어도 인쇄에는 쓰지 않는다(렌더러가 보지 않는다)
@@ -42,7 +46,8 @@ export function normalizePaperSettings(raw: unknown): PaperSettings {
       : DEFAULT_PAPER_SETTINGS.showSource,
     // 불리언 true 일 때만 켠다 — RPC(sql/54)의 `jsonb_typeof(...) = 'boolean'` 과 1:1 거울.
     // 옛 문제지(키 없음)가 OMR 문제지로 읽히면 성적 등록 단추가 뜨고 인쇄물에 답안지 안내가 붙는다
-    omr: value.omr === true,
+    omr,
+    ...(omrCard ? { omrCard } : {}),
   };
 }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import type { PaperSyncHoldLink } from '@/hooks/usePaperSyncHold';
 
 // 수정 입구는 RPC 로 상태를 묻는다 — 여기서는 툴바 배치만 본다
 vi.mock('@/hooks/usePaperEditStates', () => ({ usePaperEditStates: () => ({ states: new Map(), failed: false }) }));
@@ -12,6 +13,12 @@ import PaperViewToolbar from './PaperViewToolbar';
  * 보기 화면 툴바의 시험지 디자인 고르기 — 기본 / 수능형 / 내신형.
  * 만들 때가 아니라 보는 곳에서 고른다(2026-12-05 원장 결정 — "바꾸는 게 아니라 선택").
  */
+
+/** OMR 카드 감시·고치기 상태 — 이 테스트는 디자인 단추만 본다 */
+const EDIT_STATUS = {
+  state: undefined, failed: false, checking: false, hold: null,
+  current: () => null, unverified: () => false, snapshot: () => undefined, missing: () => false, check: async () => null, refresh: () => {}, mark: () => 0, settle: async () => false,
+} satisfies PaperSyncHoldLink;
 
 const PAPER = {
   id: 'paper-1', title: '소리의 길이', total_questions: 3, source_labels: [],
@@ -26,6 +33,9 @@ function renderToolbar(design?: { value: PaperDesign; onChange: (next: PaperDesi
       cover={null} onCoverClick={() => {}}
       printLabel="인쇄" printDisabled={false} onPrint={() => {}}
       design={design}
+      omrLive={{ drift: null, recheck: async () => null, read: async () => ({ drift: null, fileUrl: null }), latestDrift: () => null, latestRead: () => null, settle: async () => false, mark: () => 0, checking: false }}
+      revision={{ stale: false, check: async () => false }}
+      editStatus={EDIT_STATUS}
     />,
   );
 }

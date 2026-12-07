@@ -45,6 +45,10 @@ vi.mock('@/lib/supabase-admin', () => ({
   },
 }));
 
+/** 양식 대조 결과 — 기본은 맞음 */
+let cardCheck: { status: 'ok' } | { status: 'changed'; current: number } | { status: 'unusable' } = { status: 'ok' };
+vi.mock('@/lib/problem-paper/omr-card-server', () => ({ checkOmrCardCapacity: async () => cardCheck }));
+
 const { POST } = await import('./route');
 
 function call(extra: Record<string, string> = {}) {
@@ -56,6 +60,7 @@ function call(extra: Record<string, string> = {}) {
 beforeEach(() => {
   deletes.length = 0;
   paperReads = [];
+  cardCheck = { status: 'ok' };
   vi.stubEnv('ARA_SYSTEM_INTAKE_URL', 'http://intake');
   vi.stubEnv('ARA_SYSTEM_INTAKE_SECRET', 's');
 });
@@ -143,3 +148,133 @@ describe('POST /api/sync-paper-to-grades — 문제지 판', () => {
   });
 });
 
+
+describe('POST /api/sync-paper-to-grades — OMR 카드(sql/122 · mig639)', () => {
+  const CARD = { id: '22222222-2222-4222-8222-222222222222', name: '객관식 30', perSheet: 30 };
+  const withCard = { ...paper, settings: { omr: true, omrCard: CARD } };
+  const sentBody = (fetchMock: ReturnType<typeof vi.fn>) =>
+    JSON.parse((fetchMock.mock.calls[0] as unknown as [string, { body: string }])[1].body);
+
+  it('고른 카드의 양식 id 를 싣는다', async () => {
+    paperReads = [withCard, withCard];
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ created: true, omrTemplateId: CARD.id })));
+    vi.stubGlobal('fetch', fetchMock);
+    const json = await (await call()).json();
+    expect(sentBody(fetchMock).omrTemplateId).toBe(CARD.id);
+    // 대조한 칸 수도 싣는다 — 성적 시스템이 양식 행 잠금 아래서 다시 견준다(코덱스 6R)
+    expect(sentBody(fetchMock).omrTemplatePerSheet).toBe(CARD.perSheet);
+    expect(json.omrTemplateMismatch).toBe(false);
+  });
+
+  it('카드 없는 옛 문제지는 양식 id 를 싣지 않는다(성적 시스템이 비어 있을 때만 90A)', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ created: false })));
+    vi.stubGlobal('fetch', fetchMock);
+    await call();
+    expect(sentBody(fetchMock)).not.toHaveProperty('omrTemplateId');
+    expect(sentBody(fetchMock)).not.toHaveProperty('omrTemplatePerSheet');
+  });
+
+  it('붙은 양식이 고른 카드와 다르면 알린다(채점이 시작돼 카드를 안 바꿨다)', async () => {
+    paperReads = [withCard, withCard];
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      answerKeyFrozen: true, omrTemplateId: '33333333-3333-4333-8333-333333333333',
+    }))));
+    expect((await (await call()).json()).omrTemplateMismatch).toBe(true);
+  });
+
+  it('붙은 양식이 없어도(null) 다르다고 알린다', async () => {
+    paperReads = [withCard, withCard];
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ stale: true, omrTemplateId: null }))));
+    expect((await (await call()).json()).omrTemplateMismatch).toBe(true);
+  });
+
+  it('카드를 실었는데 응답에 양식이 없으면(배포 전 수신부) 반영 대기 표시를 남기고 실패로 알린다(코덱스 35R)', async () => {
+    paperReads = [withCard, withCard];
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ created: false }))));
+    const res = await call();
+    expect(res.status).toBe(502);
+    expect((await res.json()).reason).toBe('intake_template_unconfirmed');
+    expect(deletes).toEqual([]);
+  });
+
+  it('붙은 양식이 고른 카드면 표시를 지우고, 다르면 남긴다(코덱스 35R)', async () => {
+    paperReads = [withCard, withCard];
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ created: false, omrTemplateId: CARD.id }))));
+    await call();
+    expect(deletes).toHaveLength(1);
+    deletes.length = 0;
+    paperReads = [withCard, withCard];
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      created: false, omrTemplateId: '33333333-3333-4333-8333-333333333333',
+    }))));
+    expect((await (await call()).json()).omrTemplateMismatch).toBe(true);
+    expect(deletes).toEqual([]);
+  });
+
+  it('양식 칸이 UUID 글자가 아니면 확인이 아니다 — 표시를 남기고 실패로 알린다(코덱스 36R)', async () => {
+    for (const bad of [false, 0, '', 'not-a-uuid', {}, [CARD.id]]) {
+      paperReads = [withCard, withCard];
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ created: false, omrTemplateId: bad }))));
+      const res = await call();
+      expect(res.status).toBe(502);
+      expect((await res.json()).reason).toBe('intake_template_unconfirmed');
+    }
+    expect(deletes).toEqual([]);
+  });
+
+  it('대문자로 돌려준 같은 카드는 확인이고, null 은 경고하며 표시를 남긴다(코덱스 36R)', async () => {
+    const lettered = { ...paper, settings: { omr: true, omrCard: { ...CARD, id: 'abcdef12-2222-4222-8222-222222222222' } } };
+    paperReads = [lettered, lettered];
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      created: false, omrTemplateId: 'ABCDEF12-2222-4222-8222-222222222222',
+    }))));
+    expect((await (await call()).json()).omrTemplateMismatch).toBe(false);
+    expect(deletes).toHaveLength(1);
+    deletes.length = 0;
+    paperReads = [withCard, withCard];
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ created: false, omrTemplateId: null }))));
+    expect((await (await call()).json()).omrTemplateMismatch).toBe(true);
+    expect(deletes).toEqual([]);
+  });
+
+  it('카드 없는 옛 문제지는 응답에 양식이 없어도 그대로 지운다(배포 전 수신부와 호환)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ created: false }))));
+    expect((await call()).status).toBe(200);
+    expect(deletes).toHaveLength(1);
+  });
+
+  it('굳힌 카드의 칸 수가 지금 양식과 다르면 보내지 않는다(같은 id 로 다시 보정됨, 코덱스 3R)', async () => {
+    paperReads = [withCard, withCard];
+    cardCheck = { status: 'changed', current: 61 };
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const res = await call();
+    expect(res.status).toBe(409);
+    expect((await res.json()).reason).toBe('omr_card_changed');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('굳힌 카드가 스캔에 못 쓰게 됐으면 보내지 않고 반영 대기 표시를 남긴다(코덱스 5R)', async () => {
+    paperReads = [withCard, withCard];
+    cardCheck = { status: 'unusable' };
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const res = await call();
+    expect(res.status).toBe(409);
+    expect((await res.json()).reason).toBe('omr_card_unusable');
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(deletes).toHaveLength(0);
+  });
+
+  it('카드 조회를 기다리는 사이 문제지가 고쳐지면 보내기 바로 앞에서 멈춘다(코덱스 12R)', async () => {
+    // 처음 읽기 · 항목 뒤 재확인은 같은 판, 카드·만든 사람 조회 뒤 마지막 확인에서 다른 탭이 고친 판을 본다
+    paperReads = [withCard, withCard, { ...withCard, updated_at: '2026-11-12T05:00:00+00:00' }];
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const res = await call();
+    expect(res.status).toBe(409);
+    expect((await res.json()).reason).toBe('paper_changed');
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(deletes).toHaveLength(0);
+  });
+});

@@ -4,6 +4,7 @@
  * 분류 텍스트는 `categories` 관례를 따라 **빈 문자열이 "미지정"** 이다(NULL 아님).
  * 표시값 '미지정' ↔ 저장값 '' 변환은 `src/lib/external-category.ts` 한 곳에서만 한다.
  */
+import type { PaperOmrCard } from '@/lib/problem-paper/omr-card-advice';
 
 import type { OcrWarning } from '@/lib/problem-ocr/warnings';
 
@@ -245,6 +246,8 @@ export interface PaperSettings {
    * ⚠️ 만들 때만 정한다 — 고치기(sql/103)도 이 값은 저장값 그대로 둔다. 문항·순서는 채점 전까지 고칠 수 있다.
    */
   omr: boolean;
+  /** 고른 OMR 카드(sql/122) — 없으면 옛 문제지 = 90A. `omr` 이 켜졌을 때만 있다 */
+  omrCard?: PaperOmrCard;
 }
 
 /** 조합한 문제지 */

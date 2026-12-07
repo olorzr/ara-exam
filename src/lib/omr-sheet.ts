@@ -6,10 +6,14 @@
  */
 export const OMR_SHEET_QUESTIONS = 90;
 
-/** 이 문항 수를 담으려면 90A 용지가 몇 장 필요한가. */
-export function omrSheetCount(totalQuestions: number): number {
+/**
+ * 이 문항 수를 담으려면 용지가 몇 장 필요한가.
+ * @param totalQuestions - 버블로 채점하는 마지막 번호
+ * @param perSheet - 한 장의 칸 수(기본 90A). 문제지는 고른 카드(sql/122)의 칸 수를 넘긴다
+ */
+export function omrSheetCount(totalQuestions: number, perSheet: number = OMR_SHEET_QUESTIONS): number {
   if (!Number.isFinite(totalQuestions) || totalQuestions <= 0) return 0;
-  return Math.ceil(totalQuestions / OMR_SHEET_QUESTIONS);
+  return Math.ceil(totalQuestions / perSheet);
 }
 
 /**
@@ -36,7 +40,11 @@ export function omrSlotLabel(questionIndex: number): string {
   return `${sheet}-${slot}`;
 }
 
-/** 이 문항에서 새 답안지가 시작되는가(첫 문항은 제외). */
-export function startsNewOmrSheet(questionIndex: number): boolean {
-  return questionIndex > 0 && questionIndex % OMR_SHEET_QUESTIONS === 0;
+/**
+ * 이 문항에서 새 답안지가 시작되는가(첫 문항은 제외).
+ * @param questionIndex - 0-based 문항 인덱스
+ * @param perSheet - 한 장의 칸 수(기본 90A)
+ */
+export function startsNewOmrSheet(questionIndex: number, perSheet: number = OMR_SHEET_QUESTIONS): boolean {
+  return questionIndex > 0 && questionIndex % perSheet === 0;
 }

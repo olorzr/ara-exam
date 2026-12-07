@@ -64,6 +64,17 @@ describe('sameCanvas · isPaperEditDirty', () => {
     expect(isPaperEditDirty(base, { ...base, settings: { ...base.settings, columns: 1 } })).toBe(true);
     expect(isPaperEditDirty(base, { ...base, settings: { ...base.settings, showSource: false } })).toBe(true);
   });
+
+  it('OMR 카드만 바꿔도 고친 것이다 — 스냅샷(id · 칸 수 · 이름)으로 견준다(sql/122)', () => {
+    const card = { id: 'a', name: '객관식 30', perSheet: 30 };
+    const withCard = { ...base, settings: { ...base.settings, omr: true, omrCard: card } };
+    expect(isPaperEditDirty(withCard, { ...withCard, settings: { ...withCard.settings, omrCard: { ...card } } })).toBe(false);
+    expect(isPaperEditDirty(withCard, { ...withCard, settings: { ...withCard.settings, omrCard: { ...card, id: 'b' } } })).toBe(true);
+    // 같은 양식인데 칸 수가 바뀌어 다시 고르면 저장이 열린다(코덱스 3R)
+    expect(isPaperEditDirty(withCard, { ...withCard, settings: { ...withCard.settings, omrCard: { ...card, perSheet: 31 } } })).toBe(true);
+    // 카드 없던 옛 문제지에 카드를 고르면 바뀐 것
+    expect(isPaperEditDirty({ ...base, settings: { ...base.settings, omr: true } }, withCard)).toBe(true);
+  });
 });
 
 describe('refreshGroupItems — 최신 지문으로', () => {

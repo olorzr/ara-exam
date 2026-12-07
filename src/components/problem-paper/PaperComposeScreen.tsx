@@ -1,11 +1,10 @@
 'use client';
 
+import { useLayoutEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
 import PaperComposeBody from '@/components/problem-paper/PaperComposeBody';
 import { usePaperComposer } from '@/hooks/usePaperComposer';
 import { usePaperCreateSave } from '@/hooks/usePaperCreateSave';
-import { fireGradeSync } from '@/lib/grade-sync-client';
 import { PageTitle } from '@/components/magazine';
 
 interface PaperComposeScreenProps {
@@ -26,14 +25,18 @@ export default function PaperComposeScreen({ withWorkbook = false }: PaperCompos
   const router = useRouter();
   const paper = usePaperComposer();
   const create = usePaperCreateSave(paper);
+  // 이 화면이 아직 붙어 있는가 — 저장·성적 등록을 기다리는 사이 사이드바로 떠났으면 늦게 끝난 저장이 그 선생님을 끌고 오지
+  // 않게(코덱스 75R). 등록과 결과 알림은 떠난 뒤에도 끝까지 돈다. 떼어질 때 커밋 안에서 내린다(레이아웃 정리)
+  const aliveRef = useRef(true);
+  useLayoutEffect(() => {
+    aliveRef.current = true;
+    return () => { aliveRef.current = false; };
+  }, []);
 
   const handleSave = async () => {
+    // 저장 훅이 학원 성적 등록과 알림까지 한다(카드를 고른 OMR 문제지는 등록을 기다린다 — usePaperCreateSave)
     const id = await create.save();
-    if (!id) return;
-    // OMR 문제지는 학원 성적에 시험으로 등록한다(실패하면 경고 토스트 — 상세 화면에서 다시 보낼 수 있다)
-    if (paper.settings.omr) fireGradeSync('/api/sync-paper-to-grades', { paperId: id });
-    // ⚠️ 등록은 기다리지 않으므로 '등록했어요' 라고 말하지 않는다 — 실패하면 경고 토스트가 따로 뜬다
-    toast.success(paper.settings.omr ? '문제지를 만들었어요. 학원 성적에도 등록하는 중이에요.' : '문제지를 만들었어요.');
+    if (!id || !aliveRef.current) return;
     router.push(`/problems/papers/${id}`);
   };
 

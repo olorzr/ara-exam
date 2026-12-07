@@ -53,6 +53,12 @@ vi.mock('@/hooks/usePaperPrintPrefs', () => ({
   }),
 }));
 vi.mock('@/components/problem-paper/PaperCoverDialog', () => ({ default: () => null }));
+/** 번호가 어긋난 이미지 문항 — 켜면 인쇄할 때 확인창을 띄운다 */
+const renumber = { on: false };
+vi.mock('@/lib/problem-paper/blocks', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/problem-paper/blocks')>();
+  return { ...actual, renumberedImageItems: () => (renumber.on ? [{ printed: 1, original: 17 }] : []) };
+});
 const watch = { stale: false, check: vi.fn() };
 vi.mock('@/hooks/usePaperRevisionWatch', () => ({ usePaperRevisionWatch: () => watch }));
 const toolbar = { printDisabled: false, onPrint: () => {} };
@@ -236,6 +242,51 @@ describe('문제지 보기 — 다른 곳에서 고쳐짐(sql/103)', () => {
   });
 });
 
+describe('문제지 보기 — 번호 어긋남 확인창 뒤 인쇄(코덱스 12R)', () => {
+  it('확인창을 띄운 사이 다른 탭이 고쳤으면 확인 뒤 다시 보고 인쇄하지 않는다', async () => {
+    renumber.on = true;
+    state.printLayout = 'single';
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    watch.check.mockReset();
+    watch.check.mockResolvedValueOnce(false).mockResolvedValueOnce(true); // 누를 때는 같은 판, 확인 뒤엔 바뀜
+    render(<ProblemPaperViewPage />);
+    await act(async () => { toolbar.onPrint(); await Promise.resolve(); await Promise.resolve(); });
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(watch.check).toHaveBeenCalledTimes(2);
+    expect(print).not.toHaveBeenCalled();
+    // 확인 뒤 판이 그대로면 이어서 인쇄한다
+    watch.check.mockResolvedValue(false);
+    await act(async () => { toolbar.onPrint(); await Promise.resolve(); await Promise.resolve(); });
+    await act(async () => { await new Promise((r) => { setTimeout(r, 0); }); });   // 효과 밖(다음 작업)에서 인쇄(코덱스 42R)
+    expect(print).toHaveBeenCalledTimes(1);
+    print.mockRestore();
+    confirm.mockRestore();
+    watch.check.mockReset();
+    renumber.on = false;
+  });
+});
+
+describe('문제지 보기 — 확인창 뒤 두 번째 확인 중에 안내를 확인해도 인쇄(코덱스 21R)', () => {
+  it('두 번째 확인을 기다리는 사이 \'확인했어요\' 를 눌러도 확인이 끝나면 인쇄한다', async () => {
+    renumber.on = true; state.printLayout = 'single';
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    let resolveSecond: (v: boolean) => void = () => {};
+    watch.check.mockReset();
+    watch.check.mockResolvedValueOnce(false).mockReturnValueOnce(new Promise<boolean>((r) => { resolveSecond = r; }));
+    render(<ProblemPaperViewPage />);
+    await act(async () => { toolbar.onPrint(); await Promise.resolve(); await Promise.resolve(); });
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(watch.check).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: /확인했어요/ }));   // 기다리는 사이 이미 확인했다
+    expect(print).not.toHaveBeenCalled();
+    await act(async () => { resolveSecond(false); await Promise.resolve(); await Promise.resolve(); });
+    await act(async () => { await new Promise((r) => { setTimeout(r, 0); }); });   // 효과 밖(다음 작업)에서 인쇄(코덱스 42R)
+    expect(print).toHaveBeenCalledTimes(1);
+    print.mockRestore(); confirm.mockRestore(); watch.check.mockReset(); renumber.on = false;
+  });
+});
 
 describe('문제지 보기 — 떠 있는 오류 신고 단추 (2026-11-22)', () => {
   it('끝까지 내려도 마지막 쪽이 단추에 안 가려지게 화면 전용 빈자리를 둔다(코덱스 3R) — 인쇄에서는 빠진다', () => {

@@ -13,7 +13,7 @@ export type PaperEditLoad =
   | { status: 'ready'; data: PaperEditData; state: PaperEditState };
 
 /** 상태 RPC 가 이 문제지를 빠뜨렸을 때 — 고칠 수 있다고 짐작하지 않는다 */
-const UNKNOWN_STATE: PaperEditState = { reason: 'grade_check_failed', inBook: false, pending: false, workbook: false };
+const UNKNOWN_STATE: PaperEditState = { reason: 'grade_check_failed', inBook: false, pending: false, frozen: false, workbook: false };
 
 interface Settled {
   paperId: string;

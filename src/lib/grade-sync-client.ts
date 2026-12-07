@@ -28,6 +28,8 @@ export interface GradeSyncResponse {
   intakeCode?: string;
   /** 발신 라우트가 사람에게 보일 문구를 직접 만든 경우(`omr_blocked`) */
   message?: string;
+  /** 문제지에 고른 OMR 카드와 성적 시스템 시험에 붙은 양식이 다르다(채점이 시작됐거나 더 새 판이 들어가 있다, mig639) */
+  omrTemplateMismatch?: boolean;
   /** 성공 시 수신부 응답 */
   result?: {
     created?: boolean; teacher?: string; answerKeyFrozen?: boolean; omrTemplateDetached?: boolean;
@@ -35,6 +37,13 @@ export interface GradeSyncResponse {
     stale?: boolean;
   };
 }
+
+/**
+ * 문제지에 고른 OMR 카드와 학원 성적 시험에 붙은 양식이 다를 때의 안내(mig639 — 채점이 시작됐거나 더 새 판이 들어가 있다).
+ * 고른 카드로 뽑은 종이는 그 시험에서 제대로 안 읽히므로 등록 단추·고치기 저장이 같은 말로 알린다.
+ */
+export const OMR_TEMPLATE_MISMATCH_MESSAGE =
+  '학원 성적 시험에는 고른 것과 다른 OMR 카드가 붙어 있어요 — 고른 카드로 뽑은 답안지는 읽히지 않을 수 있어요. 원장님께 알려 주세요.';
 
 /** 사유별 안내 문구. 선생님이 무엇을 해야 하는지가 드러나야 한다. */
 const REASON_MESSAGES: Record<string, string> = {
@@ -50,10 +59,13 @@ const REASON_MESSAGES: Record<string, string> = {
   bad_paperId: '요청이 올바르지 않았어요',
   paper_not_found: '문제지를 찾지 못했어요',
   omr_not_enabled: 'OMR 채점을 켜지 않은 문제지예요',
+  omr_card_changed: '고른 OMR 카드의 칸 수가 관리자센터에서 바뀌었어요 — 문제지를 고쳐 카드를 다시 골라 주세요',
+  omr_card_unusable: '고른 OMR 카드를 스캔에 쓸 수 없게 됐어요 — 문제지를 고쳐 다른 카드를 골라 주세요',
   items_read_failed: '문제지 문항을 읽지 못했어요',
   items_mismatch: '문제지 문항 수가 맞지 않아요 (관리자에게 알려주세요)',
   paper_changed: '문제지가 다른 곳에서 바뀌었어요. 새로 고친 뒤 다시 보내 주세요',
   intake_unreadable: '학원 성적의 답을 읽지 못해 반영됐는지 모르겠어요. 다시 보내 주세요',
+  intake_template_unconfirmed: '학원 성적이 고른 OMR 카드를 아직 확인해 주지 않았어요. 잠시 뒤 다시 보내 주세요',
   omr_blocked: '정답이 OMR 로 채점할 수 없는 모양이에요',
   omr_no_objective: '객관식 문항이 없어 OMR 로 채점할 수 없어요',
   exception: '알 수 없는 오류가 났어요',
@@ -80,7 +92,16 @@ export function gradeSyncFailureMessage(res: GradeSyncResponse | undefined): str
     if (res.status === 409 && res.intakeCode === 'total_questions_locked') {
       return '이미 OMR 로 채점한 시험이라 문항 수를 바꿀 수 없어요';
     }
+    // 보낸 칸 수와 지금 카드 칸 수가 다르다 — 이 앱의 대조 뒤에 다시 보정됐다(mig639, 코덱스 6R)
+    if (res.status === 409 && res.intakeCode === 'omr_template_changed') return REASON_MESSAGES.omr_card_changed;
     if (res.status === 409) return '원본 시험지가 학원 성적에 아직 등록되지 않았어요 — 관리자에게 알려주세요';
+    // 문제지에 고른 OMR 카드를 성적 시스템이 못 붙였다(mig639) — 카드를 다시 고르면 풀린다
+    if (res.status === 422 && res.intakeCode === 'omr_template_missing') {
+      return '고른 OMR 카드가 없어졌어요 — 문제지를 고쳐 카드를 다시 골라 주세요';
+    }
+    if (res.status === 422 && res.intakeCode === 'omr_template_unusable') {
+      return '고른 OMR 카드를 스캔에 쓸 수 없어요 — 문제지를 고쳐 다른 카드를 골라 주세요';
+    }
     return `시험관리 시스템이 등록을 거절했어요 (${res.status ?? '오류'})`;
   }
   return REASON_MESSAGES[res.reason ?? ''] ?? '등록에 실패했어요';
@@ -120,7 +141,7 @@ export async function requestGradeSync(
 }
 
 /**
- * 성적 자동 등록을 쏘고, 실패하면 경고 토스트만 띄운다(생성/저장은 이미 끝났다).
+ * 성적 자동 등록을 쏘고, 실패하거나 붙은 OMR 카드가 고른 것과 다르면 경고 토스트만 띄운다(생성/저장은 이미 끝났다).
  * 세션이 없으면 조용히 끝난다(예전 동작 그대로 — 로그인 화면으로 이미 넘어가는 중이다).
  * @param path - 발신 라우트 경로
  * @param body - 라우트가 받을 본문
@@ -129,6 +150,12 @@ export function fireGradeSync(path: GradeSyncPath, body: Record<string, string>)
   void requestGradeSync(path, body, { keepalive: true }).then((json) => {
     if (json === null) return;
     const message = gradeSyncFailureMessage(json);
-    if (message) toast.warning(`학원 성적 자동 등록 실패 — ${message}`);
+    if (message) {
+      toast.warning(`학원 성적 자동 등록 실패 — ${message}`);
+      return;
+    }
+    // 등록은 됐는데 시험에 붙은 카드가 고른 것과 다르면(그새 고치기가 다른 카드를 먼저 붙였다) 알린다 — 고치기 저장·
+    // 손 등록 단추와 같은 경고(코덱스 2R)
+    if (json?.omrTemplateMismatch === true) toast.warning(OMR_TEMPLATE_MISMATCH_MESSAGE);
   });
 }

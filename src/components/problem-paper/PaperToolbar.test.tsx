@@ -54,7 +54,7 @@ describe('PaperToolbar 출처 체크박스', () => {
 describe('PaperToolbar OMR 채점', () => {
   it('기본은 꺼져 있고, 켜면 omr:true 를 보낸다', () => {
     const { onSettings } = renderToolbar();
-    const omr = screen.getByLabelText('OMR 채점(90A)') as HTMLInputElement;
+    const omr = screen.getByLabelText('OMR 채점') as HTMLInputElement;
     expect(omr.checked).toBe(false);
 
     fireEvent.click(omr);
@@ -72,6 +72,30 @@ describe('PaperToolbar OMR 채점', () => {
     );
     expect(screen.getByRole('status').textContent).toContain('3번 정답 미입력');
   });
+
+  it('OMR 카드 고르기 자리는 OMR 을 켰을 때만 그린다', () => {
+    const props = {
+      title: 't', count: 1, saving: false, longestPassageChars: 0, omrSlot: <p>카드 고르기 자리</p>,
+      onTitle: () => {}, onSettings: () => {}, onShuffle: () => {}, onClear: () => {}, onSave: () => {},
+    };
+    const { rerender } = render(<PaperToolbar {...props} settings={{ ...DEFAULT_PAPER_SETTINGS, omr: false }} />);
+    expect(screen.queryByText('카드 고르기 자리')).toBeNull();
+    rerender(<PaperToolbar {...props} settings={{ ...DEFAULT_PAPER_SETTINGS, omr: true }} />);
+    expect(screen.getByText('카드 고르기 자리')).toBeTruthy();
+  });
+
+  it('저장이 잠긴 까닭을 단추 설명으로 알린다', () => {
+    render(
+      <PaperToolbar
+        title="t" settings={{ ...DEFAULT_PAPER_SETTINGS, omr: true }} count={1} saving={false}
+        longestPassageChars={0} saveBlocked saveBlockedReason="OMR 카드 목록을 읽는 중이에요"
+        onTitle={() => {}} onSettings={() => {}} onShuffle={() => {}} onClear={() => {}} onSave={() => {}}
+      />,
+    );
+    const save = screen.getByRole('button', { name: /문제지 만들기/ }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    expect(save.title).toBe('OMR 카드 목록을 읽는 중이에요');
+  });
 });
 
 describe('PaperToolbar 고치기 화면', () => {
@@ -88,7 +112,7 @@ describe('PaperToolbar 고치기 화면', () => {
 
   it('OMR 칸은 잠기고(만들 때만), 저장 단추는 \'수정 저장\' 이며 고친 것이 없으면 잠긴다', () => {
     renderEdit(false);
-    expect((screen.getByLabelText('OMR 채점(90A)') as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText('OMR 채점') as HTMLInputElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: /수정 저장/ }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole('button', { name: /비우기/ })).toBeNull();
   });

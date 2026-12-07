@@ -40,4 +40,20 @@ describe('openSignedInNewTab', () => {
     expect(await openSignedInNewTab('x.pdf', sign)).toBe('blocked');
     expect(sign).not.toHaveBeenCalled();
   });
+
+  it('마지막 확인은 서명을 기다린 뒤 옮기기 바로 앞에서 동기로 돈다 — null 이면 탭을 닫는다(코덱스 47R)', async () => {
+    const tab = fakeTab();
+    vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+    let stale = false;
+    const sign = async () => { const u = 'ok'; queueMicrotask(() => { stale = true; }); return u; };
+    const result = await openSignedInNewTab('x.pdf', sign, () => (stale ? null : 'https://a.com/x.pdf'));
+    expect(result).toBe('failed');
+    expect(tab.close).toHaveBeenCalled();
+    expect(tab.location.href).toBe('about:blank');
+
+    const tab2 = fakeTab();
+    vi.spyOn(window, 'open').mockReturnValue(tab2 as unknown as Window);
+    expect(await openSignedInNewTab('x.pdf', async () => 'ok', (u) => `https://a.com/${u}.pdf`)).toBe('opened');
+    expect(tab2.location.href).toBe('https://a.com/ok.pdf');
+  });
 });

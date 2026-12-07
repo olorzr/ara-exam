@@ -47,7 +47,7 @@ describe('PaperListRow', () => {
 
   it('고칠 수 있을 때만 연필, 지울 수 있을 때만 휴지통 — 둘 다 늘 보인다', () => {
     const onRemove = vi.fn();
-    const editState = { reason: null, inBook: false, pending: false, workbook: false };
+    const editState = { reason: null, inBook: false, pending: false, frozen: false, workbook: false };
     const { rerender } = render(<ul><PaperListRow paper={paper} n={1} editState={editState} onRemove={onRemove} /></ul>);
     const pencil = screen.getByRole('link', { name: '형태소 복합어 단일어 고치기' });
     expect(pencil.getAttribute('href')).toBe('/problems/papers/p1/edit');

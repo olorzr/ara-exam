@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { checkOmrCardCapacity } from '@/lib/problem-paper/omr-card-server';
 import { requireSession } from '@/lib/require-session';
 import { resolveSingleDivision } from '@/lib/grade-division';
 import { toKstDate } from '@/lib/kst-date';
 import { normalizePaperSettings } from '@/lib/problem-paper/settings';
 import { buildOmrAnswerKey, describeOmrBlockers } from '@/lib/problem-paper/omr-payload';
+import { sameInstant } from '@/lib/problem-paper/same-instant';
 import type { PaperItemSnapshot } from '@/types/problem-bank';
 
 /**
@@ -13,7 +15,8 @@ import type { PaperItemSnapshot } from '@/types/problem-bank';
  * 선생님이 문제지를 만들 때 **'OMR 채점' 을 골랐을 때만** 부른다(`settings.omr`). 저장 직후 조합 화면이
  * 한 번 쏘고, 상세 화면의 '학원 성적에 등록' 단추가 다시 보낼 수 있다(수신부는 멱등).
  * 수신부는 ara-system `integrations/problem-paper`(그쪽 mig519) — 학교급별 '문제은행 시험지' 분류 >
- * 만든 선생님 폴더 > 문제지 하나가 시험 하나(회차 없음)로 들어가고 90A 양식이 붙는다.
+ * 만든 선생님 폴더 > 문제지 하나가 시험 하나(회차 없음)로 들어가고 문제지에 고른 OMR 카드(sql/122 `settings.omrCard`,
+ * 그쪽 mig639)가 붙는다. 카드가 없는 옛 문제지는 예전처럼 90A.
  *
  * 정답표는 **저장된 스냅샷**으로 만든다(화면이 들고 있던 값이 아니다) — 인쇄되는 문제지와 같은 값이어야
  * 한다. 조합 화면과 같은 함수(`buildOmrAnswerKey`)라 거기서 통과한 문제지는 여기서도 통과한다.
@@ -79,19 +82,24 @@ async function clearSyncPending(paper: PaperRow, result: unknown): Promise<void>
   if (error) console.error(`[sync-paper-to-grades] 반영 대기 표시를 못 지웠다 paper=${paper.id}: ${error.message}`);
 }
 
-/** 시각 글자 → 마이크로초(Date.parse 는 밀리초까지라 같은 밀리초 안의 두 판을 같다고 본다, 코덱스 5R). 못 읽으면 null */
-function toMicros(value: string): number | null {
-  const m = /^(.*T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?(.*)$/.exec(value);
-  if (!m) return null;
-  const base = Date.parse(m[1] + m[3]);
-  return Number.isFinite(base) ? base * 1000 + Number((m[2] ?? '').padEnd(6, '0')) : null;
-}
+const UUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** 두 판이 같은 시각인가 — 글자가 같으면 같고, 아니면 마이크로초까지 견준다(같은 값의 다른 표기) */
-function sameInstant(a: string, b: string): boolean {
-  if (a === b) return true;
-  const ta = toMicros(a);
-  return ta !== null && ta === toMicros(b);
+/**
+ * 성적 시스템이 돌려준 붙은 양식을 고른 카드와 견준다(코덱스 35·36R).
+ * - `confirmed` — 카드가 없거나(옛 90A 기본) 돌려준 양식이 카드 id 와 같은 UUID 글자(대소문자 무시)
+ * - `mismatch` — 붙은 양식이 없거나(null) 다른 UUID: 채점이 시작됐거나(그쪽은 카드를 안 바꾼다) 더 새 판이 들어가 있다
+ * - `unconfirmed` — 칸이 없거나(배포 전 수신부) 모양이 이상하다(`false` 등): 붙었는지 모른다
+ * @param cardId - 문제지에 굳힌 카드 id(없으면 대조하지 않는다)
+ * @param result - 성적 시스템 응답 본문
+ * @returns 대조 결과
+ */
+function templateCheck(cardId: string | undefined, result: object): 'confirmed' | 'mismatch' | 'unconfirmed' {
+  if (!cardId) return 'confirmed';
+  if (!('omrTemplateId' in result)) return 'unconfirmed';
+  const attached = (result as { omrTemplateId: unknown }).omrTemplateId;
+  if (attached === null) return 'mismatch';
+  if (typeof attached !== 'string' || !UUID_TEXT.test(attached)) return 'unconfirmed';
+  return attached.toLowerCase() === cardId.toLowerCase() ? 'confirmed' : 'mismatch';
 }
 
 /** 항목을 읽은 뒤에도 문제지 판이 그대로인가 — 못 읽으면 바뀐 것으로 친다(보내지 않는 쪽이 안전하다) */
@@ -101,6 +109,13 @@ async function sameRevision(paper: PaperRow): Promise<boolean> {
   return (data as { updated_at: string }).updated_at === paper.updated_at;
 }
 
+/**
+ * 문제지 하나를 학원 성적(관리자센터)의 시험으로 등록하거나 정답표를 다시 보낸다.
+ * 본문 `{ paperId, revision? }` — 고른 OMR 카드가 있으면 `omrTemplateId` 로 싣고, 돌려받은 양식이 다르면
+ * `omrTemplateMismatch` 로 알린다(mig639). 성공하면 반영 대기 표시를 지운다(판이 그대로이고 얼지 않았을 때만).
+ * @param request - 로그인한 선생님의 요청
+ * @returns `{ ok, result, omrTemplateMismatch }` 또는 실패 사유
+ */
 export async function POST(request: NextRequest) {
   const intakeUrl = process.env.ARA_SYSTEM_INTAKE_URL;
   const intakeSecret = process.env.ARA_SYSTEM_INTAKE_SECRET;
@@ -134,7 +149,8 @@ export async function POST(request: NextRequest) {
     const paper = paperData as PaperRow | null;
     if (!paper) return NextResponse.json({ ok: false, reason: 'paper_not_found' }, { status: 404 });
     // OMR 을 고르지 않은 문제지는 보내지 않는다 — 직접 호출로 성적 시스템에 시험을 늘리지 못하게
-    if (!normalizePaperSettings(paper.settings).omr) {
+    const settings = normalizePaperSettings(paper.settings);
+    if (!settings.omr) {
       return NextResponse.json({ ok: false, reason: 'omr_not_enabled' }, { status: 400 });
     }
     // 보낸 화면이 보고 있는 판이 지금 판이 아니면 등록하지 않는다 — 다른 곳에서 고친 뒤 옛 화면에서 보내면 그 화면의
@@ -171,8 +187,28 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: false, reason: 'omr_no_objective' }, { status: 400 });
     }
 
+    // 굳힌 카드의 칸 수가 지금 양식과 다르면 보내지 않는다 — 인쇄 안내·장 나눔과 스캐너의 번호가 어긋난다(코덱스 3R).
+    // 스캔에 못 쓰게 된 카드도 보내기 전에 멈춘다 — 반영 대기 표시가 그대로 남는다(코덱스 5R)
+    if (settings.omrCard) {
+      const check = await checkOmrCardCapacity(settings.omrCard);
+      if (check.status === 'changed') {
+        console.error(`[sync-paper-to-grades] 카드 칸 수 바뀜 paper=${paperId} ${settings.omrCard.perSheet}→${check.current}`);
+        return NextResponse.json({ ok: false, reason: 'omr_card_changed' }, { status: 409 });
+      }
+      if (check.status === 'unusable') {
+        console.error(`[sync-paper-to-grades] 카드 스캔 불가 paper=${paperId} card=${settings.omrCard.id}`);
+        return NextResponse.json({ ok: false, reason: 'omr_card_unusable' }, { status: 409 });
+      }
+    }
+
     // 학교급 — 출처 학년('중2')으로 가른다. 여러 학교급이 섞이면 빼서 수신부 기본(중등부)에 맡긴다
     const division = resolveSingleDivision(snapshots.map((s) => ({ level: '', grade: s.source?.grade ?? '' })));
+    const email = await creatorEmail(paper.user_id);
+    // 보내기 바로 앞에서 판을 한 번 더 본다(코덱스 12R) — 카드·만든 사람 조회를 기다리는 사이 다른 탭이 카드를 바꿔
+    //   고치고, 그 탭의 등록이 아직 성적 시스템에 안 닿았으면 수신부의 판 대조는 이 옛 카드·정답표를 받아 버린다
+    if (!(await sameRevision(paper))) {
+      return NextResponse.json({ ok: false, reason: 'paper_changed' }, { status: 409 });
+    }
 
     const payload = {
       sourceExamId: paper.id,
@@ -181,9 +217,13 @@ export async function POST(request: NextRequest) {
       items: plan.items,
       ...(division ? { division } : {}),
       examDate: toKstDate(paper.created_at),
-      createdBy: { id: paper.user_id, email: await creatorEmail(paper.user_id) },
+      createdBy: { id: paper.user_id, email },
       // 이 정답표가 문제지의 어느 판인가 — 성적 시스템이 더 옛 판이면 덮지 않는다(겹친 전송, Ara-system mig599)
       sourceRevision: paper.updated_at,
+      // 고른 카드 — 성적 시스템이 채점 전이면 시험에 그 양식을 붙인다(mig639). 없으면 비어 있을 때만 90A
+      // 칸 수도 싣는다 — 위 대조와 이 전송 사이에 같은 카드가 다시 보정되면 성적 시스템이 양식 행 잠금 아래서 견줘
+      // 409 `omr_template_changed` 로 거절한다(코덱스 6R)
+      ...(settings.omrCard ? { omrTemplateId: settings.omrCard.id, omrTemplatePerSheet: settings.omrCard.perSheet } : {}),
     };
 
     const res = await fetch(`${intakeUrl.replace(/\/$/, '')}/api/integrations/problem-paper`, {
@@ -205,8 +245,18 @@ export async function POST(request: NextRequest) {
       console.error(`[sync-paper-to-grades] 인테이크 응답을 읽지 못했다 paper=${paperId}`);
       return NextResponse.json({ ok: false, reason: 'intake_unreadable' }, { status: 502 });
     }
-    await clearSyncPending(paper, result);
-    return NextResponse.json({ ok: true, result });
+    // ⚠️ 카드를 실어 보냈으면 성적 시스템이 **붙은 양식을 알려 줄 때만** 반영된 것으로 본다(코덱스 35R) — 배포 전 수신부는 카드를
+    //    무시하고 판만 올리고 `omrTemplateId` 를 안 돌려준다. 그때 표시를 지우면 30칸 카드로 인쇄한 시험이 90A 로 채점된다
+    //    칸이 있어도 UUID 글자가 아니면(`false` 등) 확인이 아니다(코덱스 36R)
+    const check = templateCheck(settings.omrCard?.id, result);
+    if (check === 'unconfirmed') {
+      console.error(`[sync-paper-to-grades] 성적 시스템이 고른 카드를 확인해 주지 않았다 paper=${paperId}`);
+      return NextResponse.json({ ok: false, reason: 'intake_template_unconfirmed' }, { status: 502 });
+    }
+    const mismatch = check === 'mismatch';
+    // 붙은 양식이 고른 카드와 다르면(채점 뒤라 못 바꿈 등) 표시를 남긴다 — 인쇄물과 채점 양식이 맞지 않는다
+    if (!mismatch) await clearSyncPending(paper, result);
+    return NextResponse.json({ ok: true, result, omrTemplateMismatch: mismatch });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'unknown';
     console.error(`[sync-paper-to-grades] 예외: ${message}`);

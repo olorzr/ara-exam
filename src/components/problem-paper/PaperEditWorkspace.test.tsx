@@ -22,7 +22,7 @@ const data = (omr = false) => ({
   paper: { id: 'p1', title: '저장된 제목', settings: { ...DEFAULT_PAPER_SETTINGS, omr }, updated_at: 'v1' },
   items: [{ id: 'i1', orderIndex: 0, problemId: 'q1', snapshot: { passage: null } }],
 }) as unknown as Parameters<typeof PaperEditWorkspace>[0]['data'];
-const state = { reason: null, inBook: false, pending: false, workbook: false };
+const state = { reason: null, inBook: false, pending: false, frozen: false, workbook: false };
 
 beforeEach(() => {
   push.mockReset(); guard.mockReset(); save.mockReset();
@@ -47,6 +47,16 @@ describe('PaperEditWorkspace', () => {
     save.mockResolvedValue(true);
     await act(async () => { await (bodyProps.onSave as () => Promise<void>)(); });
     expect(push).toHaveBeenCalledWith('/done');
+  });
+
+  it('저장을 기다리는 사이 화면을 떠났으면 갈 곳으로 끌고 가지 않는다(코덱스 76R)', async () => {
+    let finish: (ok: boolean) => void = () => {};
+    save.mockImplementation(() => new Promise<boolean>((r) => { finish = r; }));
+    const view = render(<PaperEditWorkspace data={data()} state={state} withWorkbook={false} doneHref="/done" onReload={() => {}} />);
+    const saving = (bodyProps.onSave as () => Promise<void>)();
+    view.unmount();
+    await act(async () => { finish(true); await saving; });
+    expect(push).not.toHaveBeenCalled();
   });
 
   it('OMR 문제지·책에 담김·충돌 띠를 보인다', () => {

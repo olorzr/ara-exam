@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { OMR_SHEET_QUESTIONS, startsNewOmrSheet } from '@/lib/omr-sheet';
 
 /**
- * OMR 채점 문제지의 답안지 안내 조각 — 90문항을 넘어 답안지가 두 장 이상일 때만 쓴다.
+ * OMR 채점 문제지의 답안지 안내 조각 — 카드 한 장(기본 90A 90문항)을 넘어 답안지가 두 장 이상일 때만 쓴다.
  *
  * 통번호는 그대로 두고 새 답안지가 시작되는 문항 앞에 구분 줄을 끼운다.
  * ⚠️ 번호 옆 보조 표기(`1-4` = 1장째 4번 칸)는 **문제지에서 뺐다**(2026-11-07 원장 결정) — 1~90번은 통번호와 같은 숫자라
@@ -17,10 +17,14 @@ import { OMR_SHEET_QUESTIONS, startsNewOmrSheet } from '@/lib/omr-sheet';
  * @param node - 문항 노드
  * @param number - 문제지 안의 번호(1부터)
  * @param key - 묶은 노드의 key
+ * @param perSheet - 카드 한 장의 칸 수(기본 90A). 고른 카드가 있는 문제지(sql/122)는 그 칸 수 —
+ *   ⚠️ 기출 공유 사이트의 손 스텁은 인자가 셋이라 선택 인자로 둔다(옮길 때 스텁에도 더할 것)
  */
-export function withOmrSheetBreak(node: ReactNode, number: number, key: string): ReactNode {
-  if (!startsNewOmrSheet(number - 1)) return node;
-  const sheetNo = (number - 1) / OMR_SHEET_QUESTIONS + 1;
+export function withOmrSheetBreak(
+  node: ReactNode, number: number, key: string, perSheet: number = OMR_SHEET_QUESTIONS,
+): ReactNode {
+  if (!startsNewOmrSheet(number - 1, perSheet)) return node;
+  const sheetNo = (number - 1) / perSheet + 1;
   return (
     <div key={key}>
       <div className="section-bar section-bar--mint mc-sheet-break">

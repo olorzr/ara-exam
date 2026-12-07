@@ -10,22 +10,27 @@ export type OpenSignedResult = 'opened' | 'blocked' | 'failed';
  * 누른 링크가 오류 쪽을 연다(코덱스 2R). 그래서 누를 때 서명한다.
  * ⚠️ 빈 탭을 **먼저 동기로** 연다 — 서명을 기다린 뒤에 `window.open` 하면 팝업 차단이 막는다. 받은 뒤 그 탭을 옮기고
  *    `opener` 를 끊는다(되돌아 조작 방지 — `rel="noopener"` 와 같은 효과).
+ * `finalize` 를 주면 받은 주소로 탭을 옮기기 **바로 앞에서 동기로** 부른다 — 기다림이 끝난 뒤 이어지는 사이에 다른 결과가
+ * 끼어들 수 있어, 마지막 확인은 await 없이 옮기기와 붙여 둔다(코덱스 47R). null 을 돌려주면 탭을 닫는다.
  * @param path - 버킷 기준 경로
  * @param sign - 서명 함수(테스트용)
- * @returns 열었으면 'opened', 팝업이 막혔으면 'blocked', 서명에 실패했으면 'failed'
+ * @param finalize - 옮기기 바로 앞의 동기 확인 — 열 주소 또는 null
+ * @returns 열었으면 'opened', 팝업이 막혔으면 'blocked', 서명에 실패했거나 마지막 확인이 막았으면 'failed'
  */
 export async function openSignedInNewTab(
   path: string,
   sign: (path: string) => Promise<string | null> = signProblemFile,
+  finalize?: (url: string) => string | null,
 ): Promise<OpenSignedResult> {
   const win = window.open('about:blank', '_blank');
   if (!win) return 'blocked';
   const url = await sign(path).catch(() => null);
-  if (!url) {
+  const target = url && finalize ? finalize(url) : url;
+  if (!target) {
     win.close();
     return 'failed';
   }
   win.opener = null;
-  win.location.href = url;
+  win.location.href = target;
   return 'opened';
 }

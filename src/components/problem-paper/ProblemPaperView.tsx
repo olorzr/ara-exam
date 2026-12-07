@@ -17,6 +17,7 @@ import { lookContentPages } from '@/lib/problem-paper/look-text';
 import { isLookFallbackFace, lookClassName, lookOf, type PaperDesign } from '@/lib/problem-paper/paper-look';
 import { shrunkLabelsOf } from '@/lib/problem-paper/shrunk-blocks';
 import { buildOmrAnswerKey, omrSheetCountOf } from '@/lib/problem-paper/omr-payload';
+import { LEGACY_OMR_CARD_NAME } from '@/lib/problem-paper/omr-card-advice';
 import type { PaperItemSnapshot, ProblemPaper } from '@/types/problem-bank';
 import { lookPageSlots } from './look/look-slots';
 import LookNotice from './look/LookNotice';
@@ -94,11 +95,14 @@ export default function ProblemPaperView({
   // 새 디자인의 학생용은 안내(유의 사항·문항 구성)가 **첫 블록**이다 — 쪽 머리는 전체 폭이라 2단에서 오른쪽 단 위에도 걸린다.
   // 쪼개기 훅의 목록 밖에 둔다(`blockOffset`) — 면 수가 채워질 때 목록이 바뀌면 쪼갠 것이 풀린다(책 목차와 같은 수법)
   const noticeCount = look && !showAnswers ? 1 : 0;
-  // OMR 문제지만 90A 답안지 안내를 붙인다 — 학생 종이에만(교사용은 채점하는 종이라 칸 안내가 필요 없다).
-  // 장 수는 성적 시스템과 같은 규칙(버블로 채점하는 마지막 번호)으로 잰다
+  // OMR 문제지만 답안지 안내를 붙인다 — 학생 종이에만(교사용은 채점하는 종이라 칸 안내가 필요 없다).
+  // 장 수는 성적 시스템과 같은 규칙(버블로 채점하는 마지막 번호)으로, 고른 카드(sql/122)의 칸 수로 잰다.
+  // 카드가 없는 옛 문제지는 90A — 그 인쇄물은 글자 그대로다
+  const omrCard = paper.settings.omrCard;
+  const perSheet = omrCard?.perSheet ?? OMR_SHEET_QUESTIONS;
   const omrSheets = useMemo(
-    () => (paper.settings.omr && !showAnswers ? omrSheetCountOf(buildOmrAnswerKey(items)) : 0),
-    [items, paper.settings.omr, showAnswers],
+    () => (paper.settings.omr && !showAnswers ? omrSheetCountOf(buildOmrAnswerKey(items), perSheet) : 0),
+    [items, paper.settings.omr, showAnswers, perSheet],
   );
   // 쪼개기는 블록 목록에 건다 — 그리기는 그 뒤 일이고 그림이 높이를 바꾸면 처음부터 다시 쪼갠다(`resetKey`)
   const paperBlocks = useMemo(
@@ -129,9 +133,11 @@ export default function ProblemPaperView({
       imageUrls,
       showAnswers,
       omrSheetCount: omrSheets,
+      // 카드가 없으면 넘기지 않는다 — 옛 문제지는 예전처럼 90문항마다 구분 줄(장 수로 자르지 않는다, 코덱스 2R)
+      omrPerSheet: omrCard?.perSheet,
       look,
     }),
-    [split.blocks, paper.settings, imageUrls, showAnswers, omrSheets, look],
+    [split.blocks, paper.settings, imageUrls, showAnswers, omrSheets, omrCard?.perSheet, look],
   );
 
   const year = coverYearOf(paper.created_at);
@@ -154,10 +160,10 @@ export default function ProblemPaperView({
     () => (look && noticeCount > 0 ? (
       <LookNotice
         key="look-notice" look={look} composition={composition} pageCount={contentPages}
-        omr={omrSheets > 0 ? { cardName: '90A', sheets: omrSheets, perSheet: OMR_SHEET_QUESTIONS } : null}
+        omr={omrSheets > 0 ? { cardName: omrCard?.name ?? LEGACY_OMR_CARD_NAME, sheets: omrSheets, perSheet } : null}
       />
     ) : null),
-    [look, noticeCount, composition, contentPages, omrSheets],
+    [look, noticeCount, composition, contentPages, omrSheets, omrCard?.name, perSheet],
   );
   // 안내가 없으면(기본 디자인·교사용) 세 목록이 예전 참조 그대로다
   const blocks = useMemo(() => (notice ? [notice, ...paperNodes] : paperNodes), [notice, paperNodes]);
@@ -205,8 +211,8 @@ export default function ProblemPaperView({
             {omrSheets > 0 && (
               <div className="section-bar section-bar--mint mb-2">
                 <span>
-                  객관식은 OMR 답안지(90A)에 표시하세요. 답이 여러 개인 문항은 해당 번호를 모두 표시해요.
-                  {omrSheets > 1 && ` ${OMR_SHEET_QUESTIONS}문항마다 새 답안지의 1번 칸부터 표시하세요.`}
+                  객관식은 OMR 답안지({omrCard?.name ?? LEGACY_OMR_CARD_NAME})에 표시하세요. 답이 여러 개인 문항은 해당 번호를 모두 표시해요.
+                  {omrSheets > 1 && ` ${perSheet}문항마다 새 답안지의 1번 칸부터 표시하세요.`}
                 </span>
               </div>
             )}

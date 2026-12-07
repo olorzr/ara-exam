@@ -41,6 +41,19 @@ describe('gradeSyncFailureMessage', () => {
     expect(msg).not.toContain('원본');
   });
 
+  it('고른 OMR 카드를 성적 시스템이 못 붙이면 카드를 다시 고르라고 알린다(mig639 422)', () => {
+    const missing = gradeSyncFailureMessage({ ok: false, reason: 'intake_failed', status: 422, intakeCode: 'omr_template_missing' });
+    const unusable = gradeSyncFailureMessage({ ok: false, reason: 'intake_failed', status: 422, intakeCode: 'omr_template_unusable' });
+    expect(missing).toContain('카드를 다시 골라');
+    expect(unusable).toContain('다른 카드');
+  });
+
+  it('보낸 칸 수와 지금 카드 칸 수가 다르면(409 omr_template_changed) 카드를 다시 고르라고 — 원본 시험지 문구가 아니다(코덱스 6R)', () => {
+    const msg = gradeSyncFailureMessage({ ok: false, reason: 'intake_failed', status: 409, intakeCode: 'omr_template_changed' });
+    expect(msg).toContain('칸 수');
+    expect(msg).not.toContain('원본');
+  });
+
   it('OMR 로 못 보내는 문제지는 라우트가 만든 문구(문항 번호 포함)를 그대로 쓴다', () => {
     const msg = gradeSyncFailureMessage({ ok: false, reason: 'omr_blocked', message: '3번 정답 미입력' });
     expect(msg).toBe('3번 정답 미입력');

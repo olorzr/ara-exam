@@ -135,10 +135,19 @@
   학교급은 출처 학년으로 가르고 섞이면 빼서 수신부 기본(중등부)에 맡긴다
 - 문제지 판(2026-11-12): 보내는 것에 `sourceRevision`(문제지 `updated_at`, 글자 그대로)이 더해졌다 — ara-system 이 저장된 판보다
   옛 판이면 정답표를 덮지 않고 result 에 **`stale: true`** 를 준다(겹친 전송, 그쪽 mig599). 항목을 읽은 뒤 문제지 판이 바뀌었으면
-  보내지 않고 **409 `paper_changed`** 로 끝난다(판과 정답표가 어긋난 채 실리지 않게)
+  보내지 않고 **409 `paper_changed`** 로 끝난다(판과 정답표가 어긋난 채 실리지 않게). 카드·만든 사람 조회 뒤 보내기 바로 앞에서도
+  한 번 더 본다(2026-12-05, 조회를 기다리는 사이 고쳐진 경우)
 - 고친 문제지(2026-11-12): 고치기 화면이 저장 뒤 **기다려서** 한 번 보낸다. 등록이 성공하고 정답표가 얼지도(`answerKeyFrozen`) 더 새 판에 밀리지도(`stale`) 않았으면
   `exam.problem_paper_sync_pending` 의 표시를 지운다 — 조건은 `edited_at <= 항목을 읽기 전에 읽은 문제지 updated_at`
   (보내는 사이 또 고쳤으면 남는다). 등록 상태 저장의 **유일한 예외**다
+- OMR 카드(2026-12-06 · 0.9.110): 문제지 설정에 카드(`settings.omrCard`)가 있으면 보내는 것에 **`omrTemplateId`**(카드 id)와 **`omrTemplatePerSheet`**(굳힌 칸 수)가 더해진다 —
+  수신부가 템플릿 행을 잠근 채 지금 칸 수와 견줘 다르면 409 `omr_template_changed`(이쪽 대조와 등록 사이에 다시 보정된 경우 — 화면은 `omr_card_changed` 와 같은 문구) —
+  ara-system 이 채점 전이면 시험의 양식을 그 카드로 바꾼다(그쪽 mig639). 카드가 없으면 싣지 않고 예전처럼 비어 있을 때만 90A 다.
+  Response 에 **`omrTemplateMismatch: boolean`** — 수신부가 돌려준 양식이 보낸 카드와 다르면 true(채점이 이미 시작돼 바꾸지 못함 등, 화면이 경고한다).
+  카드를 실어 보냈는데 수신부가 양식을 안 돌려주면(배포 전 수신부 — 카드를 무시하고 판만 올린다) **502 `intake_template_unconfirmed`** 로
+  반영 대기 표시를 남긴다(코덱스 35R) — 칸이 있어도 UUID 글자가 아니면(`false` 등) 같은 502 다(36R). 돌려준 양식이 카드와 다르면(null · 다른 UUID) 성공이지만 표시를 남긴다. 카드를 고른 새 문제지는 만들 때부터 반영 대기라(sql/122) 만들기 화면이 이 응답을 기다린다. 502 `intake_failed` 의 `intakeCode` 두 개가 더해졌다(수신부 422): `omr_template_missing`(카드가 관리자센터에서 지워짐) ·
+  `omr_template_unusable`(출결번호·표식·5지선다를 못 읽는 양식). 보내기 전에 굳힌 카드의 칸 수(`perSheet`)를 지금 양식과 견줘
+  다르면(같은 id 로 다시 보정됨) 보내지 않고 **409 `omr_card_changed`**, 같은 id 의 양식이 스캔에 못 쓰게 됐으면 **409 `omr_card_unusable`**(둘 다 '반영 대기' 표시를 남긴다) — 양식을 못 읽거나 없으면 견주지 않는다(없는 양식은 수신부 422 `omr_template_missing` 이 맡는다)
 
 ## RPC exam.archive_facets
 - 설명: 기출 아카이브의 트리·선택지 재료(출처 조합·영역·단원·문법 묶음·작품 묶음·지문 작품 표) jsonb 하나
@@ -255,6 +264,6 @@
 ## RPC exam.problem_paper_edit_states
 - 설명: 문제지들을 지금 사람이 고칠 수 있는지 — 보기 화면의 '수정' 단추·목록의 연필이 쓴다
 - 인자(**POST**, VOLATILE): `p_paper_ids uuid[]` (200장까지)
-- Response: `{ "<문제지 id>": { reason: null | 'not_owner' | 'in_book' | 'graded' | 'grade_check_failed', in_book: bool, pending: bool, workbook: bool } }` (없는 id 는 빠진다, `workbook` = 평가문제집 문항이 들어 있다 — 책 쪽 고치기 화면으로 연다)
-- 비고: DEFINER — 선생님은 `book_chapters` 를 RLS 로 못 읽어서. `pending` 은 위 반영 대기 표시
+- Response: `{ "<문제지 id>": { reason: null | 'not_owner' | 'in_book' | 'graded' | 'grade_check_failed', in_book: bool, pending: bool, card_unverified: bool, card_file_url?: string | null, revision?: string | null, paper_revision?: string, frozen: bool, workbook: bool } }` (없는 id 는 빠진다, `workbook` = 평가문제집 문항이 들어 있다 — 책 쪽 고치기 화면으로 연다, `frozen` = OMR 문제지에 반영 대기가 남은 채 성적 시험이 채점됐다 — 고칠 권한과 상관없이 센다, sql/122. 보기 화면은 `pending` 이면 채점 여부와 상관없이 문제지·교사용 인쇄와 '카드 PDF' 를 막고 `frozen` 은 안내 글만 가른다. 성적 시스템이 그 판 이상의 정답표를 이미 받았으면(관리자센터 `problem_paper_exam_revision`) — 카드를 고른 문제지는 **시험에 붙은 양식이 그 카드일 때만**(관리자센터 `problem_paper_exam_template`, sql/122 — 옛 인테이크가 판만 받고 90A 를 붙였으면 표시를 남긴다) — 반영 대기 표시를 지우고 `pending`·`frozen` 이 거짓 — 이 RPC 는 그 표시를 지우는 쓰기도 한다)
+- 비고: DEFINER — 선생님은 `book_chapters` 를 RLS 로 못 읽어서. `pending` 은 **둘 중 하나**다 — ① 위 반영 대기 표시(`exam.problem_paper_sync_pending` 행이 있다) ② 표시 행 없이 계산한 카드 등록 상태: 카드를 고른 OMR 문제지인데 받는 시험이 없거나(받은 판 NULL — 관리자센터에서 지워짐), 받은 판이 지금 문제지 판(`updated_at`)보다 옛것이거나, 붙은 양식이 그 카드가 아니다(sql/122 ⑤, 코덱스 60·61R — '다시 보내 주세요', 다시 보내 붙으면 풀린다). 그래서 인쇄가 막혔는데 표시 행이 없으면 ② 다 — 관리자센터 시험의 `source_revision`·`omr_template_id` 를 볼 것. `card_unverified` 는 ② 를 성적 쪽에 묻지 못했다는 뜻이다(계약 함수 예외) — 인쇄는 막지 않고 '카드 PDF' 만 열지 않는다. `card_file_url`·`revision` 은 표시 없는 카드 문제지에서 ② 를 확인할 때 **받는 시험과 같은 질의**로 읽은 카드 PDF 주소(좌표 문항 수 = 굳힌 칸 수 · 스캔 가능한 양식일 때만)와 문제지 판이다 — 반영 대기·못 확인함이면 둘 다 null. 보기 화면의 '카드 PDF' 는 이 판이 화면의 판과 마이크로초까지 같을 때만 이 주소를 연다(코덱스 63R — 카드를 읽은 뒤 PDF 가 바뀌면 옛 주소가 나갔다). 키가 없으면(sql/122 전) 카드 읽기의 주소로 연다. `paper_revision` 은 반영 대기·못 확인함과 **상관없이 늘** 실리는 문제지 판이다 — 그 문제지 행의 `updated_at` 을 세 번(첫 읽기 · 카드 시험 읽기 · 답에 싣기 바로 앞의 마지막 읽기) 읽은 것 중 가장 새것(`GREATEST`, 코덱스 78·81R — 반영 대기 표시의 판은 쓰지 않는다. 채점 여부를 묻는 사이 고친 판도 마지막 읽기가 잡는다). `revision` 은 반영 대기면 null 이라 판이 바뀐 것을 알려면 이 칸을 볼 것(보기 화면의 판 감시가 이 칸으로 새 판을 붙든다). 읽는 사이 문제지가 지워졌으면 그 id 는 답에서 빠진다(코덱스 79·80R — 마지막 읽기가 본다). 앱은 응답 겉모양(객체 · 값마다 객체)이 어긋나면 '지워짐' 이 아니라 조회 실패로 친다(코덱스 82R)
 

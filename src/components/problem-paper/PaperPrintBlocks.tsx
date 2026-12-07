@@ -7,6 +7,7 @@ import { lookDigitClass, questionNumberText, type PaperLook } from '@/lib/proble
 import type { PaperSettings } from '@/types/problem-bank';
 import PaperBoxFrame from './PaperBoxFrame';
 import { PrintImage, QuestionSource, TeacherAnswer } from './PaperPrintParts';
+import { OMR_SHEET_QUESTIONS } from '@/lib/omr-sheet';
 import { withOmrSheetBreak } from './PaperOmrMarks';
 import PaperQuestion, { problemClassName } from './PaperQuestion';
 
@@ -31,10 +32,15 @@ interface RenderArgs {
    */
   showAnswers?: boolean;
   /**
-   * OMR 문제지의 90A 답안지 장 수. **2 이상일 때만** 새 답안지가 시작되는 문항 앞에 구분 줄을 끼운다.
+   * OMR 문제지의 답안지 장 수. **2 이상일 때만** 새 답안지가 시작되는 문항 앞에 구분 줄을 끼운다.
    * 0·1 이면 아무것도 더하지 않는다.
    */
   omrSheetCount?: number;
+  /**
+   * 카드 한 장의 칸 수(문제지에 고른 카드, sql/122). 없으면 90A(90) — 카드 없는 옛 문제지의 인쇄는 글자 그대로다.
+   * ⚠️ 기출 공유 사이트로 옮길 때 그쪽 `PaperOmrMarks` 손 스텁에도 넷째 선택 인자를 더할 것.
+   */
+  omrPerSheet?: number;
   /**
    * 수능형·내신형 디자인(보기 화면에서 고른다). **안 주면 DOM 이 예전과 글자 그대로 같다** — 책 내지·기출 공유 사이트는
    * 이 인자를 모른다. 주면 번호가 `1.` 꼴이 되고 들여쓰기가 번호 자릿수를 따라간다(모양은 `.pb-look` 범위의 CSS).
@@ -54,12 +60,18 @@ function digitSuffix(number: number, look: PaperLook | undefined): string {
  * @returns 블록 순서 그대로의 노드 배열
  */
 export function renderPaperBlocks({
-  blocks, settings, imageUrls, showAnswers = false, omrSheetCount = 0, look,
+  blocks, settings, imageUrls, showAnswers = false, omrSheetCount = 0, omrPerSheet, look,
 }: RenderArgs): ReactNode[] {
   const multiSheet = omrSheetCount > 1;
-  // 구분 줄은 문항 **앞**에 붙어 그 문항과 한 블록이 된다 — 지문 조각 앞에 붙이면 안 된다
+  const perSheet = omrPerSheet ?? OMR_SHEET_QUESTIONS;
+  // 구분 줄은 문항 **앞**에 붙어 그 문항과 한 블록이 된다 — 지문 조각 앞에 붙이면 안 된다.
+  // 카드가 있으면 나눠 준 장 수 안에서만 끼운다 — 객관식이 101번에서 끝나는 150문항 문제지에 60칸 카드면 121번은
+  // 3장째가 아니라 서술형이다(장 수는 객관식 마지막 번호로 센다, 코덱스 1R). 카드가 없는 옛 문제지는 예전 그대로
+  // 90문항마다 끼운다 — 그 인쇄 DOM 이 글자 그대로여야 한다(코덱스 2R)
+  const withinSheets = (number: number): boolean =>
+    omrPerSheet === undefined || Math.floor((number - 1) / perSheet) < omrSheetCount;
   const wrap = (node: ReactNode, number: number, key: string): ReactNode =>
-    multiSheet ? withOmrSheetBreak(node, number, `${key}-omr`) : node;
+    multiSheet && withinSheets(number) ? withOmrSheetBreak(node, number, `${key}-omr`, omrPerSheet) : node;
   return blocks.map((block) => {
     switch (block.kind) {
       case 'passage-header':

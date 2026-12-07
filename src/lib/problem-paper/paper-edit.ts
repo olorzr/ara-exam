@@ -2,6 +2,7 @@ import { supabase } from '@/lib/supabase';
 import type { PaperItemSnapshot, PaperSettings, ProblemPaper } from '@/types/problem-bank';
 import type { PaperEditEntry, StoredPaperItem } from './edit-items';
 import { normalizePaperSettings } from './settings';
+import { OMR_CARD_REJECTED_HINT, PaperOmrCardRejectedError } from './omr-card-refresh';
 
 /**
  * 문제지 고치기 — 읽기 · 고칠 수 있는지 묻기 · 저장 (sql/103 의 두 RPC).
@@ -10,11 +11,11 @@ import { normalizePaperSettings } from './settings';
  * 같은 42501 이 '작성자 아님' 과 '책에 담김' 두 뜻이다.
  */
 
+// 상태 RPC 읽기는 300줄 상한으로 뗐다(코덱스 64R)
+export { PAPER_EDIT_STATES_MAX, parsePaperEditStates, fetchPaperEditStates } from './paper-edit-states';
+
 /** 항목 읽기 상한 — RPC 상한(200) 위로 넉넉히. 잘려 읽히면 아래 문항 수 대조가 잡는다 */
 const PAPER_ITEMS_READ_LIMIT = 300;
-
-/** 상태 RPC 가 한 번에 받는 문제지 수 — ⚠️ sql/103 problem_paper_edit_states 의 상한과 같아야 한다 */
-export const PAPER_EDIT_STATES_MAX = 200;
 
 /** 고칠 수 없는 까닭 — ⚠️ sql/103 의 HINT 토큰과 같아야 한다(paper-edit-policy.test 가 대조한다) */
 export const PAPER_EDIT_BLOCKS = ['not_owner', 'in_book', 'graded', 'grade_check_failed'] as const;
@@ -36,8 +37,26 @@ export interface PaperEditState {
   inBook: boolean;
   /** OMR 문제지를 고쳤는데 학원 성적 정답표에 아직 반영되지 않았는가 */
   pending: boolean;
+  /** 반영 대기가 남은 채 채점이 시작됐다 — 성적은 고치기 전 정답표·카드로 굳었다(sql/122, 코덱스 23R) */
+  frozen: boolean;
   /** 평가문제집 문항이 들어 있는가 — 평가문제집이 보이는 책 쪽 고치기 화면으로 연다 */
   workbook: boolean;
+  /**
+   * 카드 문제지인데 받는 시험(받은 판·붙은 양식)을 성적 쪽에 묻지 못했다(sql/122 ⑤, 코덱스 61R) — 인쇄는 막지 않고
+   * '카드 PDF' 만 거절한다. 없으면 확인했다(카드 없는 문제지·배포 전 RPC)
+   */
+  cardUnverified?: boolean;
+  /**
+   * 받는 시험을 확인한 **같은 질의**에서 읽은 그 카드의 PDF 주소와 문제지 판(sql/122 ⑤, 코덱스 63R) — '카드 PDF' 가 열기 직전에
+   * 이 값으로 연다. 반영 대기 · 못 물음 · 양식 없음이면 null, 키가 없던 옛 RPC 면 undefined
+   */
+  cardFileUrl?: string | null;
+  cardRevision?: string | null;
+  /**
+   * 물음이 본 문제지 판 — 반영 대기·카드 PDF 와 상관없이 늘 실린다(sql/122 ⑤, 코덱스 78R). 판 감시에 알리는 데만 쓴다
+   * (`cardRevision` 은 카드 PDF 를 허락하는 판이라 반영 대기면 null 이다). 키가 없던 옛 RPC 면 undefined
+   */
+  paperRevision?: string | null;
 }
 
 /**
@@ -49,6 +68,49 @@ export interface PaperEditState {
  */
 export function paperEditHref(paperId: string, state: Pick<PaperEditState, 'inBook' | 'workbook'>): string {
   return state.inBook || state.workbook ? `/books/papers/${paperId}/edit` : `/problems/papers/${paperId}/edit`;
+}
+
+/**
+ * 고친 내용이 학원 성적에 닿기 전에 채점이 시작됐을 때(`PaperEditState.frozen`) — 다시 보내도 안 닿는다(채점 뒤엔
+ * 성적 쪽이 정답표·카드를 안 바꾼다). 문제지·교사용 인쇄와 '카드 PDF' 를 막는다(코덱스 23R)
+ */
+export const PAPER_EDIT_FROZEN_MESSAGE =
+  '고친 내용이 학원 성적에 닿기 전에 채점이 시작돼, 성적은 고치기 전 정답표·OMR 카드 그대로예요. '
+  + '이 문제지는 지금 인쇄할 수 없어요 — 원장님께 알려 주세요.';
+
+/** 고친 정답표가 아직 학원 성적에 안 닿았을 때(반영 대기) — 다시 보내면 풀린다(코덱스 25R) */
+export const PAPER_SYNC_PENDING_PRINT_MESSAGE =
+  '고친 내용이 아직 학원 성적의 정답표에 반영되지 않아 이 문제지를 지금 인쇄할 수 없어요 — '
+  + '\'학원 성적에 등록\' 을 눌러 다시 보낸 뒤 인쇄해 주세요.';
+
+/**
+ * OMR 문제지 인쇄를 멈추는 까닭 — 반영 대기(`pending`, 다시 보내면 풀린다) · 얼어붙음(`frozen`, 반영 대기인 채 채점이
+ * 시작돼 다시 보내도 안 닿는다). 막는 기준은 **반영 대기 하나**이고 채점 여부는 안내 글만 가른다(코덱스 25R — 채점 여부로
+ * 막으면 확인하는 사이 채점이 시작되는 경쟁이 끝없이 남는다. 반영 대기는 고칠 때만 생기고 그때 문제지 판이 바뀐다)
+ */
+/** OMR 문제지의 반영 대기를 아직 처음 묻는 중 — 인쇄물에도 찍힌다(코덱스 26R) */
+export const PAPER_SYNC_CHECKING_MESSAGE =
+  '고친 내용이 학원 성적에 반영됐는지 확인하는 중이에요. 잠시 뒤 인쇄해 주세요.';
+
+export type PaperSyncHold = 'pending' | 'frozen';
+
+/**
+ * 고치기 상태 → 인쇄를 멈추는 까닭(없으면 null)
+ * @param state - 고치기 상태(못 읽었으면 undefined)
+ * @returns 까닭
+ */
+export function paperSyncHoldOf(state: Pick<PaperEditState, 'pending' | 'frozen'> | undefined): PaperSyncHold | null {
+  if (!state?.pending) return null;
+  return state.frozen ? 'frozen' : 'pending';
+}
+
+/**
+ * 까닭 → 안내 글
+ * @param hold - 까닭
+ * @returns 안내 글
+ */
+export function paperSyncHoldMessage(hold: PaperSyncHold): string {
+  return hold === 'frozen' ? PAPER_EDIT_FROZEN_MESSAGE : PAPER_SYNC_PENDING_PRINT_MESSAGE;
 }
 
 /** 다른 곳(다른 탭·다른 선생님)에서 먼저 고쳤다 */
@@ -122,50 +184,17 @@ export async function fetchPaperForEdit(paperId: string): Promise<PaperEditData 
   return { paper: { ...row, settings: normalizePaperSettings(row.settings) }, items };
 }
 
-function isBlock(value: unknown): value is PaperEditBlock {
+/** 고칠 수 없는 까닭 토큰인가 */
+export function isPaperEditBlock(value: unknown): value is PaperEditBlock {
   return typeof value === 'string' && (PAPER_EDIT_BLOCKS as readonly string[]).includes(value);
-}
-
-/**
- * 상태 RPC 의 응답을 읽는다 — 모양이 어긋난 문제지는 **고칠 수 없음**으로 친다(화면이 단추를 내주지 않게).
- * @param raw - `{ "<id>": { reason, in_book, pending } }`
- * @returns 문제지 id → 상태
- */
-export function parsePaperEditStates(raw: unknown): Map<string, PaperEditState> {
-  const out = new Map<string, PaperEditState>();
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
-  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (!value || typeof value !== 'object') continue;
-    const v = value as Record<string, unknown>;
-    const reason = v.reason === null ? null : isBlock(v.reason) ? v.reason : 'grade_check_failed';
-    out.set(id, { reason, inBook: v.in_book === true, pending: v.pending === true, workbook: v.workbook === true });
-  }
-  return out;
-}
-
-/**
- * 문제지들을 지금 사람이 고칠 수 있는지 묻는다.
- * @param paperIds - 문제지 id 들
- * @returns 문제지 id → 상태(없는 문제지는 빠진다)
- * @throws 조회 실패 시
- */
-export async function fetchPaperEditStates(paperIds: readonly string[]): Promise<Map<string, PaperEditState>> {
-  const out = new Map<string, PaperEditState>();
-  for (let i = 0; i < paperIds.length; i += PAPER_EDIT_STATES_MAX) {
-    const chunk = paperIds.slice(i, i + PAPER_EDIT_STATES_MAX);
-    // POST 로 부른다(supabase .rpc() 기본값) — 함수가 VOLATILE 이다
-    const { data, error } = await supabase.rpc('problem_paper_edit_states', { p_paper_ids: chunk });
-    if (error) throw error;
-    for (const [id, state] of parsePaperEditStates(data)) out.set(id, state);
-  }
-  return out;
 }
 
 /** PostgREST 오류에서 사람이 볼 오류로 */
 export function paperEditError(error: { message?: string; hint?: string | null; code?: string }): Error {
   if (error.hint === 'conflict') return new PaperEditConflictError();
   if (error.hint === 'missing') return new PaperMissingError();
-  if (isBlock(error.hint)) return new PaperEditBlockedError(error.hint);
+  if (isPaperEditBlock(error.hint)) return new PaperEditBlockedError(error.hint);
+  if (error.hint === OMR_CARD_REJECTED_HINT) return new PaperOmrCardRejectedError(error.message || '고른 OMR 카드를 쓸 수 없어요.');
   return new Error(error.message || '저장하지 못했어요.');
 }
 
@@ -176,7 +205,8 @@ export interface PaperUpdateInput {
   expectUpdatedAt: string;
   title: string;
   entries: PaperEditEntry[];
-  settings: Pick<PaperSettings, 'columns' | 'showSource'>;
+  /** omrCard 는 바꿀 때만 싣는다 — 없으면 서버가 저장값을 지킨다(sql/122) */
+  settings: Pick<PaperSettings, 'columns' | 'showSource' | 'omrCard'>;
 }
 
 /** 고치기 결과 */
@@ -209,7 +239,11 @@ export async function updatePaper(input: PaperUpdateInput): Promise<PaperUpdateR
     p_expect_updated_at: input.expectUpdatedAt,
     p_title: input.title.trim(),
     p_entries: input.entries,
-    p_settings: { columns: input.settings.columns, showSource: input.settings.showSource },
+    p_settings: {
+      columns: input.settings.columns,
+      showSource: input.settings.showSource,
+      ...(input.settings.omrCard ? { omrCard: input.settings.omrCard } : {}),
+    },
   });
   if (error) throw paperEditError(error);
   return parseUpdateResult(data);

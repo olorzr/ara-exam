@@ -51,3 +51,21 @@ describe('suggestsSingleColumn', () => {
     expect(suggestsSingleColumn(300)).toBe(false);
   });
 });
+
+describe('normalizePaperSettings — OMR 카드(sql/122 거울)', () => {
+  const card = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: '객관식 30', perSheet: 30 };
+
+  it('OMR 문제지의 맞는 카드는 남긴다', () => {
+    expect(normalizePaperSettings({ omr: true, omrCard: card }))
+      .toEqual({ columns: 2, showScore: false, showSource: true, omr: true, omrCard: card });
+  });
+
+  it('OMR 이 아니면 카드를 버린다 · 모양이 틀리면 키도 없다', () => {
+    expect(normalizePaperSettings({ omr: false, omrCard: card })).not.toHaveProperty('omrCard');
+    expect(normalizePaperSettings({ omr: true, omrCard: { ...card, perSheet: 0 } })).not.toHaveProperty('omrCard');
+  });
+
+  it('카드 없는 옛 문제지는 키가 없다(모양이 예전 그대로)', () => {
+    expect(Object.keys(normalizePaperSettings({ omr: true }))).toEqual(['columns', 'showScore', 'showSource', 'omr']);
+  });
+});

@@ -84,8 +84,22 @@ export interface PaperEditBaseline {
 export function isPaperEditDirty(baseline: PaperEditBaseline, now: PaperEditBaseline): boolean {
   if (!sameCanvas(baseline.items, now.items)) return true;
   if (baseline.title.trim() !== now.title.trim()) return true;
+  // 카드만 바꿔도 저장이 열려야 한다(sql/122 — 고치기 RPC 가 카드를 받는다)
   return baseline.settings.columns !== now.settings.columns
-    || baseline.settings.showSource !== now.settings.showSource;
+    || baseline.settings.showSource !== now.settings.showSource
+    || omrCardChanged(baseline.settings, now.settings);
+}
+
+/**
+ * OMR 카드를 바꿨는가 — 스냅샷 전체(id · 칸 수 · 이름)로 견준다. 같은 양식이어도 관리자센터에서 칸 수가 바뀌어
+ * 다시 고르면 저장이 열려야 굳힌 칸 수(인쇄 안내·장 나눔)를 고칠 수 있다(코덱스 3R).
+ * @param baseline - 저장된 설정
+ * @param now - 지금 설정
+ */
+export function omrCardChanged(baseline: Pick<PaperSettings, 'omrCard'>, now: Pick<PaperSettings, 'omrCard'>): boolean {
+  const a = baseline.omrCard;
+  const b = now.omrCard;
+  return (a?.id ?? null) !== (b?.id ?? null) || a?.perSheet !== b?.perSheet || a?.name !== b?.name;
 }
 
 /**

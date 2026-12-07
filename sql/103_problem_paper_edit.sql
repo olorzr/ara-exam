@@ -51,6 +51,16 @@ BEGIN
   IF EXISTS (SELECT 1 FROM exam.problem_paper_items WHERE order_index >= 10000) THEN
     RAISE EXCEPTION '자리 번호가 10000 이상인 문제지 항목이 있다 — 먼저 살펴볼 것';
   END IF;
+  -- sql/122(OMR 카드)가 적용된 DB 에서 이 파일을 다시 돌리면 paper_settings_normalized · update_problem_paper 가
+  -- 옛 판으로 돌아가 문제지의 카드(settings.omrCard)가 저장할 때마다 사라진다. **다시 돌리지 말 것** — 가드를 풀어도
+  -- 끝의 트리거 목록 검증이 sql/122 의 트리거 둘에서 멈춘다(코덱스 49R). 그 함수들의 정식 정의는 sql/122 다 — 되돌리려면
+  -- sql/122 를 다시 돌리고, 이 파일에만 있는 헬퍼를 고쳐야 하면 새 번호의 파일로 쓴다.
+  -- sql/122 와 같은 트랜잭션 잠금으로 줄을 세우고(코덱스 41R — 122 가 커밋 전일 때 가드를 지난 뒤 122 커밋 뒤에 옛 정의로 덮었다),
+  -- 그 뒤 카탈로그를 **질의로** 읽는다(새 스냅샷 — 이름 캐시가 아니라 방금 커밋된 122 를 본다)
+  PERFORM pg_advisory_xact_lock(hashtext('exam.problem_paper_edit_definitions'));
+  IF EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'paper_omr_card_normalized' AND pronamespace = 'exam'::regnamespace) THEN
+    RAISE EXCEPTION 'sql/122 가 적용된 DB 다 — 이 파일을 다시 돌리면 OMR 카드가 사라진다(sql/122 머리말 참고)';
+  END IF;
 END
 $guard$;
 
