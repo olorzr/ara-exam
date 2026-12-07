@@ -97,6 +97,16 @@ node /Users/ara/Projects/Ara-system/scripts/run-sql.js /Users/ara/Projects/ara-e
 `UPDATE`)이 들어 있으면 **돌리기 전에 한 줄 알린다.** 표를 새로 만들고 컬럼·트리거를 더하는
 보통의 마이그레이션은 여기 해당하지 않는다 — 그냥 적용한다.
 
+### 운영 DB 부담 규칙 [2026-12-07]
+학원 시스템과 **같은 Supabase 인스턴스 하나**를 쓴다(Small 2GB — 12-07 에 Nano 407MB 에서 올렸다.
+12-04·12-06 네 번 멈춘 근본 원인이 메모리 부족이었다). 정본은 ara-system `CLAUDE.md` 의 같은 이름 절.
+- 위 실행기와 적재기(`~/.claude/tools/ingest-*.js`·`regroup-concepts.js`)·exam-specs 공용 `lib.cjs` 는
+  **`Ara-system/scripts/lib/db-gate.js` 를 거친다** — 맥 전체에 한 번에 하나, 서버가 빠듯하면 시작 안 함,
+  `lock_timeout 5s`. 새 도구도 `require('pg')` 대신 그 파일의 `Client` 를 쓴다.
+- **리뷰 라운드 사이엔 SQL 파일만 고치고**, 운영 적용·적용 뒤 검증·무거운 조회 도구는 CLEAN 뒤 **한 번만**.
+- 적재기는 패싯 캐시를 직접 짓지 않는다(12-07) — 매분 pg_cron `exam-archive-facets-refresh`(sql/121)가
+  1분 안에 짓는다. sql/121 머리 주석의 "적재 스크립트의 refresh 는 그대로 둔다" 는 이걸로 바뀌었다.
+
 ### 끝내기 전 검사는 **클린으로** 돌린다 [2026-09-15]
 바뀐 파일만 골라 lint 하거나 옛 `.next` 위에 빌드해 놓고 "통과" 라고 적지 말 것.
 순서대로 **전부** 돌린다:
