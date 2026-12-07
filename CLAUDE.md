@@ -106,6 +106,26 @@ node /Users/ara/Projects/Ara-system/scripts/run-sql.js /Users/ara/Projects/ara-e
 - **리뷰 라운드 사이엔 SQL 파일만 고치고**, 운영 적용·적용 뒤 검증·무거운 조회 도구는 CLEAN 뒤 **한 번만**.
 - 적재기는 패싯 캐시를 직접 짓지 않는다(12-07) — 매분 pg_cron `exam-archive-facets-refresh`(sql/121)가
   1분 안에 짓는다. sql/121 머리 주석의 "적재 스크립트의 refresh 는 그대로 둔다" 는 이걸로 바뀌었다.
+- **수정 기록표(`exam.audit_log`)는 계정 없는 기록(적재기·일괄 SQL)을 14일만 둔다** — pg_cron `exam-audit-log-prune`(sql/130,
+  한국 새벽 4~6시 10분마다 5천 행, 선생님 기록은 안 지운다). 2026-11-23 00:00 UTC 이전 도구 기록은 12-07 에 맥
+  `~/Backups/ara-system/exam-audit-log/2026-12-07/` 에 떠 두고 지웠다(도구 `~/.claude/tools/exam-specs/audit-log-archive/`,
+  보관본 해시와 같은 행만 지운다 · 지우기는 한 번에 15분까지 · 이어서 같은 명령). 일괄 수정을 되돌릴 근거는 2주 안에 쓸 것.
+- **닮은 작품명 검사의 정식 정의는 sql/131**(`work_titles_in_use`·`work_title_suspects_for_many` — 적재기는 시험지 하나에 한 번 부른다,
+  8.6초 → 0.47초). 브라우저 롤은 허용 도메인·개수 상한(20) 안에서만 부른다.
+- **적재기(`~/.claude/tools/ingest-exam.js`) 차례**: 잠금 → 로컬 준비(쪽 그림·그림 자르기) → DB 트랜잭션(지우고 넣기 → 닮은 작품명)
+  → 스토리지 올리기 → 커밋. 같은 md5 파일은 안 올리고, 실패하면 이번에 새로 만든 파일만 지운다. `--rehearse` 는 다 해 보고 되돌린다.
+  종료 코드: 0 성공 · 1 안 들어감(마지막 stderr 줄 `INGEST_STOP <NO_CLOBBER|NO_CLOBBER_STORAGE|SIMILAR_TITLE|ARA_DOWN|FAILED>`) ·
+  2 `--put-storage` 불일치 · 3 커밋 뒤 스토리지 대기(STORAGE_PENDING) · 4 커밋 결과 모름(COMMIT_UNKNOWN). 기출 공유 동기화가 이 표지로 가른다.
+- **공개 보류(`exam.ingest_publish_holds`, sql/132)** — 이미 있는 시험의 파일을 올리기 전에 커밋해 두면 기출 공유 가져오기가 그 출처를
+  공개하지 않는다. 보류 전에 기록 폴더에 `hold.json`·`recovery.json` 의 `hold_attempt` 를 디스크까지 내리고, 파일마다 'gated' → 'sending'
+  으로 적은 뒤 보낸다. 덮은 보류는 앞선 상태를 `prev_state` 사슬({attempt, fresh, prev}, 4,000자 상한)에 남긴다. 복구 명령 셋:
+  `--release-hold <id> <시도>`(그 시도가 **새로 건** 보류만), `--restore-hold <id> <시도> <앞선 시도>`(기록된 앞선 표지와 같을 때만 —
+  틀리면 아무것도 안 바꾼다), `--undo-unsent-hold <기록 폴더>`(첫 파일을 보내기 전에 멈춘 실행만). 안내가 그 실행에 맞는 명령을 찍는다.
+- **남의 파일 덮기 확인**: `--no-clobber` 는 출처 행이 있으면 멈추고, 그림을 새로 쓰기 전에 다른 출처·문제지 스냅샷이 같은 열쇠를 쓰는지
+  `FOREIGN_REFS_SQL` 로 본다 — 그 색인과 `exam.snapshot_storage_keys` 가 sql/133(render_mode 가 없으면 글 출제로 봐 figure_paths).
+  ⚠️ 그래서 **`problem_paper_items` 를 쓰는 함수는 SECURITY DEFINER 여야 한다** — 브라우저 롤은 그 표에 INSERT·UPDATE 권한이 없고
+  (sql/133 이 걷었다) 색인 함수도 못 부른다. sql/133 이 그 조건을 검사하고, `verify_problem_paper_edit.sql` 은 권한 거절도 막힘으로 본다.
+- 적재기의 세션 잠금 연결은 `idle_session_timeout` 45분, 트랜잭션 안 뒤 문장은 `q.tight` 로 남은 시간에 맞춰 서버 기한을 다시 건다.
 
 ### 끝내기 전 검사는 **클린으로** 돌린다 [2026-09-15]
 바뀐 파일만 골라 lint 하거나 옛 `.next` 위에 빌드해 놓고 "통과" 라고 적지 말 것.

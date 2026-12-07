@@ -156,8 +156,12 @@ BEGIN
     UPDATE exam.problem_papers SET title = '직접 고침' WHERE id = v_paper;
     GET DIAGNOSTICS v_n = ROW_COUNT;
     IF v_n <> 0 THEN RAISE EXCEPTION '①'' 선생님이 문제지 행을 직접 고칠 수 있다'; END IF;
-    UPDATE exam.problem_paper_items SET order_index = order_index WHERE paper_id = v_paper;
-    GET DIAGNOSTICS v_n = ROW_COUNT;
+    -- sql/133 이 항목 표의 INSERT·UPDATE 권한을 걷었다 — 그 뒤엔 권한 거절(42501)도, 그 전엔 RLS 의 0행도 막힘으로 본다
+    BEGIN
+      UPDATE exam.problem_paper_items SET order_index = order_index WHERE paper_id = v_paper;
+      GET DIAGNOSTICS v_n = ROW_COUNT;
+    EXCEPTION WHEN insufficient_privilege THEN v_n := 0;
+    END;
     IF v_n <> 0 THEN RAISE EXCEPTION '①'' 선생님이 항목을 직접 고칠 수 있다'; END IF;
     DELETE FROM exam.problem_paper_items WHERE paper_id = v_paper;
     GET DIAGNOSTICS v_n = ROW_COUNT;
