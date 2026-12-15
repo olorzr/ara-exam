@@ -120,13 +120,24 @@ export function textHits(
   }));
 }
 
+/** 후보 찾기 선택 */
+export interface CandidateOptions {
+  /**
+   * 작품 전문도 찾는가 — **원장만** `true` 다(2026-12-16 원장님 결정, sql/142).
+   * 작품 전문·개념은 원장 전용 창고라 선생님은 RLS 로 0행이다 — 헛걸음 조회를 아예 보내지 않는다.
+   */
+  includeTexts: boolean;
+}
+
 /**
  * 신호에 맞는 자료 후보를 모은다.
  * @param signals - 찾기 신호
+ * @param options - 작품 전문까지 찾는가(원장만)
  * @returns 후보 알갱이들과 실패한 조회 수
  */
 export async function fetchReferenceCandidates(
   signals: QuizMatchSignals,
+  options: CandidateOptions,
 ): Promise<CandidateResult> {
   const jobs: (() => Promise<CandidateHit[]>)[] = [];
 
@@ -151,10 +162,12 @@ export async function fetchReferenceCandidates(
       return sheetHits((data ?? []) as SheetRow[], 'body', `본문에 '${title}'`);
     });
 
-    jobs.push(async () => {
-      const rows = await searchReferenceTexts(title, 'title', QUIZ_REFERENCE_CANDIDATE_LIMIT, WORKS_ONLY);
-      return textHits(rows, 'title', `제목에 '${title}'`);
-    });
+    if (options.includeTexts) {
+      jobs.push(async () => {
+        const rows = await searchReferenceTexts(title, 'title', QUIZ_REFERENCE_CANDIDATE_LIMIT, WORKS_ONLY);
+        return textHits(rows, 'title', `제목에 '${title}'`);
+      });
+    }
 
     jobs.push(async () => {
       const rows = await searchPassagesByTitle(
@@ -164,7 +177,8 @@ export async function fetchReferenceCandidates(
     });
   }
 
-  for (const author of splitWorkTitles(signals.author)) {
+  // 지은이 신호는 작품 전문에만 쓴다 — 원장이 아니면 찾을 곳이 없다
+  for (const author of options.includeTexts ? splitWorkTitles(signals.author) : []) {
     jobs.push(async () => {
       const rows = await searchReferenceTexts(author, 'author', QUIZ_REFERENCE_CANDIDATE_LIMIT, WORKS_ONLY);
       return textHits(rows, 'author', `지은이 '${author}'`);

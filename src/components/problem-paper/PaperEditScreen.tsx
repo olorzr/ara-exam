@@ -9,21 +9,17 @@ import { usePaperEditLoad } from '@/hooks/usePaperEditLoad';
 
 interface PaperEditScreenProps {
   paperId: string;
-  /** 평가문제집을 보이는가 — 책 만들기 쪽 주소(`/books/papers/[id]/edit`, 원장 전용)만 켠다 */
-  withWorkbook?: boolean;
-  /** 저장한 뒤 갈 곳 — 없으면 그 문제지 보기 화면 */
-  doneHref?: string;
 }
 
 /**
- * 문제지 고치기 화면(`/problems/papers/[id]/edit` · `/books/papers/[id]/edit`) — 만든 뒤에도 순서 바꾸기·빼기·넣기.
+ * 문제지 고치기 화면(`/problems/papers/[id]/edit`) — 만든 뒤에도 순서 바꾸기·빼기·넣기.
  *
- * 읽기 → 고칠 수 있는지(작성자·원장, 책에 담기면 원장만, OMR 은 채점 전까지만 — sql/103) → 만들기와 **같은 몸통**.
- * 막힌 문제지는 몸통을 그리지 않고 까닭만 보인다(서버도 같은 판정으로 저장을 막는다).
- * @param props - 문제지 id · 평가문제집 · 저장 뒤 갈 곳
+ * 읽기 → 고칠 수 있는지(작성자·원장, OMR 은 채점 전까지만 — sql/142) → 만들기와 **같은 몸통**.
+ * 막힌 문제지는 몸통을 그리지 않고 까닭만 보인다(서버도 같은 판정으로 저장을 막는다). 저장하면 그 문제지 보기 화면으로 간다.
+ * @param props - 문제지 id
  * @returns 고치기 화면
  */
-export default function PaperEditScreen({ paperId, withWorkbook = false, doneHref }: PaperEditScreenProps) {
+export default function PaperEditScreen({ paperId }: PaperEditScreenProps) {
   const { load, version, reload } = usePaperEditLoad(paperId);
   const viewHref = `/problems/papers/${paperId}`;
 
@@ -62,9 +58,7 @@ export default function PaperEditScreen({ paperId, withWorkbook = false, doneHre
     <PaperEditWorkspace
       key={version}
       data={load.data}
-      state={load.state}
-      withWorkbook={withWorkbook}
-      doneHref={doneHref ?? viewHref}
+      doneHref={viewHref}
       onReload={reload}
     />
   );

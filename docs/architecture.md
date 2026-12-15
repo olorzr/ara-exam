@@ -23,7 +23,7 @@ src/
 │       │   ├── builder/     # 개념지 (목록 + [id] 편집기)
 │       │   └── view/        # 시험지/답안지/단어장 보기
 │       ├── print-sheets/    # 학교 프린트 시험지 (목록 · upload 스캔 올리기 · new 직접 입력 · [bundleId] 편집)
-│       ├── reference-texts/ # 작품 전문 (왼쪽 교과서·작품·문법 패널 + 목록 · [id] 편집, 'new' 면 새로 올리기)
+│       ├── reference-texts/ # 작품 전문 · 개념 — 원장 전용(2026-12-16) (왼쪽 교과서·작품·문법 패널 + 목록 · [id] 편집, 'new' 면 새로 올리기)
 │       └── problems/         # 문제 은행 (archive 아카이브 · sources 올라간 기출 ·
 │                             #            papers 문제지 조합 · quiz O,X·단답형)
 ├── components/
@@ -115,7 +115,7 @@ src/
   - `src/lib/print/sheet-columns.ts` — 개념지 단 수 결정(글자 수 300자 초과 → 2단). 루트 표 열 수는 보지 않고(열 폭 맞춤이 칸에 맞춘다), 래퍼 안의 넓은 표만 1단 폴백
   - `src/hooks/useA4Pagination.ts` — 숨김 컨테이너 실측 + 재측정(fonts.ready / ResizeObserver / img load / beforeprint)
   - `src/hooks/useConceptSheetBlocks.ts` — 개념지 블록 상태 + 표 열 폭 맞춤(배치 전) + 남은 자리를 채우는 표 재분할(패스당 표 하나, 최대 32)
-  - `src/hooks/usePaperSplit.ts` — 문제지·책 내지의 긴 지문 문단과 문항을 남은 자리에 맞춰 쪼갠다(패스당 그 라운드 전부, 글꼴이 온 뒤에만). 블록 종류별 재기·자르기는 `lib/problem-paper/split-target.ts`, 문단은 `part-cuts.ts`·`part-measure.ts`, 문항은 `question-units.ts`, 언제 어디서 자를지는 `part-split-plan.ts`
+  - `src/hooks/usePaperSplit.ts` — 문제지의 긴 지문 문단과 문항을 남은 자리에 맞춰 쪼갠다(패스당 그 라운드 전부, 글꼴이 온 뒤에만). 블록 종류별 재기·자르기는 `lib/problem-paper/split-target.ts`, 문단은 `part-cuts.ts`·`part-measure.ts`, 문항은 `question-units.ts`, 언제 어디서 자를지는 `part-split-plan.ts`
   - `src/lib/print/fonts-ready.ts` — 웹폰트 로딩이 끝났는가(개념지·지문 쪼개기가 같이 쓴다)
   - `src/components/print/{A4Document,A4Sheet,CompactPageHeader}.tsx` — 측정 컨테이너 + 낱장 렌더
   - `src/components/print/A4CoverSheet.tsx` — 표지 한 장(여백·머리글·푸터 없음, 쪽 번호에 안 센다). `A4Document` 의 `coverPage` 가 그린다
@@ -143,7 +143,7 @@ src/
 5. 개념지 저장 → `api/sync-concept-to-grades` → ara-system 성적에 채점 회차 멱등 등록. 폴더 매핑은 **그룹 = 중등/고등이면 출판사 · 외부지문이면 학교명**, **시리즈 = 학년 + 학기**(외부지문은 학기가 없어 학년만, 학년·학기 구분 없는 고등 선택과목은 `'선택과목'`), 회차명 = 단원(외부지문은 프린트/작품명). 년도는 시리즈에 넣지 않는다(회차 라벨이 연도별로 리셋됨). **합격 기준(`pass_percentage`, 기본 80)도 함께 보낸다** — 그쪽이 합격/불합격을 판정한다
 6. 재시험 생성 → `create_exam_with_words`(부모 단어 재조립·서버 셔플) → `api/sync-to-grades` → ara-system 이 **원본 회차에 딸린 재시험지**로 붙인다(회차를 새로 만들지 않는다, 그쪽 mig477). 학생별 차수는 채점할 때 `exam_results.attempt_no` 가 오른다. 원본이 미등록이면 409 → 경고 토스트
 7. **OMR 채점 문제지** 저장(`settings.omr`) → `api/sync-paper-to-grades` → 스냅샷으로 정답표 조립(`omr-payload.ts`) → ara-system `integrations/problem-paper` 가 **'문제은행 시험지' > 만든 선생님 폴더 > 단발 시험**(회차 없음)으로 멱등 등록하고 90A 양식을 붙인다(그쪽 mig519). 채점은 그쪽 OMR 스캔 화면에서 — 복수 정답(`'1,4'`)도 마킹 그대로 채점된다
-8. **문제지 고치기**(2026-11-12) → `exam.update_problem_paper`(sql/103). OMR 문제지면 같은 트랜잭션에서 ara-system 계약 함수 `public.problem_paper_exam_state`(그쪽 mig598)로 채점 여부를 OMR 저장과 같은 잠금 아래서 보고, 고친 뒤 `exam.problem_paper_sync_pending` 에 표시를 남긴다 → 고치기 화면이 `api/sync-paper-to-grades` 를 기다려 보내고, 라우트가 새 정답표가 들어갔을 때만 표시를 지운다(남으면 보기 화면이 경고). 그 문제지를 담은 책은 `page_counts` 가 비워지고 구성 지문(`bookLayoutKey`)에 문제지 판(`updated_at`)이 들어 있어 다시 재야 한다
+8. **문제지 고치기**(2026-11-12) → `exam.update_problem_paper`(sql/103, 지금 정본은 sql/142). OMR 문제지면 같은 트랜잭션에서 ara-system 계약 함수 `public.problem_paper_exam_state`(그쪽 mig598)로 채점 여부를 OMR 저장과 같은 잠금 아래서 보고, 고친 뒤 `exam.problem_paper_sync_pending` 에 표시를 남긴다 → 고치기 화면이 `api/sync-paper-to-grades` 를 기다려 보내고, 라우트가 새 정답표가 들어갔을 때만 표시를 지운다(남으면 보기 화면이 경고).
 
 ## concept_sheets HTML 파이프라인
 - 입력이 둘이다: ① 선생님이 편집기에서 직접 친 것, ② **학교 프린트 읽기**가 만든 것
@@ -187,8 +187,8 @@ src/
           · 'OMR 채점' 을 켜면 → sync-paper-to-grades → 학원 성적 시험 등록(90A 스캔 채점)
           · **고치기**(2026-11-12) — 같은 조합 화면(`PaperComposeBody`)에 저장된 항목을 씨앗으로 →
             RPC update_problem_paper(남긴 항목은 스냅샷 그대로, 새 문항만 굳힘 · 낙관적 잠금 · 작성자/원장 ·
-            책이면 원장만 · OMR 은 ara-system `problem_paper_exam_state` 로 채점 전까지만) → OMR 이면 정답표 재등록을 기다림
-[O,X·단답형] 지문 붙여넣기(또는 '지문 불러오기' — 작품 전문·개념 / 기출 지문) → 코덱스 turn 한 번
+            OMR 은 ara-system `problem_paper_exam_state` 로 채점 전까지만) → OMR 이면 정답표 재등록을 기다림
+[O,X·단답형] 지문 붙여넣기(또는 '지문 불러오기' — 작품 전문·개념(원장만) / 기출 지문) → 코덱스 turn 한 번
           → 근거·답을 지문과 대조해 거르기 → 화면에서 수정·삭제 → 문제지·정답표 인쇄
           · **저장하지 않는다**(DB 표 없음, 새로고침하면 사라진다)
 ```
@@ -319,6 +319,8 @@ src/
   한 조회가 실패해도 본 기능을 막지 않는다(실패한 수만 알린다)
 - ⚠️ 후보는 **본문을 읽지 않는다**(개념지 본문은 서버에서만 훑는다). 실제로 붙인 것만 `bodies.ts` 가 읽는다
 - 점수: 신호 무게(`MATCH_WEIGHTS`) 합 + 종류 덤(`KIND_BONUS`), `MATCH_MIN_SCORE` 미만은 안 붙인다
+- ⚠️ 작품 전문은 **원장만** 찾는다(2026-12-16, sql/142 — 읽기 RLS 가 원장만): 자동 찾기는 `fetchReferenceCandidates(signals, { includeTexts })`
+  (`useQuizReferences` 가 `useOwnerAccess` 로 정함), 직접 고르기 창은 원장이 아니면 '전문' 종류를 안 그린다
 
 ## lib/reference-texts (작품 전문 · 개념)
 - 역할: 작품 원문 · 개념 정리 CRUD 와 파일 가져오기(`.txt`·PDF 글자 레이어), 분류(교과서 단원 여럿·문법·판본 메모, sql/60)와
@@ -339,7 +341,8 @@ src/
 - vocab-list.ts: `appendVocabList` — 낱말 뜻풀이를 글 끝 어휘 목록으로 모은다. 저장하지 않고 그릴 때 만든다(`ReferenceBodyView`, 각주 `markFootnotes` 다음). 배럴에 넣지 않고 경로로 가져온다
 - ⚠️ 본문 형식은 둘이다 — 옛 평문(`text`, 텍스트 노드로만 그린다)과 문제집 서식(`html`, `sanitizeReferenceHTML`).
   저장 · 읽기 · 견주기(form.ts)와 편집기(`ProblemHtmlEditor profile="reference"`) · 보기 화면이 같은 정화기다
-- ⚠️ 쓰기는 원장만(sql/84 RLS, 화면은 `useOwnerAccess` 로 단추를 숨긴다), 읽기는 도메인 전원
+- ⚠️ **읽기·쓰기 모두 원장만**(2026-12-16 — 쓰기 sql/84, 읽기 sql/142 RLS). 화면은 `useDirectorGate`(목록·한 편 화면)와
+  `useOwnerAccess`(문제 만들기의 '작품 전문·개념' 탭·전문 후보)로 가린다 — 권위는 DB 정책이다
 - ⚠️ 배럴(`index.ts`)은 pdf.js 를 끌어온다. 조회만 필요한 쪽은 `./queries` 를 파일 경로로 가져갈 것
 
 ## lib/page-orientation (쪽 방향 판정)
@@ -455,7 +458,7 @@ src/
 ## 화면 테마 층 (styles/theme, components/magazine — 2026-11-12)
 - 역할: 화면만 연한 민트 '종이 잡지' 로 그린다. 종이에 찍히는 모양은 예전 그대로 둔다
 - 토큰: `globals.css` 의 `:root`(민트 책상 `--background`, 순백 종이 `--card`·`--popover`, 강조 `--primary` #0f766e, `--ink`·`--accent-soft`)와 `@theme { --color-gray-* }`(Tailwind 회색 계조를 민트 기운 잉크 계조로)
-- 인쇄 가드: `styles/theme/print-guard.css` — 종이(`.a4-sheet`·`.a4-measure`·`.book-cover`) 안과 `@media print` 의 문서 뿌리에서 옛 토큰·회색을 되살린다(테스트가 옛 값과 대조)
+- 인쇄 가드: `styles/theme/print-guard.css` — 종이(`.a4-sheet`·`.a4-measure`) 안과 `@media print` 의 문서 뿌리에서 옛 토큰·회색을 되살린다(테스트가 옛 값과 대조)
 - 화면 전용 덮기: `styles/theme/screen.css`(`@media screen` 만)
 - 글꼴: `app/layout.tsx` 의 next/font(Jost · 고운바탕) → `font-label`·`font-display`. 기본·인쇄 글꼴(`--font-sans`)은 그대로
 - 잡지 부품(`components/magazine`): `PageTitle`(화면 제목), `Masthead`(대시보드 머리띠), `SectionLabel`(구역 제목), `StatGrid`(숫자 격자)
@@ -463,19 +466,11 @@ src/
 
 - **트리 조각(`components/tree`, 2026-11-14)**: `TreeRow`(트리 한 줄 — 작은 화살표 · 이름 · 오른쪽 건수 숫자, 고른 줄은 연한 민트)·`TreeFrame`(트리 한 칸의 머리글·해제·스크롤 상자 — 테두리 상자 없음)·`TreeSearch`(이름 찾기 칸, 스크롤 상자 위에 붙는다)·`SIDE_PAPER_CLASS`(왼쪽 패널 종이 — 위 잉크 줄 + 흰 바탕). 기출 공유 사이트 문제 찾기 트리와 같은 결이다. `FacetTree`(문제 은행 네 트리·작품 전문 트리)와 `CategoryTree`(단어·시험·개념지·단원 고르기)가 같은 `TreeRow` 를 쓴다. 건수는 트리 노드의 `count` 칸이고 이름(`label`)에 붙이지 않는다 — 줄의 `aria-label` 은 `facetNodeText`(`이름 (n)`), 찾기는 `filterFacetTree`(`lib/problem-bank/facet-tree.ts`)
 - **목록 조각(2026-11-14)**: `PaperList`(흰 종이 한 장 + 점선 줄 — 상자 안의 상자 금지)·`ItemNo`(`01` 줄 번호)·`TileHead`(`( SHEET )  #01` 꼭지 머리). 목록형(학교 프린트·문제지·작품 전문·개념·세트 한 장)은 PaperList, 카드형(개념지·단어 시험지·세트 카드·대시보드 빠른 실행)은 위아래 잉크 줄 꼭지다. 단추는 늘 보이게 두고(마우스를 올려야 보이는 단추 금지 — 태블릿), 좁은 화면에서는 아래 줄로 내린다
-## lib/book (책 만들기 — 원장 전용, 2026-10-25 · 2026-10-26 대분류 분리)
-- 역할: 저장된 문제지를 장으로 묶은 책(A4 무선제본)의 설정·판·쪽 수 기록·책등 두께·표지 펼침면 치수, 그리고 `exam.books`·`exam.book_chapters`(sql/76·77) 읽기·쓰기
-- 의존: lib/print(constants `MM_TO_PX`), lib/problem-paper(cover 모델·cover-scale·settings), lib/problem-bank(storage·query-chain)
-- 주요 파일: inner-papers.ts(열림인쇄 내지 18종과 두께), spine.ts(책등 식·펼침면 치수·책등 글자 크기), spine-fonts.ts(책등 제목 글꼴 열아홉·묶음·학원 이름 글꼴 — 눈누 글꼴의 @font-face 는 styles/book-fonts.css), settings.ts(설정·판·쪽 수·직접 넣은 쪽 수·내지 지문·목차),
-  layout.ts(지문을 책·장에서 만드는 한 함수), spine-pages.ts(책등을 그릴 쪽 수 — 잰 값/직접 넣은 값, 한 함수), cover.ts(표지 jsonb ↔ `PaperCover`), queries.ts, types.ts(종류 `BookKind`), write-queue.ts(책마다 쓰기 줄 — 두 편집 화면이 함께 선다)
-- 종류(sql/77 `kind`): 책(장을 담아 내지까지) / 표지만(장 없이 `settings.manualPages` 로 책등 계산). 다 만든 표시는 `finished_at`
-- 화면(사이드바 '책 만들기' 대분류): `/books/papers/new`(문제지 만들기 — 문제 은행의 조합 화면 `PaperComposeScreen` 을 평가문제집까지 보이게 그린다) · `/books/covers`(표지 만들기 — 안 끝난 모든 항목) · `/books/inner`(내지 만들기 — 안 끝난 책) · `/books/done`(다 만든 책). `/books` 는 next.config 리다이렉트
-- components/book — 목록 틀(`BookListFrame`·`BookCreateDialog`), 편집 틀(`BookEditorShell`: 문지기·읽기·스피너),
-  표지 편집(`BookCoverEditor` → `BookCoverMode` → `BookCoverSpread`·`BookSpine` / 오른쪽 `BookCoverPanel`: 쪽 수·내지 용지·책등 색·책등 글자 색(둘 다 `BookSpineColorField`)·책등 글꼴(`BookSpineFontField`)·표지 창·주문 요약),
-  내지 편집(`BookInnerEditor` → 구성 `BookComposePanel`: 장·내지 설정 / 내지 `BookInnerMode` → `BookInnerView`: `A4Document` + `breakBefore`·`padPagesTo`·`onLayout`, 목차 `BookToc` — 시작 쪽은 `onLayout` 의 `blockPages` 로 채운다)
-- 흐름: 내지 화면이 잰 쪽 수 → `books.page_counts[판] = {pages, key}` → 표지 화면이 지문(key)이 같을 때만 그 쪽 수 × 용지 두께로 책등을 그린다. 표지만은 직접 넣은 쪽 수를 4의 배수로 올려 쓴다(`resolveSpinePages`)
-- 인쇄 엔진 확장(lib/print/paginate.ts): `breakBefore`(장 시작·오른쪽 면), `padPagesTo`(4의 배수 빈 쪽), `PagePlan.blank` — 옵션이 없으면 배치가 그대로다.
-  `blockPagesOf`(블록마다 놓인 쪽)는 배치 결과 위에서 계산해 `onLayout` 의 `blockPages` 로 알린다(엔진 출력은 그대로)
+## (걷음) 책 만들기 — 2026-12-16 · 0.9.111
+- 화면(`/books/*`)·`lib/book`·`components/book`·`useBook*` 훅·`styles/book*.css` 를 모두 걷었다. DB 는 sql/142(문제지 고치기 함수에서 책 갈래 빼기)·
+  sql/143(`exam.books`·`exam.book_chapters` 지우기)이고 옛 sql/76~78 은 `sql/archive/` 로 옮겼다(다시 돌리지 않는다)
+- 남긴 것: 인쇄 엔진 확장(lib/print/paginate.ts) `breakBefore`(장 시작·오른쪽 면)·`padPagesTo`(4의 배수 빈 쪽)·`PagePlan.blank`·
+  `blockPagesOf`(블록마다 놓인 쪽, `onLayout` 의 `blockPages`) — 옵션이 없으면 배치가 그대로다. `lib/print/booklet.ts`(중철)는 책 만들기와 따로다
 
 ## lib/problem-paper
 - 역할: 문제지 조합 규칙(지문 묶음 연속성)과 인쇄 블록 조립
@@ -529,7 +524,7 @@ src/
   `showAnswers` 로 가른다 — 두 벌로 두면 선생님 종이와 학생 종이의 문항 모양이 갈라진다
 - 교사용의 **긴 해설(평문 400자 초과)은 문단 단위 블록으로 갈라** 흘려 보낸다. 문항 블록에
   담으면 한 쪽을 넘기는 순간 인쇄 엔진이 문항까지 통째로 축소한다(답 줄은 짧아서 그대로 둔다)
-- **답지는 늘 2단**(2026-12-02, `ANSWER_KEY_COLUMNS` — 문제지 답지와 책 정답 및 해설 판). 해설은 길이와 상관없이
+- **답지는 늘 2단**(2026-12-02, `ANSWER_KEY_COLUMNS` — 문제지 답지). 해설은 길이와 상관없이
   문단마다 블록으로 흐른다. 문단 가르기는 교사용과 같은 `explanationParts`(explanation-parts.ts) 한 곳이다 —
   최상위에 날글자·꾸밈 태그가 끼면 갈지 않는다(갈면 글자가 사라지거나 줄이 바뀐다)
   해설 표가 한 단보다 넓으면 그린 뒤 실제 폭을 재 `zoom` 으로 줄인다(`FitTablesHtml` + `fit-wide-tables.ts`) — 낱장은

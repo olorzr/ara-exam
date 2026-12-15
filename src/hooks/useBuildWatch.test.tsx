@@ -108,19 +108,6 @@ describe('useBuildWatch', () => {
     expect(mocks.reload).toHaveBeenCalledTimes(1);
   });
 
-  it('책 저장 줄이 도는 동안은 다른 화면으로 돌아와도 새로 고치지 않는다', async () => {
-    const { enqueueBookWrite } = await import('@/lib/book/write-queue');
-    let finish: () => void = () => undefined;
-    const write = enqueueBookWrite('b1', 'fields', () => new Promise<void>((resolve) => { finish = resolve; }));
-    renderHook(() => useBuildWatch());
-    await flush();
-    mocks.latest = 'new';
-    await awayFor(BUILD_AWAY_MS);
-    expect(mocks.reload).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledTimes(1);
-    await act(async () => { finish(); await write; await Promise.resolve(); });
-  });
-
   it('작업 중이면 새로 고치지 않고 안내한다', async () => {
     const release = holdWorkInProgress();
     mocks.latest = 'new';

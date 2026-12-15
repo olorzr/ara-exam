@@ -50,7 +50,7 @@ export default function PaperListRow({ paper, n, creator, editState, onRemove }:
         <div className="flex shrink-0 gap-1 pl-9 sm:pl-0">
           {editState?.reason === null && (
             <Link
-              href={paperEditHref(paper.id, editState)}
+              href={paperEditHref(paper.id)}
               className="rounded-full p-2 text-gray-400 hover:bg-accent-soft hover:text-ink"
               aria-label={`${paper.title} 고치기`}
             >

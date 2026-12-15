@@ -34,15 +34,15 @@ export const EXTERNAL_LEVEL = '외부지문 및 프린트' as const;
 /**
  * 관리자(원장) 이메일.
  * ⚠️ DB 정책들이 같은 리터럴을 든다 — 바꾸면 함께 고칠 것:
- *    sql/03(감사 로그 읽기) · sql/57·65(올라간 기출 삭제) · sql/76(책 만들기 두 표) ·
- *    sql/84(작품 전문 · 개념 올리기·고치기·지우기) · sql/103(`exam.is_owner_email` — 문제지 고치기) ·
+ *    sql/03(감사 로그 읽기) · sql/57·65(올라간 기출 삭제) ·
+ *    sql/84(작품 전문 · 개념 올리기·고치기·지우기) · sql/142(작품 전문 · 개념 읽기) · sql/103(`exam.is_owner_email` — 문제지 고치기) ·
  *    sql/104(문제지 지우기 — 만든 선생님 또는 원장) · sql/113(문제 은행 오류 신고 처리 — `exam.resolve_problem_report`).
  */
 export const ADMIN_EMAIL = 'ara0723@araeducation.co.kr';
 
 /**
  * 로그인 이메일이 관리자(원장) 계정인지 판정한다.
- * 감사 로그 메뉴, 올라간 기출 삭제 단추, 책 만들기 메뉴가 이 판정을 쓴다 — 권위는 DB 정책이고 이건 화면 게이트다.
+ * 감사 로그 메뉴, 올라간 기출 삭제 단추, 작품 전문 · 개념 메뉴가 이 판정을 쓴다 — 권위는 DB 정책이고 이건 화면 게이트다.
  * @param email - 로그인 사용자 이메일 (null/undefined 허용)
  * @returns 관리자면 true
  */

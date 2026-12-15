@@ -38,6 +38,11 @@ const details = vi.hoisted(() => ({ fetch: vi.fn() }));
 vi.mock('@/lib/problem-bank/detail-queries', () => ({ fetchPassagesByIds: details.fetch }));
 vi.mock('@/lib/problem-bank/source-label', () => ({ sourceLabel: () => '2025 광희중 중2' }));
 
+const owner = vi.hoisted(() => ({ isOwner: true }));
+vi.mock('@/hooks/useOwnerAccess', () => ({
+  useOwnerAccess: () => ({ checking: false, isOwner: owner.isOwner }),
+}));
+
 const { default: QuizSourcePickerDialog } = await import('./QuizSourcePickerDialog');
 
 describe('QuizSourcePickerDialog', () => {
@@ -46,6 +51,15 @@ describe('QuizSourcePickerDialog', () => {
     passages.search.mockReset();
     passages.search.mockResolvedValue([]);
     details.fetch.mockReset();
+    owner.isOwner = true;
+  });
+
+  it('원장이 아니면 작품 전문·개념 탭 없이 기출 지문만 보여 준다(sql/142 — 원장 전용 창고)', async () => {
+    owner.isOwner = false;
+    render(<QuizSourcePickerDialog open onClose={vi.fn()} onPick={vi.fn()} />);
+    expect(screen.queryByRole('tab', { name: '작품 전문·개념' })).toBeNull();
+    expect(screen.queryByText('저녁 항구')).toBeNull();
+    await waitFor(() => expect(passages.search).toHaveBeenCalledWith(''));
   });
 
   it('작품 전문·개념 탭이 기본이고 갈래 배지·단원·판본 메모를 보여 준다', () => {

@@ -28,15 +28,13 @@ type CanvasOrigin =
   | { kind: 'row'; row: ArchiveRow }
   | { kind: 'refresh'; stored: StoredPaperItem };
 
-/** 첫 필터 — 정답 없는 문항은 처음부터 뺀다(2026-11-07 원장 결정, 체크를 풀면 돌아온다) */
+/**
+ * 첫 필터 — 정답 없는 문항은 처음부터 뺀다(2026-11-07 원장 결정, 체크를 풀면 돌아온다). 평가문제집은 보이지 않는다
+ * (`with_workbook` 기본 false — 그것을 켜던 책 만들기 쪽 두 화면은 2026-12-16 에 걷었다)
+ */
 const COMPOSE_FILTERS: ProblemFilters = { ...EMPTY_FILTERS, answered_only: true };
 
-/** 평가문제집까지 보는 첫 필터 — 책 만들기의 문제지 만들기·고치기가 쓴다 */
-const WITH_WORKBOOK_FILTERS: ProblemFilters = { ...COMPOSE_FILTERS, with_workbook: true };
-
 interface PaperComposeBodyProps {
-  /** 평가문제집을 보이는가 — 책 만들기 쪽 두 주소(`/books/papers/new`·`/books/papers/[id]/edit`)만 켠다 */
-  withWorkbook: boolean;
   paper: PaperComposer;
   /** 화면 머리(제목·안내·고치기 띠) */
   header: ReactNode;
@@ -60,9 +58,9 @@ interface PaperComposeBodyProps {
  * @returns 조합 화면
  */
 export default function PaperComposeBody({
-  withWorkbook, paper, header, saving, onSave, edit, hidePaperId, reportPaper,
+  paper, header, saving, onSave, edit, hidePaperId, reportPaper,
 }: PaperComposeBodyProps) {
-  const archive = useProblemArchive(withWorkbook ? WITH_WORKBOOK_FILTERS : COMPOSE_FILTERS);
+  const archive = useProblemArchive(COMPOSE_FILTERS);
   const bulk = usePaperBulkAdd(archive, paper);
   const mix = usePaperTypeMix(archive, paper, bulk);
   /**

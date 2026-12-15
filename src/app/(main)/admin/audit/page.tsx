@@ -33,6 +33,7 @@ const TABLE_LABEL: Record<string, string> = {
   problem_papers: '문제지',
   // 문제지 고치기의 항목 바꾸기(sql/103) — 뺀 문항의 스냅샷이 old_data.removed 에 남는다
   problem_paper_items: '문제지 문항',
+  // 책 만들기는 2026-12-16 에 걷었다(sql/143 이 표를 지움) — 그 전에 남은 감사 기록을 읽으려고 이름은 둔다
   books: '책',
 };
 

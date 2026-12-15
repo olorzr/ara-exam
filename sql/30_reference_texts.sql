@@ -152,10 +152,20 @@ CREATE TRIGGER audit_reference_texts_delete BEFORE DELETE ON exam.reference_text
 -- ---------------------------------------------
 ALTER TABLE exam.reference_texts ENABLE ROW LEVEL SECURITY;
 
-DROP POLICY IF EXISTS "Authenticated users can manage reference_texts" ON exam.reference_texts;
-CREATE POLICY "Authenticated users can manage reference_texts" ON exam.reference_texts
-  USING      (auth.role() = 'authenticated' AND exam.is_allowed_domain())
-  WITH CHECK (auth.role() = 'authenticated' AND exam.is_allowed_domain());
+-- ⚠️ [2026-12-16] 읽기는 원장만(sql/142), 쓰기도 원장만(sql/84) — 그 정책이 있는 DB 에서는 옛 공유 정책을 만들지 않는다(코덱스 1R).
+DO $legacy_policy$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'exam' AND tablename = 'reference_texts'
+              AND policyname IN ('Director can read reference_texts', 'Admin can insert reference_texts')) THEN
+    RAISE NOTICE 'sql/30: reference_texts 는 sql/84·142 정책이 정식 — 옛 공유 정책을 만들지 않는다';
+    RETURN;
+  END IF;
+  DROP POLICY IF EXISTS "Authenticated users can manage reference_texts" ON exam.reference_texts;
+  CREATE POLICY "Authenticated users can manage reference_texts" ON exam.reference_texts
+    USING      (auth.role() = 'authenticated' AND exam.is_allowed_domain())
+    WITH CHECK (auth.role() = 'authenticated' AND exam.is_allowed_domain());
+END
+$legacy_policy$;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON exam.reference_texts TO authenticated;
 GRANT ALL ON exam.reference_texts TO service_role;

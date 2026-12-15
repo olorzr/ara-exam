@@ -19,7 +19,7 @@ beforeEach(() => {
 describe('usePaperEditLoad', () => {
   it('문제지와 고치기 상태를 함께 읽는다', async () => {
     fetchPaperForEdit.mockResolvedValue(data);
-    fetchPaperEditStates.mockResolvedValue(new Map([['p1', { reason: null, inBook: false, pending: false }]]));
+    fetchPaperEditStates.mockResolvedValue(new Map([['p1', { reason: null, pending: false }]]));
     const { result } = renderHook(() => usePaperEditLoad('p1'));
     expect(result.current.load.status).toBe('loading');
     await waitFor(() => expect(result.current.load.status).toBe('ready'));

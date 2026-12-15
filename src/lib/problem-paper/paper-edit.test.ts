@@ -68,18 +68,18 @@ describe('fetchPaperForEdit', () => {
 });
 
 describe('parsePaperEditStates · fetchPaperEditStates', () => {
-  it('까닭·책·반영 대기를 읽고, 모르는 까닭은 고칠 수 없음으로 친다', () => {
+  it('까닭·반영 대기를 읽고, 모르는 까닭(옛 in_book 포함)은 고칠 수 없음으로 친다 — in_book · workbook 칸은 안 읽는다', () => {
     const states = parsePaperEditStates({
       a: { reason: null, in_book: true, pending: false, workbook: true },
       b: { reason: 'graded', in_book: false, pending: true, frozen: true, card_unverified: true },
       c: { reason: 'weird' },
       d: 'nope',
+      e: { reason: 'in_book', in_book: true, pending: false, workbook: false },
     });
-    expect(states.get('a')).toEqual({ reason: null, inBook: true, pending: false, frozen: false, workbook: true, cardUnverified: false });
-    expect(states.get('b')).toEqual({
-      reason: 'graded', inBook: false, pending: true, frozen: true, workbook: false, cardUnverified: true,
-    });
+    expect(states.get('a')).toEqual({ reason: null, pending: false, frozen: false, cardUnverified: false });
+    expect(states.get('b')).toEqual({ reason: 'graded', pending: true, frozen: true, cardUnverified: true });
     expect(states.get('c')?.reason).toBe('grade_check_failed');
+    expect(states.get('e')?.reason).toBe('grade_check_failed');
     expect(states.has('d')).toBe(false);
     expect(parsePaperEditStates(null).size).toBe(0);
   });
@@ -129,6 +129,7 @@ describe('parsePaperEditStates · fetchPaperEditStates', () => {
 
   it('물어보지 않은 키 · 칸 형식이 어긋난 줄도 실패다 — 옛 RPC 의 칸만 있는 줄은 받는다(코덱스 83R)', async () => {
     const row = { reason: null, in_book: false, pending: true, workbook: false };
+    const bare = { reason: null, pending: true };   // in_book · workbook 없이 와도 된다(sql/142 뒤 언젠가 빼도)
     const bad: unknown[] = [
       { data: { p1: row } },                       // 한 겹 싼 응답 — p1 이 '지워짐' 으로 읽혔다
       { p1: { ...row, pending: 'true' } },        // 글자 'true' 가 반영 대기 없음으로 읽혔다
@@ -137,6 +138,9 @@ describe('parsePaperEditStates · fetchPaperEditStates', () => {
       { p1: { ...row, reason: 3 } },
       { p1: { ...row, frozen: 'no' } },            // 새 칸이 있으면 형식도 맞아야 한다
       { p1: { ...row, paper_revision: 7 } },
+      { p1: { ...row, in_book: 'false' } },        // 남은 옛 칸도 있으면 불리언이어야 한다
+      { p1: { ...row, workbook: null } },
+      { p1: { in_book: false, workbook: false, reason: null } },   // pending 은 늘 와야 한다
     ];
     for (const data of bad) {
       rpc.mockResolvedValueOnce({ data, error: null });
@@ -144,6 +148,8 @@ describe('parsePaperEditStates · fetchPaperEditStates', () => {
     }
     rpc.mockResolvedValueOnce({ data: { p1: row }, error: null });
     expect((await fetchPaperEditStates(['p1'])).get('p1')).toMatchObject({ pending: true, frozen: false });
+    rpc.mockResolvedValueOnce({ data: { p1: bare }, error: null });
+    expect((await fetchPaperEditStates(['p1'])).get('p1')).toEqual({ reason: null, pending: true, frozen: false, cardUnverified: false });
     rpc.mockResolvedValueOnce({
       data: { p1: { ...row, frozen: true, card_unverified: false, card_file_url: null, revision: null, paper_revision: '2026-12-06 02:31:00+00' } },
       error: null,
@@ -163,9 +169,13 @@ describe('paperEditError · updatePaper', () => {
   it('HINT 토큰으로 가른다', () => {
     expect(paperEditError({ hint: 'conflict' })).toBeInstanceOf(PaperEditConflictError);
     expect(paperEditError({ hint: 'missing' })).toBeInstanceOf(PaperMissingError);
-    const blocked = paperEditError({ hint: 'in_book' });
+    const blocked = paperEditError({ hint: 'not_owner' });
     expect(blocked).toBeInstanceOf(PaperEditBlockedError);
-    expect((blocked as InstanceType<typeof PaperEditBlockedError>).reason).toBe('in_book');
+    expect((blocked as InstanceType<typeof PaperEditBlockedError>).reason).toBe('not_owner');
+    // 책 만들기를 걷은 뒤 'in_book' 은 막힘 토큰이 아니다 — 서버 글을 그대로 보인다
+    const oldBook = paperEditError({ hint: 'in_book', message: '책에 담긴 문제지라 원장님만 고칠 수 있어요' });
+    expect(oldBook).not.toBeInstanceOf(PaperEditBlockedError);
+    expect(oldBook.message).toMatch(/책에 담긴/);
     expect(paperEditError({ message: '같은 지문의 문항이 떨어져 있습니다', hint: null }).message).toMatch(/떨어져/);
   });
 
@@ -203,10 +213,8 @@ describe('paperEditError · updatePaper', () => {
 });
 
 describe('paperEditHref', () => {
-  it('책에 담겼거나 평가문제집 문항이 든 문제지는 책 쪽 고치기 화면(평가문제집이 보인다)', () => {
-    expect(paperEditHref('p1', { inBook: false, workbook: false })).toBe('/problems/papers/p1/edit');
-    expect(paperEditHref('p1', { inBook: true, workbook: false })).toBe('/books/papers/p1/edit');
-    expect(paperEditHref('p1', { inBook: false, workbook: true })).toBe('/books/papers/p1/edit');
+  it('늘 문제 은행 쪽 고치기 화면이다(책 쪽 화면은 걷었다)', () => {
+    expect(paperEditHref('p1')).toBe('/problems/papers/p1/edit');
   });
 });
 

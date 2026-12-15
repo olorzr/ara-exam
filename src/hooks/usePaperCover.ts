@@ -44,7 +44,6 @@ function message(error: unknown, fallback: string): string {
 
 /**
  * 그림이 있어야 하는데 없는 자리 — 올리기 **전에** 둘 다 본다(앞을 올린 뒤에 뒤가 없다고 멈추면 앞 파일이 고아가 된다).
- * 책 표지(`useBookCover`)도 같은 규칙을 쓴다.
  * @param next - 저장하려는 표지
  * @param files - 새로 고른 그림
  * @returns 막아야 하면 그 까닭, 아니면 null

@@ -8,7 +8,7 @@ import type { PaperEditState } from './paper-edit';
 const VIEWED = '2026-12-06T02:30:00.123456+00:00';
 const URL = 'https://x.supabase.co/storage/v1/object/public/omr/c30.pdf';
 const snap = (extra: Partial<PaperEditState>): PaperEditState => ({
-  reason: null, inBook: false, pending: false, frozen: false, workbook: false, ...extra,
+  reason: null, pending: false, frozen: false, ...extra,
 });
 
 describe('printSnapshotStop(코덱스 64R)', () => {

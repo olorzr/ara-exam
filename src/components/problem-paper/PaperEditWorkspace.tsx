@@ -8,13 +8,11 @@ import { usePaperComposer, type PaperComposerSeed } from '@/hooks/usePaperCompos
 import { usePaperEditSave } from '@/hooks/usePaperEditSave';
 import { useUnsavedGuard } from '@/hooks/useUnsavedGuard';
 import { isPaperEditDirty, toCanvasItems } from '@/lib/problem-paper/edit-items';
-import type { PaperEditData, PaperEditState } from '@/lib/problem-paper/paper-edit';
+import type { PaperEditData } from '@/lib/problem-paper/paper-edit';
 import { PageTitle } from '@/components/magazine';
 
 interface PaperEditWorkspaceProps {
   data: PaperEditData;
-  state: PaperEditState;
-  withWorkbook: boolean;
   /** 저장한 뒤 갈 곳 */
   doneHref: string;
   /** 저장된 것을 다시 읽는다(충돌 뒤) */
@@ -38,10 +36,10 @@ const LEAVE_MESSAGE = '고친 내용이 저장되지 않았어요. 이 화면을
  * 문제지 고치기의 작업 칸 — 읽은 문제지 하나로 조합 상태를 연다.
  *
  * ⚠️ 조합 상태는 처음 렌더에서만 씨앗을 읽는다 — 다시 읽으면(충돌 뒤) 부르는 쪽이 `key` 를 바꿔 이 칸을 새로 연다.
- * @param props - 읽은 문제지 · 고치기 상태 · 저장 뒤 갈 곳
+ * @param props - 읽은 문제지 · 저장 뒤 갈 곳 · 다시 읽기
  * @returns 작업 칸
  */
-export default function PaperEditWorkspace({ data, state, withWorkbook, doneHref, onReload }: PaperEditWorkspaceProps) {
+export default function PaperEditWorkspace({ data, doneHref, onReload }: PaperEditWorkspaceProps) {
   const router = useRouter();
   const seed = useMemo(() => seedOf(data), [data]);
   const paper = usePaperComposer(seed);
@@ -67,7 +65,7 @@ export default function PaperEditWorkspace({ data, state, withWorkbook, doneHref
 
   const header = (
     <div className="space-y-2 border-b border-ink pb-3">
-      <PageTitle eyebrow={withWorkbook ? 'BOOKS' : 'PROBLEM BANK'} size="sm">문제지 고치기</PageTitle>
+      <PageTitle eyebrow="PROBLEM BANK" size="sm">문제지 고치기</PageTitle>
       <p className="text-sm text-gray-500">
         <strong className="text-gray-800">{data.paper.title}</strong> — 순서를 바꾸거나, ✕ 로 빼거나, 왼쪽에서 문항을 더 담은 뒤
         &lsquo;수정 저장&rsquo; 을 누르세요. 원래 있던 문항은 만들 때 담은 내용 그대로 남고, 새로 담은 문항만 지금 문제 은행의
@@ -75,7 +73,6 @@ export default function PaperEditWorkspace({ data, state, withWorkbook, doneHref
         &lsquo;최신 지문으로&rsquo; 를 누르세요.
       </p>
       {omr && <PaperEditBanner kind="omr" />}
-      {state.inBook && <PaperEditBanner kind="in-book" />}
       {save.conflict && <PaperEditBanner kind="conflict" onReload={onReload} />}
       {save.blocked && <PaperEditBanner kind="blocked" reason={save.blocked} />}
     </div>
@@ -83,7 +80,6 @@ export default function PaperEditWorkspace({ data, state, withWorkbook, doneHref
 
   return (
     <PaperComposeBody
-      withWorkbook={withWorkbook}
       paper={paper}
       header={header}
       saving={save.saving}

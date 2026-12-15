@@ -65,7 +65,7 @@ describe('PaperOmrCardLink — 받는 시험(코덱스 61R)', () => {
   const VIEWED = '2026-12-06T02:30:00.123456+00:00';
   const snapHold = (snap: Record<string, unknown>) => ({
     ...QUIET, hold: null, current: () => null, check: async () => null,
-    snapshot: () => ({ reason: null, inBook: false, pending: false, frozen: false, workbook: false, ...snap }),
+    snapshot: () => ({ reason: null, pending: false, frozen: false, ...snap }),
   });
 
   it('카드를 읽은 뒤 PDF 가 바뀌어도 마지막 상태 물음이 같은 스냅샷에서 준 새 주소를 연다', async () => {
@@ -148,7 +148,7 @@ describe('PaperOmrCardLink — 받는 시험(코덱스 61R)', () => {
     let reads = 0;
     return {
       ...snapHold({}),
-      snapshot: () => ({ reason: null, inBook: false, pending: false, frozen: false, workbook: false, ...(reads++ === 0 ? early : late) }),
+      snapshot: () => ({ reason: null, pending: false, frozen: false, ...(reads++ === 0 ? early : late) }),
       missing: () => lateMissing && reads > 0,
     };
   };

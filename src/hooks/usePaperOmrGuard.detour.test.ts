@@ -20,7 +20,7 @@ const CARD = { id: '00000000-0000-4000-8000-000000000060', name: '객관식 60',
 const URL = 'https://x.supabase.co/storage/v1/object/public/omr/c60.pdf';
 const VIEWED = '2026-12-06T02:30:00.123456+00:00';
 const STATE = () => new Map([['paper-1', {
-  reason: null, inBook: false, pending: false, frozen: false, workbook: false, cardUnverified: false, cardFileUrl: URL, cardRevision: VIEWED,
+  reason: null, pending: false, frozen: false, cardUnverified: false, cardFileUrl: URL, cardRevision: VIEWED,
 }]]);
 
 /** 판 확인 — `hold()` 뒤의 확인은 손으로 끝낼 때까지 붙잡는다 */

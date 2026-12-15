@@ -27,8 +27,8 @@
 - 시험지는 `concept_sheets.print_bundle_id` 로 이어지고 **묶음당 하나**다(부분 유니크 인덱스).
   묶음을 지우면 그 시험지도 CASCADE 로 함께 지워진다 — 확인창이 그 수를 반드시 밝힌다
 
-### reference_texts (작품 전문, sql/30)
-- SELECT/INSERT/UPDATE/DELETE: 공유(도메인 로그인 전원). `user_id` 와 `char_count` 는 **트리거가 채운다**
+### reference_texts (작품 전문 · 개념, sql/30)
+- SELECT/INSERT/UPDATE/DELETE: **원장만**(원장 JWT 이메일 — 쓰기 sql/84 2026-10-28, 읽기 sql/142 2026-12-16). 선생님은 0행이다. `user_id` 와 `char_count` 는 **트리거가 채운다**
   — 앱이 보내는 값은 무시된다
 - UPDATE 는 `.eq('updated_at', 불러올 때의 값)` 으로 **낙관적 동시성**을 건다(0행이면 남이 먼저 고친 것)
 - 목록은 `REFERENCE_TEXT_LIST_COLUMNS`(본문 제외)로만 읽는다 — 전문 한 편이 수만 자다
@@ -47,6 +47,7 @@
 
 ### 참고자료 조회 (문제 만들기 화면)
 - 후보 찾기는 `concept_sheets`·`passages`·`reference_texts` 를 **신호마다 한 쿼리씩** 병렬로 돌린다.
+  `reference_texts` 는 **원장일 때만** 묻는다(`includeTexts`, 2026-12-16 — 선생님은 RLS 로 0행이라 헛걸음이다)
   본문은 안 읽는다(개념지 본문은 `ilike('editor_html', …)` 로 서버에서만 훑는다)
 - 붙인 자료의 본문만 id 로 따로 읽는다 — `concept_sheets(id, editor_html)` ·
   `fetchPassagesByIds` · `reference_texts(id, body)`
@@ -224,16 +225,16 @@
   **인쇄물에서만** 그림이 사라진다. sql/23 이전 문제지에는 이 키가 없으므로 앱이 `?? []` 로 받는다
 
 ## RPC exam.update_problem_paper
-- 설명: 저장된 문제지 고치기(2026-11-12, sql/103) — 순서 바꾸기·빼기·넣기 + 제목·단 수·출처 숨기기
+- 설명: 저장된 문제지 고치기(2026-11-12, sql/103 — 지금 정본은 sql/142) — 순서 바꾸기·빼기·넣기 + 제목·단 수·출처 숨기기
 - 인자(**POST**): `p_paper_id uuid`, `p_expect_updated_at timestamptz`(읽어 둔 판 — **글자 그대로**, 낙관적 잠금),
   `p_title text`(null 이면 그대로), `p_entries jsonb`(고친 뒤 차례대로 `[{"item": 기존 항목 id} | {"problem": 문항 id}]`),
   `p_settings jsonb`(null 이면 그대로, `columns`·`showSource` 만 받는다 — `omr`·`showScore` 는 저장값 유지)
 - Response: `{ updated_at, total_questions, passage_changed: [번호…] }` — `passage_changed` 는 같은 묶음의 기존 지문 판을 물려받았는데 지금 원본과 다른 자리
-- 권한: 만든 선생님 또는 원장(JWT 이메일). 책에 담긴 문제지는 원장만. OMR 문제지는 채점 전까지만(ara-system `problem_paper_exam_state(id, true)` — OMR 저장과 같은 잠금을 잡고 판정, 실패하면 닫힌다)
-- 에러(SQLSTATE + **HINT**): 42501 `not_owner`/`in_book`(바깥 도메인은 HINT 없음) · 55000 `graded`/`grade_check_failed` · P0001 `conflict` · P0002 `missing` ·
+- 권한: 만든 선생님 또는 원장(JWT 이메일). OMR 문제지는 채점 전까지만(ara-system `problem_paper_exam_state(id, true)` — OMR 저장과 같은 잠금을 잡고 판정, 실패하면 닫힌다)
+- 에러(SQLSTATE + **HINT**): 42501 `not_owner`(바깥 도메인은 HINT 없음 — `in_book` 은 책 만들기와 함께 걷었다, sql/142) · 55000 `graded`/`grade_check_failed` · P0001 `conflict` · P0002 `missing` ·
   23514 내용 검사(1~200, 중복, 남의 항목, 모양, 묶음 연속성, OMR 정답 모양·객관식 0 — 문구는 만들기와 같다) · 23503 없는 문항
 - 비고: 남긴 항목은 id·`problem_id`·스냅샷 그대로(sql/97 빼기 조건이 `problem_id` 를 본다), 자리는 `+10000` 두 단계로 다시 매긴다.
-  `total_questions`·`source_labels`(**스냅샷 기준**)를 다시 만들고, 그 문제지를 담은 책의 `page_counts` 를 비우고, OMR 이면
+  `total_questions`·`source_labels`(**스냅샷 기준**)를 다시 만들고, OMR 이면
   반영 대기 표시를 남긴다. 뺀 항목의 스냅샷은 감사 로그(`problem_paper_items` / UPDATE `old_data.removed`)에만 남는다
 
 ## POST /api/notify-problem-report
@@ -264,6 +265,6 @@
 ## RPC exam.problem_paper_edit_states
 - 설명: 문제지들을 지금 사람이 고칠 수 있는지 — 보기 화면의 '수정' 단추·목록의 연필이 쓴다
 - 인자(**POST**, VOLATILE): `p_paper_ids uuid[]` (200장까지)
-- Response: `{ "<문제지 id>": { reason: null | 'not_owner' | 'in_book' | 'graded' | 'grade_check_failed', in_book: bool, pending: bool, card_unverified: bool, card_file_url?: string | null, revision?: string | null, paper_revision?: string, frozen: bool, workbook: bool } }` (없는 id 는 빠진다, `workbook` = 평가문제집 문항이 들어 있다 — 책 쪽 고치기 화면으로 연다, `frozen` = OMR 문제지에 반영 대기가 남은 채 성적 시험이 채점됐다 — 고칠 권한과 상관없이 센다, sql/122. 보기 화면은 `pending` 이면 채점 여부와 상관없이 문제지·교사용 인쇄와 '카드 PDF' 를 막고 `frozen` 은 안내 글만 가른다. 성적 시스템이 그 판 이상의 정답표를 이미 받았으면(관리자센터 `problem_paper_exam_revision`) — 카드를 고른 문제지는 **시험에 붙은 양식이 그 카드일 때만**(관리자센터 `problem_paper_exam_template`, sql/122 — 옛 인테이크가 판만 받고 90A 를 붙였으면 표시를 남긴다) — 반영 대기 표시를 지우고 `pending`·`frozen` 이 거짓 — 이 RPC 는 그 표시를 지우는 쓰기도 한다)
-- 비고: DEFINER — 선생님은 `book_chapters` 를 RLS 로 못 읽어서. `pending` 은 **둘 중 하나**다 — ① 위 반영 대기 표시(`exam.problem_paper_sync_pending` 행이 있다) ② 표시 행 없이 계산한 카드 등록 상태: 카드를 고른 OMR 문제지인데 받는 시험이 없거나(받은 판 NULL — 관리자센터에서 지워짐), 받은 판이 지금 문제지 판(`updated_at`)보다 옛것이거나, 붙은 양식이 그 카드가 아니다(sql/122 ⑤, 코덱스 60·61R — '다시 보내 주세요', 다시 보내 붙으면 풀린다). 그래서 인쇄가 막혔는데 표시 행이 없으면 ② 다 — 관리자센터 시험의 `source_revision`·`omr_template_id` 를 볼 것. `card_unverified` 는 ② 를 성적 쪽에 묻지 못했다는 뜻이다(계약 함수 예외) — 인쇄는 막지 않고 '카드 PDF' 만 열지 않는다. `card_file_url`·`revision` 은 표시 없는 카드 문제지에서 ② 를 확인할 때 **받는 시험과 같은 질의**로 읽은 카드 PDF 주소(좌표 문항 수 = 굳힌 칸 수 · 스캔 가능한 양식일 때만)와 문제지 판이다 — 반영 대기·못 확인함이면 둘 다 null. 보기 화면의 '카드 PDF' 는 이 판이 화면의 판과 마이크로초까지 같을 때만 이 주소를 연다(코덱스 63R — 카드를 읽은 뒤 PDF 가 바뀌면 옛 주소가 나갔다). 키가 없으면(sql/122 전) 카드 읽기의 주소로 연다. `paper_revision` 은 반영 대기·못 확인함과 **상관없이 늘** 실리는 문제지 판이다 — 그 문제지 행의 `updated_at` 을 세 번(첫 읽기 · 카드 시험 읽기 · 답에 싣기 바로 앞의 마지막 읽기) 읽은 것 중 가장 새것(`GREATEST`, 코덱스 78·81R — 반영 대기 표시의 판은 쓰지 않는다. 채점 여부를 묻는 사이 고친 판도 마지막 읽기가 잡는다). `revision` 은 반영 대기면 null 이라 판이 바뀐 것을 알려면 이 칸을 볼 것(보기 화면의 판 감시가 이 칸으로 새 판을 붙든다). 읽는 사이 문제지가 지워졌으면 그 id 는 답에서 빠진다(코덱스 79·80R — 마지막 읽기가 본다). 앱은 응답 겉모양(객체 · 값마다 객체)이 어긋나면 '지워짐' 이 아니라 조회 실패로 친다(코덱스 82R)
+- Response: `{ "<문제지 id>": { reason: null | 'not_owner' | 'graded' | 'grade_check_failed', in_book: false, pending: bool, card_unverified: bool, card_file_url?: string | null, revision?: string | null, paper_revision?: string, frozen: bool, workbook: false } }` (없는 id 는 빠진다, `in_book`·`workbook` 은 배포 전에 열어 둔 탭을 위해 늘 false 로 남긴 키다 — 앱은 읽지 않는다, sql/142, `frozen` = OMR 문제지에 반영 대기가 남은 채 성적 시험이 채점됐다 — 고칠 권한과 상관없이 센다, sql/122. 보기 화면은 `pending` 이면 채점 여부와 상관없이 문제지·교사용 인쇄와 '카드 PDF' 를 막고 `frozen` 은 안내 글만 가른다. 성적 시스템이 그 판 이상의 정답표를 이미 받았으면(관리자센터 `problem_paper_exam_revision`) — 카드를 고른 문제지는 **시험에 붙은 양식이 그 카드일 때만**(관리자센터 `problem_paper_exam_template`, sql/122 — 옛 인테이크가 판만 받고 90A 를 붙였으면 표시를 남긴다) — 반영 대기 표시를 지우고 `pending`·`frozen` 이 거짓 — 이 RPC 는 그 표시를 지우는 쓰기도 한다)
+- 비고: DEFINER — 남의 문제지의 고칠 권한·반영 대기 표시를 보고, 표시를 지우는 쓰기도 한다(sql/122 · 지금 정본 sql/142). `pending` 은 **둘 중 하나**다 — ① 위 반영 대기 표시(`exam.problem_paper_sync_pending` 행이 있다) ② 표시 행 없이 계산한 카드 등록 상태: 카드를 고른 OMR 문제지인데 받는 시험이 없거나(받은 판 NULL — 관리자센터에서 지워짐), 받은 판이 지금 문제지 판(`updated_at`)보다 옛것이거나, 붙은 양식이 그 카드가 아니다(sql/122 ⑤, 코덱스 60·61R — '다시 보내 주세요', 다시 보내 붙으면 풀린다). 그래서 인쇄가 막혔는데 표시 행이 없으면 ② 다 — 관리자센터 시험의 `source_revision`·`omr_template_id` 를 볼 것. `card_unverified` 는 ② 를 성적 쪽에 묻지 못했다는 뜻이다(계약 함수 예외) — 인쇄는 막지 않고 '카드 PDF' 만 열지 않는다. `card_file_url`·`revision` 은 표시 없는 카드 문제지에서 ② 를 확인할 때 **받는 시험과 같은 질의**로 읽은 카드 PDF 주소(좌표 문항 수 = 굳힌 칸 수 · 스캔 가능한 양식일 때만)와 문제지 판이다 — 반영 대기·못 확인함이면 둘 다 null. 보기 화면의 '카드 PDF' 는 이 판이 화면의 판과 마이크로초까지 같을 때만 이 주소를 연다(코덱스 63R — 카드를 읽은 뒤 PDF 가 바뀌면 옛 주소가 나갔다). 키가 없으면(sql/122 전) 카드 읽기의 주소로 연다. `paper_revision` 은 반영 대기·못 확인함과 **상관없이 늘** 실리는 문제지 판이다 — 그 문제지 행의 `updated_at` 을 세 번(첫 읽기 · 카드 시험 읽기 · 답에 싣기 바로 앞의 마지막 읽기) 읽은 것 중 가장 새것(`GREATEST`, 코덱스 78·81R — 반영 대기 표시의 판은 쓰지 않는다. 채점 여부를 묻는 사이 고친 판도 마지막 읽기가 잡는다). `revision` 은 반영 대기면 null 이라 판이 바뀐 것을 알려면 이 칸을 볼 것(보기 화면의 판 감시가 이 칸으로 새 판을 붙든다). 읽는 사이 문제지가 지워졌으면 그 id 는 답에서 빠진다(코덱스 79·80R — 마지막 읽기가 본다). 앱은 응답 겉모양(객체 · 값마다 객체)이 어긋나면 '지워짐' 이 아니라 조회 실패로 친다(코덱스 82R)
 

@@ -20,7 +20,7 @@ const URL = 'https://x.supabase.co/storage/v1/object/public/omr/c60.pdf';
 const READ = { missing: false, perSheet: 60, fileUrl: URL };
 const VIEWED = '2026-12-06T02:30:00.123456+00:00';
 const STATE = (revision: string | null) => new Map([['paper-1', {
-  reason: null, inBook: false, pending: false, frozen: false, workbook: false, cardUnverified: false, cardFileUrl: URL, cardRevision: revision,
+  reason: null, pending: false, frozen: false, cardUnverified: false, cardFileUrl: URL, cardRevision: revision,
 }]]);
 
 /** 판 확인 — `hold()` 뒤의 확인은 손으로 끝낼 때까지 붙잡는다 */

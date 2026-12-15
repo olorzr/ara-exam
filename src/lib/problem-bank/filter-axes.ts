@@ -138,7 +138,7 @@ export function buildFilterAxes(input: BuildInput): FilterAxis[] {
     });
   };
 
-  // 평가문제집은 그 유형을 보이는 화면(책 만들기의 문제지 만들기)에서만 고른다
+  // 평가문제집은 그 유형을 보이는 화면에서만 고른다(그 화면이던 책 만들기는 2026-12-16 에 걷었다)
   simple(
     'source_type', '유형', 'w-32',
     (filters.with_workbook ? SOURCE_TYPE_OPTIONS : BANK_SOURCE_TYPE_OPTIONS).map(plain),

@@ -19,7 +19,7 @@ const CARD = { id: '00000000-0000-4000-8000-000000000060', name: '객관식 60',
 const URL = 'https://x.supabase.co/storage/v1/object/public/omr/c60.pdf';
 const READ = { missing: false, perSheet: 60, fileUrl: URL };
 const STATE = (pending: boolean, cardUnverified = false) => new Map([['paper-1', {
-  reason: null, inBook: false, pending, frozen: false, workbook: false, cardUnverified,
+  reason: null, pending, frozen: false, cardUnverified,
 }]]);
 const guard = () => renderHook(() => usePaperOmrGuard(CARD, true, async () => false, 'paper-1', true));
 

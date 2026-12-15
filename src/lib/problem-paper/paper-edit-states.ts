@@ -3,16 +3,17 @@ import { isPaperEditBlock, type PaperEditState } from './paper-edit';
 import { httpsOnly } from './omr-cards';
 
 /**
- * 문제지 고치기 상태 RPC(`exam.problem_paper_edit_states`, 정식 정의 sql/122 ⑤) 읽기 — `paper-edit.ts` 300줄 상한으로 뗐다.
+ * 문제지 고치기 상태 RPC(`exam.problem_paper_edit_states`, 정식 정의 sql/142 — sql/122 ⑤ 에서 책 참조만 뺐다) 읽기 — `paper-edit.ts` 300줄 상한으로 뗐다.
  * `paper-edit.ts` 가 다시 내보낸다(가져오는 쪽은 그대로).
  */
 
-/** 상태 RPC 가 한 번에 받는 문제지 수 — ⚠️ sql/103 problem_paper_edit_states 의 상한과 같아야 한다 */
+/** 상태 RPC 가 한 번에 받는 문제지 수 — ⚠️ sql/142 problem_paper_edit_states 의 상한과 같아야 한다 */
 export const PAPER_EDIT_STATES_MAX = 200;
 
 /**
  * 상태 RPC 의 응답을 읽는다 — 모양이 어긋난 문제지는 **고칠 수 없음**으로 친다(화면이 단추를 내주지 않게).
- * @param raw - `{ "<id>": { reason, in_book, pending, frozen, workbook, card_unverified, card_file_url, revision, paper_revision } }`
+ * @param raw - `{ "<id>": { reason, pending, frozen, card_unverified, card_file_url, revision, paper_revision, in_book, workbook } }`
+ *   (`in_book` · `workbook` 은 서버가 옛 탭을 위해 늘 false 로 싣는다 — 읽지 않는다, sql/142)
  * @returns 문제지 id → 상태
  */
 export function parsePaperEditStates(raw: unknown): Map<string, PaperEditState> {
@@ -23,7 +24,7 @@ export function parsePaperEditStates(raw: unknown): Map<string, PaperEditState> 
     const v = value as Record<string, unknown>;
     const reason = v.reason === null ? null : isPaperEditBlock(v.reason) ? v.reason : 'grade_check_failed';
     out.set(id, {
-      reason, inBook: v.in_book === true, pending: v.pending === true, frozen: v.frozen === true, workbook: v.workbook === true,
+      reason, pending: v.pending === true, frozen: v.frozen === true,
       cardUnverified: v.card_unverified === true,
       ...('card_file_url' in v ? { cardFileUrl: httpsOnly(v.card_file_url) } : {}),
       ...('revision' in v ? { cardRevision: typeof v.revision === 'string' ? v.revision : null } : {}),
@@ -44,10 +45,14 @@ export class PaperEditStatesShapeError extends Error {
 const isBool = (v: unknown) => typeof v === 'boolean';
 const isTextOrNull = (v: unknown) => v === null || typeof v === 'string';
 /** 옛 함수(sql/103)부터 늘 오는 칸 */
-const REQUIRED_FIELDS: Record<string, (v: unknown) => boolean> = { reason: isTextOrNull, in_book: isBool, pending: isBool, workbook: isBool };
-/** 새 함수(sql/122)가 더한 칸 — 없어도 되지만 있으면 모양이 맞아야 한다 */
+const REQUIRED_FIELDS: Record<string, (v: unknown) => boolean> = { reason: isTextOrNull, pending: isBool };
+/**
+ * 없어도 되지만 있으면 모양이 맞아야 하는 칸 — 새 함수(sql/122)가 더한 칸, 그리고 책 만들기와 함께 뜻을 잃은 `in_book` ·
+ * `workbook`(sql/142 는 옛 탭을 위해 늘 false 로 싣는다. 언젠가 빼도 이 앱은 그대로 읽는다)
+ */
 const OPTIONAL_FIELDS: Record<string, (v: unknown) => boolean> = {
   frozen: isBool, card_unverified: isBool, card_file_url: isTextOrNull, revision: isTextOrNull, paper_revision: isTextOrNull,
+  in_book: isBool, workbook: isBool,
 };
 
 function isStateRow(v: unknown): boolean {

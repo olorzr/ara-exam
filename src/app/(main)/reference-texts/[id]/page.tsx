@@ -1,11 +1,11 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useState } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { ReferenceTextForm, ReferenceTextView } from '@/components/reference-texts';
 import { Button } from '@/components/ui/button';
-import { useOwnerAccess } from '@/hooks/useOwnerAccess';
+import { useDirectorGate } from '@/hooks/useDirectorGate';
 import { useReferenceTextEditor } from '@/hooks/useReferenceTextEditor';
 import { useReferenceTextView } from '@/hooks/useReferenceTextView';
 import type { ReferenceTextKind } from '@/types/reference-text';
@@ -39,8 +39,8 @@ function ReferenceTextEditor({ id, initialKind, onBack }: EditorProps) {
 }
 
 /**
- * 보기 화면 — 선생님은 늘 여기, 원장은 '편집' 으로 넘어간다.
- * @param props - id · 원장이면 편집 콜백
+ * 보기 화면 — '편집' 으로 넘어간다.
+ * @param props - id · 편집 콜백
  * @returns 보기 쪽
  */
 function ReferenceTextViewer({ id, onEdit }: { id: string; onEdit?: () => void }) {
@@ -73,8 +73,9 @@ function ReferenceTextViewer({ id, onEdit }: { id: string; onEdit?: () => void }
 /**
  * 주소에서 id 와 종류를 읽고 **보기 / 편집** 을 가른다.
  *
- * - 선생님: 늘 보기(읽기 전용, 문제집처럼 꾸민 본문). `new` 는 목록으로 돌려보낸다 — 올리기·고치기는 원장만(sql/84).
- * - 원장: 보기가 먼저, '편집' 으로 폼. `new` 는 곧바로 폼이다. 새로 만든 뒤 주소가 `/{id}` 로 바뀌면 화면이 새로 마운트돼
+ * **원장 전용 화면**이다(2026-12-16 원장님 결정 — 읽기도 원장만, sql/142; 쓰기는 sql/84). 원장이 아니면
+ * 대시보드로 보낸다(`useDirectorGate`). 문지기를 통과한 뒤에만 보기·편집 훅이 마운트돼 조회가 나간다.
+ * - 보기가 먼저, '편집' 으로 폼. `new` 는 곧바로 폼이다. 새로 만든 뒤 주소가 `/{id}` 로 바뀌면 화면이 새로 마운트돼
  *   보기로 들어온다(저장한 모양을 바로 본다).
  * 주소의 종류(`?kind=개념`)는 **처음 한 번만** 읽는다(훅의 useState 초기값) — 바꾸는 것은 폼의 종류 칸이다.
  * @returns 보기 또는 편집 화면
@@ -82,19 +83,13 @@ function ReferenceTextViewer({ id, onEdit }: { id: string; onEdit?: () => void }
 function ReferenceTextScreen() {
   const params = useParams<{ id: string }>();
   const search = useSearchParams();
-  const router = useRouter();
-  const { checking, isOwner } = useOwnerAccess();
+  const { checking, allowed } = useDirectorGate();
   const isNew = params.id === 'new';
   const [editing, setEditing] = useState(isNew);
   const initialKind: ReferenceTextKind = search.get('kind') === '개념' ? '개념' : '작품';
-  const blocked = !checking && !isOwner && isNew;
 
-  useEffect(() => {
-    if (blocked) router.replace(LIST_HREF);
-  }, [blocked, router]);
-
-  if (checking || blocked) return <Spinner />;
-  if (isOwner && (isNew || editing)) {
+  if (checking || !allowed) return <Spinner />;
+  if (isNew || editing) {
     return (
       <ReferenceTextEditor
         id={params.id}
@@ -103,11 +98,11 @@ function ReferenceTextScreen() {
       />
     );
   }
-  return <ReferenceTextViewer id={params.id} onEdit={isOwner ? () => setEditing(true) : undefined} />;
+  return <ReferenceTextViewer id={params.id} onEdit={() => setEditing(true)} />;
 }
 
 /**
- * 작품 전문 · 개념 한 편 (`/reference-texts/[id]`, 'new' 면 새로 올리기 — 원장만).
+ * 작품 전문 · 개념 한 편 (`/reference-texts/[id]`, 'new' 면 새로 올리기 — 화면 전체가 원장만).
  * `useSearchParams` 는 Suspense 경계 안에서 부른다(`words/print/page.tsx` 와 같은 규약).
  * @returns 보기 또는 편집 화면
  */

@@ -37,6 +37,9 @@
 --      같은 SELECT 의 카드 PDF 주소·문제지 판을 card_file_url·revision 으로 돌려준다(63R — '카드 PDF' 가 이 값으로 연다).
 --      문제지 판은 반영 대기와 상관없이 paper_revision 으로도 늘 돌려준다(78R — 판 감시에 알린다).
 --
+-- ⚠️ [2026-12-16] exam.update_problem_paper · exam.problem_paper_edit_states 의 정식 정의는 이제 **sql/142** 다(책 만들기를
+--    걷으며 책 참조만 뺐다). 이 파일은 sql/142 가 적용된 DB 에서 머리 가드로 멈춘다 — paper_omr_card_normalized ·
+--    paper_settings_normalized · 카드 트리거 셋의 정식 정의는 여전히 여기지만, 고쳐야 하면 새 번호의 파일로 쓴다.
 -- ⚠️ 이 파일이 exam.paper_settings_normalized · exam.update_problem_paper 의 **새 정식 정의**다(sql/103 → 여기).
 --    sql/103 은 이 파일이 적용된 DB 에서 머리 가드로 멈춘다 — 다시 돌리면 카드가 사라지기 때문이다. **sql/103 을 다시 돌리지
 --    말 것**(가드를 풀어도 끝의 트리거 목록 검증이 이 파일의 트리거 둘에서 멈춰 통째로 되돌아간다, 코덱스 49R). 이 파일이 정의한
@@ -55,6 +58,15 @@ BEGIN
   END IF;
   -- sql/103 재실행과 줄을 세운다(코덱스 41R) — 트랜잭션 끝까지 잡혀 103 은 이 파일이 커밋된 뒤 가드에서 멈춘다
   PERFORM pg_advisory_xact_lock(hashtext('exam.problem_paper_edit_definitions'));
+  -- sql/142(책 만들기 걷기)가 적용된 DB 면 멈춘다 — 이 파일의 update_problem_paper · problem_paper_edit_states 는 책 표
+  -- (exam.books · book_chapters)를 읽고 쓴다. 다시 돌리면 책 참조가 되살아나 sql/143 이 표를 지운 뒤에는 고치기·상태 RPC 가
+  -- '표 없음' 으로 죽는다. 두 함수의 정식 정의는 이제 sql/142 다 — 되돌리려면 sql/142 를 다시 돌린다(카탈로그를 질의로 읽는다)
+  IF EXISTS (SELECT 1 FROM pg_proc p
+              WHERE p.oid = to_regprocedure('exam.update_problem_paper(uuid,timestamptz,text,jsonb,jsonb)')
+                AND position('exam.books' IN p.prosrc) = 0)
+     OR to_regclass('exam.books') IS NULL THEN
+    RAISE EXCEPTION 'sql/142 가 적용된 DB 다 — 이 파일을 다시 돌리면 책 참조가 되살아난다(정식 정의는 sql/142)';
+  END IF;
   IF to_regprocedure('exam.update_problem_paper(uuid,timestamptz,text,jsonb,jsonb)') IS NULL
      OR to_regprocedure('exam.paper_settings_normalized(jsonb)') IS NULL THEN
     RAISE EXCEPTION 'sql/103 을 먼저 적용하세요 (exam.update_problem_paper / paper_settings_normalized 가 없다)';
@@ -146,7 +158,7 @@ END
 $revoke_helpers$;
 
 -- ---------------------------------------------
--- 3. 고치기 — sql/103 본문 그대로, 설정 조립에서 omrCard 만 저장값을 지킨다
+-- 3. 고치기 — sql/103 본문 그대로, 설정 조립에서 omrCard 만 저장값을 지킨다 (⚠️ 정식 정의는 이제 sql/142)
 -- ---------------------------------------------
 -- p_entries: 고친 뒤 차례대로 [{"item": <기존 항목 id>} | {"problem": <문항 id>}, …]
 -- p_title · p_settings 가 null 이면 그대로 둔다. settings 는 columns · showSource · omrCard 를 받는다(omr · showScore 는 저장값 유지).
@@ -574,7 +586,7 @@ CREATE OR REPLACE TRIGGER trg_problem_paper_sync_pending_keep_card
 -- 보기 화면은 원장님께 알리라고 한다. 인쇄와 '카드 PDF' 는 반영 대기(pending)만으로 막는다(코덱스 25R — frozen 은 글만 가른다).
 -- 고칠 권한(reason)과 상관없이 센다
 -- (다른 선생님 화면에서도 막혀야 한다 — reason 은 작성자가 아니면 not_owner 로 채점 여부를 가린다).
--- ⚠️ 정식 정의는 이제 여기다 — sql/103 은 sql/122 가 적용된 DB 에서 머리 가드로 멈춘다.
+-- ⚠️ 정식 정의는 이제 sql/142 다(2026-12-16 책 참조를 뺐다) — 이 파일은 sql/142 가 적용된 DB 에서 머리 가드로 멈춘다.
 CREATE OR REPLACE FUNCTION exam.problem_paper_edit_states(p_paper_ids UUID[])
 RETURNS JSONB
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER

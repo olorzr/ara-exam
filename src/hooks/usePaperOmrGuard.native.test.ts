@@ -14,7 +14,7 @@ const { usePaperOmrGuard } = await import('./usePaperOmrGuard');
 
 const CARD = { id: '00000000-0000-4000-8000-000000000030', name: '객관식 30', perSheet: 30 };
 const URL = 'https://x.supabase.co/storage/v1/object/public/omr/c30.pdf';
-const clean = () => new Map([['paper-1', { reason: null, inBook: false, pending: false, frozen: false, workbook: false }]]);
+const clean = () => new Map([['paper-1', { reason: null, pending: false, frozen: false }]]);
 
 beforeEach(() => {
   live.mockReset();

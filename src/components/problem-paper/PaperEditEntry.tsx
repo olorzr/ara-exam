@@ -9,7 +9,6 @@ import { holdOutranksDrift, omrCardDriftMessage, type OmrCardDrift } from '@/lib
 
 /** 툴바에 들어갈 짧은 까닭 — 긴 말은 `title` 로 */
 const SHORT_REASON: Record<Exclude<PaperEditBlock, 'not_owner'>, string> = {
-  in_book: '책에 담겨 원장님만 수정',
   graded: '채점이 시작돼 수정 잠김',
   grade_check_failed: '수정 잠김 · 채점 확인 실패',
 };
@@ -31,8 +30,8 @@ const ALERT_LINE = 'order-last flex basis-full items-center gap-2 rounded-md bor
 /**
  * 문제지 보기 화면의 '수정' 입구와 '성적 반영 대기' 경고 — 보기 툴바 안에서 그린다.
  *
- * - 고칠 수 있으면 '수정' 링크(책에 담겼거나 평가문제집 문항이 든 문제지는 원장 쪽 주소 — 평가문제집이 보인다).
- * - 작성자가 아니면 아무것도 안 그린다. 그 밖의 까닭(책에 담김 · 채점됨 · 확인 실패)은 잠긴 표시에 까닭을 단다.
+ * - 고칠 수 있으면 '수정' 링크.
+ * - 작성자가 아니면 아무것도 안 그린다. 그 밖의 까닭(채점됨 · 확인 실패)은 잠긴 표시에 까닭을 단다.
  * - OMR 문제지를 고쳤는데 학원 성적 정답표가 아직 옛것이면 **누구에게나** 경고 줄을 띄운다(sql/103 의 반영 대기 표시).
  *   그 줄은 툴바의 다음 줄을 통째로 쓴다(`basis-full order-last`). 다시 물어 실패해도 마지막으로 알던 경고를 지키고,
  *   OMR 문제지인데 상태를 못 읽었으면 '확인하지 못했다' 를 띄운다(코덱스 2R — 경고가 조용히 사라지면 안 된다).
@@ -51,7 +50,7 @@ export default function PaperEditEntry({ paperId, state, failed, omr, cardDrift 
   ) : null;
   if (!state) return unverified;
 
-  const href = paperEditHref(paperId, state);
+  const href = paperEditHref(paperId);
 
   return (
     <>

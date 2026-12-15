@@ -5,6 +5,7 @@ import { Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { useOwnerAccess } from '@/hooks/useOwnerAccess';
 import { searchReferenceCandidates } from '@/lib/quiz-references/search';
 import {
   QUIZ_REFERENCE_KINDS, QUIZ_REFERENCE_KIND_LABELS,
@@ -37,19 +38,29 @@ interface ReferencePickerDialogProps {
 export default function ReferencePickerDialog({
   open, attachedKeys, onClose, onPick,
 }: ReferencePickerDialogProps) {
+  // 계정이 바뀌면(다른 탭에서 선생님으로 로그인) 속을 새로 그린다 — 원장 때 받아 둔 작품 전문 목록이 남지 않게(코덱스 3R)
+  const { isOwner } = useOwnerAccess();
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
       <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto">
-        {open && <PickerBody attachedKeys={attachedKeys} onClose={onClose} onPick={onPick} />}
+        {open && <PickerBody key={isOwner ? 'owner' : 'staff'} attachedKeys={attachedKeys} onClose={onClose} onPick={onPick} />}
       </DialogContent>
     </Dialog>
   );
 }
 
+/**
+ * 고를 수 있는 종류 — 작품 전문(`text`)은 **원장만**이다(2026-12-16 원장님 결정, sql/142).
+ * 선생님은 RLS 로 0행이라 단추가 있어도 늘 '찾는 자료가 없어요' 뿐이다.
+ */
+const TEACHER_KINDS = QUIZ_REFERENCE_KINDS.filter((value) => value !== 'text');
+
 /** 실제 내용 — 열릴 때 마운트되므로 상태가 저절로 초기화된다 */
 function PickerBody({
   attachedKeys, onClose, onPick,
 }: Omit<ReferencePickerDialogProps, 'open'>) {
+  const { isOwner } = useOwnerAccess();
+  const kinds = isOwner ? QUIZ_REFERENCE_KINDS : TEACHER_KINDS;
   const [kind, setKind] = useState<QuizReferenceKind>('sheet');
   const [term, setTerm] = useState('');
   const [rows, setRows] = useState<ReferenceCandidate[] | null>(null);
@@ -103,7 +114,7 @@ function PickerBody({
       </div>
 
       <div className="flex flex-wrap items-center gap-1">
-        {QUIZ_REFERENCE_KINDS.map((value) => (
+        {kinds.map((value) => (
           <Button
             key={value}
             type="button"

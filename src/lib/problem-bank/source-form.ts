@@ -65,7 +65,7 @@ export function examTypeOptionsFor(type: string): readonly string[] {
 export const WORKBOOK_SOURCE_TYPE = '평가문제집';
 
 /**
- * 문제 은행 화면에서 고를 수 있는 출처 유형 — 평가문제집은 책 만들기에서만 보인다(sql/85).
+ * 문제 은행 화면에서 고를 수 있는 출처 유형 — 평가문제집은 빼고 보인다(sql/85; 그것을 보이던 책 만들기는 2026-12-16 에 걷었고, 운영 DB 의 평가문제집은 sql/143 이 CHECK 에서도 뺐다).
  * `SOURCE_TYPE_OPTIONS` 는 DB CHECK 의 거울이라 그대로 둔다.
  */
 export const BANK_SOURCE_TYPE_OPTIONS: ProblemSourceType[] =

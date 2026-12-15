@@ -1,13 +1,8 @@
 import {
-  BookCheck,
-  BookImage,
-  BookMarked,
   BookOpen,
   BookText,
-  FilePlus2,
   Flag,
   FileScan,
-  FileText,
   FolderCog,
   FolderOpen,
   History,
@@ -96,7 +91,7 @@ export function isNavSectionActive(pathname: string, section: NavSection): boole
 
 /**
  * 사이드바 메뉴 구조를 만든다. 경로는 바뀌지 않고 이름만 기능 기준으로 묶여 있다.
- * @param isAdmin - 관리자(원장) 계정 여부 — 감사 로그·책 만들기 그룹 노출 조건
+ * @param isAdmin - 관리자(원장) 계정 여부 — 감사 로그·작품 전문 · 개념 노출 조건
  * @returns 렌더 순서대로 정렬된 구간 목록
  */
 export function buildNavSections(isAdmin: boolean): NavSection[] {
@@ -119,9 +114,9 @@ export function buildNavSections(isAdmin: boolean): NavSection[] {
         // 개념지와 경로가 갈려 있어 서로를 켜지 않는다(세그먼트 접두사 비교).
         { href: '/print-sheets', label: '학교 프린트 시험지', icon: FileScan },
         // 새로 올리기(/reference-texts/new)와 보기·편집(/reference-texts/[id])도 이 항목이다.
-        // 여기 올린 전문은 문제 만들기가 참고자료로 읽는다. 메뉴는 전원 — 읽기는 선생님 모두,
-        // 올리기·고치기·지우기만 원장이다(화면은 단추를 숨기고, 권위는 sql/84 RLS)
-        { href: '/reference-texts', label: '작품 전문 · 개념', icon: BookText },
+        // **원장 전용**(2026-12-16 원장님 "남기되, 나만 볼 수 있게") — 읽기·쓰기 모두 원장이다(화면은 useDirectorGate,
+        // 권위는 sql/84 · 142 RLS). 여기 올린 전문은 원장의 O,X·단답형 문제 만들기가 참고자료로 읽는다
+        ...(isAdmin ? [{ href: '/reference-texts', label: '작품 전문 · 개념', icon: BookText }] : []),
       ],
     },
     {
@@ -172,27 +167,6 @@ export function buildNavSections(isAdmin: boolean): NavSection[] {
         { href: '/problems/quiz', label: 'O,X·단답형', icon: ListChecks },
       ],
     },
-    // 책 만들기 — 원장 전용 대분류(화면·DB 정책 sql/76 도 원장만, 2026-10-26 문제 은행에서 떼어 냈다).
-    // 소분류는 경로가 갈려 있어 서로를 켜지 않는다(세그먼트 접두사 비교). 편집 화면 /books/covers/[id] 는
-    // 표지 만들기, /books/inner/[id] 는 내지 만들기 아래다. `/books` 는 next.config 리다이렉트로 표지 만들기에 간다
-    ...(isAdmin
-      ? ([
-          {
-            kind: 'group',
-            id: 'books',
-            label: '책 만들기',
-            labelEn: 'BOOKS',
-            icon: BookMarked,
-            items: [
-              // 평가문제집이 보이는 유일한 문제지 조합 — 문제 은행의 조합 화면과 같은 화면이다(2026-11-05)
-              { href: '/books/papers/new', label: '문제지 만들기', icon: FilePlus2 },
-              { href: '/books/covers', label: '표지 만들기', icon: BookImage },
-              { href: '/books/inner', label: '내지 만들기', icon: FileText },
-              { href: '/books/done', label: '다 만든 책', icon: BookCheck },
-            ],
-          },
-        ] satisfies NavSection[])
-      : []),
     {
       kind: 'items',
       id: 'etc',

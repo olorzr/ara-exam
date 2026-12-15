@@ -5,8 +5,7 @@
 -- 배경 (2026-11-13 원장님 "지우기도 다른 선생님 껀 못 하게 해, 원장이랑 본인만 가능하게 해")
 --   0.9.84(sql/103)에서 **고치기**는 만든 선생님 + 원장으로 좁혔는데 **지우기**는 학원 공유(sql/17·65 의 도메인
 --   조건)로 남아 있었다. DELETE 정책 하나를 '만든 사람(user_id = auth.uid()) 또는 원장 JWT 이메일' 로 바꾼다.
---   · 책에 담긴 문제지는 여전히 **아무도** 못 지운다(sql/76 RESTRICT) — 원장도 책에서 먼저 뺀다. 고치기의 '책이면 원장만'
---     과 다른 까닭: 지우기는 책의 장을 없애므로 원장에게도 막는 것이 이미 규칙이다.
+--   · (2026-12-16 걷음) 책에 담긴 문제지는 아무도 못 지우던 규칙(sql/76 RESTRICT)은 책 만들기와 함께 없어졌다(sql/142 · 143).
 --   · 항목 · 반영 대기 표시 · 표지는 CASCADE 로 함께 지워진다(참조 동작은 RLS 를 안 탄다).
 --   · 원장 판정은 **리터럴**이다(sql/57·76·84 와 같다). exam.is_owner_email() 은 sql/103 이 브라우저에서 거둬서
 --     정책에서 부르면 선생님 요청이 권한 오류로 죽는다(정책 식은 부르는 사람 권한으로 돈다).
@@ -24,10 +23,11 @@
 
 DO $guard$
 BEGIN
-  IF to_regclass('exam.problem_papers') IS NULL OR to_regclass('exam.book_chapters') IS NULL
+  -- [2026-12-16] 책 표(book_chapters) 요구를 걷었다 — 책 만들기가 없어졌다(sql/142 · 143)
+  IF to_regclass('exam.problem_papers') IS NULL
      OR to_regprocedure('exam.is_allowed_domain()') IS NULL THEN
     RAISE EXCEPTION
-      'exam.problem_papers · exam.book_chapters · exam.is_allowed_domain() 이 있어야 합니다 (현재 DB: %). '
+      'exam.problem_papers · exam.is_allowed_domain() 이 있어야 합니다 (현재 DB: %). '
       'ara-system 과 공유하는 프로젝트에서 실행하세요.', current_database();
   END IF;
 END
@@ -75,19 +75,26 @@ $verify_shape$;
 -- 검증 ② 실제로 막히는가 — JWT 를 흉내 내 지워 본다(전부 되돌린다)
 -- ---------------------------------------------
 -- postgres 는 표 소유자라 RLS 를 지나친다 → authenticated 로 역할을 바꿔서 잰다(sql/57 과 같은 방법).
--- 책에 담기지 않은 문제지 하나로: 다른 선생님 0행 · 만든 사람인데 바깥 도메인 0행 · 만든 사람 1행 · 원장 1행.
+-- 문제지 하나로: 다른 선생님 0행 · 만든 사람인데 바깥 도메인 0행 · 만든 사람 1행 · 원장 1행.
 DO $verify_probe$
 DECLARE
   v_paper UUID;
   v_owner UUID;
   v_n     INT;
 BEGIN
-  SELECT p.id, p.user_id INTO v_paper, v_owner
-    FROM exam.problem_papers p
-   WHERE NOT EXISTS (SELECT 1 FROM exam.book_chapters c WHERE c.paper_id = p.id)
-   ORDER BY p.created_at LIMIT 1;
+  -- 책 표가 아직 있는 DB(sql/143 전)에서는 책에 담긴 문제지를 빼고 고른다 — 장의 RESTRICT 로 지우기가 막혀 검증이 잘못 실패한다(코덱스 2R).
+  -- 표가 없을 수 있어 동적 SQL 로 부른다
+  IF to_regclass('exam.book_chapters') IS NOT NULL THEN
+    EXECUTE 'SELECT p.id, p.user_id FROM exam.problem_papers p
+              WHERE NOT EXISTS (SELECT 1 FROM exam.book_chapters c WHERE c.paper_id = p.id)
+              ORDER BY p.created_at LIMIT 1' INTO v_paper, v_owner;
+  ELSE
+    SELECT p.id, p.user_id INTO v_paper, v_owner
+      FROM exam.problem_papers p
+     ORDER BY p.created_at LIMIT 1;
+  END IF;
   IF v_paper IS NULL THEN
-    RAISE NOTICE 'sql/104: 책에 안 담긴 문제지가 없어 실제 검증은 건너뛴다 (신규 환경)';
+    RAISE NOTICE 'sql/104: 문제지가 없어 실제 검증은 건너뛴다 (신규 환경)';
     RETURN;
   END IF;
 

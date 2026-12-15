@@ -10,6 +10,7 @@ import {
   type PickedPassage,
 } from '@/components/passage-quiz';
 import { useAiEnabled } from '@/hooks/useAiEnabled';
+import { useAuth } from '@/lib/auth-context';
 import { usePassageQuiz } from '@/hooks/usePassageQuiz';
 import { useQuizReferences } from '@/hooks/useQuizReferences';
 import { useUnsavedGuard } from '@/hooks/useUnsavedGuard';
@@ -40,7 +41,16 @@ const VIEW_LABELS: { mode: ViewMode; label: string }[] = [
  *    참고자료는 다시 찾으면 그만이라 지킬 대상이 아니다.
  * @returns O,X·단답형 화면
  */
+/**
+ * 계정이 바뀌면(다른 탭에서 다른 계정으로 로그인) 작업 화면을 통째로 새로 그린다 — 원장이 불러온 작품 전문·개념이
+ * 선생님 화면의 지문·참고자료·만든 문제에 남지 않게(작품 전문은 원장 전용, sql/142 · 코덱스 4R)
+ */
 export default function PassageQuizPage() {
+  const { user } = useAuth();
+  return <PassageQuizWorkspace key={user?.id ?? 'anon'} />;
+}
+
+function PassageQuizWorkspace() {
   const ai = useAiEnabled();
   const quiz = usePassageQuiz();
   const refs = useQuizReferences();

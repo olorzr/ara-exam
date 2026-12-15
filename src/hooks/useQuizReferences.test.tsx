@@ -12,6 +12,10 @@ vi.mock('@/lib/quiz-references/bodies', () => ({
 vi.mock('@/lib/quiz-references/candidates', () => ({
   fetchReferenceCandidates: (...args: unknown[]) => fetchReferenceCandidates(...args),
 }));
+const ownerAccess = { checking: false, isOwner: false };
+vi.mock('@/hooks/useOwnerAccess', () => ({
+  useOwnerAccess: () => ownerAccess,
+}));
 vi.mock('sonner', () => ({
   toast: {
     warning: (...args: unknown[]) => toastWarning(...args),
@@ -40,6 +44,7 @@ beforeEach(() => {
   fetchReferenceCandidates.mockReset();
   toastWarning.mockReset();
   toastError.mockReset();
+  ownerAccess.isOwner = false;
 });
 
 describe('useQuizReferences — 본문 읽기', () => {
@@ -146,6 +151,19 @@ describe('useQuizReferences — 빼기와 다시 찾기', () => {
   const hitsFor = (id: string, reason: string) => ({
     hits: [{ candidate: candidate(id), hit: { signal: 'title' as const, detail: reason } }],
     failures: 0,
+  });
+
+  it('작품 전문은 원장만 찾는다 — 선생님은 전문 조회를 보내지 않는다(sql/142)', async () => {
+    fetchReferenceCandidates.mockResolvedValue({ hits: [], failures: 0 });
+
+    const teacher = renderHook(() => useQuizReferences());
+    await act(async () => { await teacher.result.current.suggest(signals); });
+    expect(fetchReferenceCandidates).toHaveBeenLastCalledWith(signals, { includeTexts: false });
+
+    ownerAccess.isOwner = true;
+    const owner = renderHook(() => useQuizReferences());
+    await act(async () => { await owner.result.current.suggest(signals); });
+    expect(fetchReferenceCandidates).toHaveBeenLastCalledWith(signals, { includeTexts: true });
   });
 
   it('사람이 뺀 자료는 다시 찾아도 안 붙는다 — 되살아나면 몇 번이고 다시 빼게 된다', async () => {

@@ -11,6 +11,9 @@
 --   그 함수가 바뀌면 이 표의 권한이 이쪽 변경 없이 달라진다).
 --   ⚠️ 원장 이메일 리터럴 자리: src/lib/constants.ts ADMIN_EMAIL · sql/03 · 57 · 65 · 76 · 84 — 바뀌면 함께.
 --
+-- ⚠️ [2026-12-16] **읽기** 정책의 정식 정의는 이제 sql/142 다 — 원장님 "남기되, 나만 볼 수 있게 해줘"로 읽기도 원장만
+--    ("Director can read reference_texts"). 이 파일은 sql/142 가 적용된 DB 에서 머리 가드로 멈춘다 — 다시 돌리면 읽기가
+--    선생님 모두에게 다시 열린다. 쓰기 셋의 정식 정의는 여전히 여기다(sql/142 가 그대로 둔다). 되돌리려면 sql/142 를 다시 돌린다.
 -- ⚠️ reference_texts 정책의 **정식 정의는 이제 이 파일**이다. sql/30 을 단독으로 다시 돌리면 FOR ALL 이 되살아나
 --   (정책은 OR 로 합쳐진다) 선생님 쓰기가 다시 열린다 — 그랬다면 이 파일을 다시 돌릴 것. sql/65 는 이 파일이
 --   적용된 DB 에서 reference_texts 를 건너뛴다.
@@ -27,6 +30,12 @@ BEGIN
     RAISE EXCEPTION
       'exam.reference_texts 또는 exam.is_allowed_domain() 이 없습니다 (현재 DB: %). '
       'ara-system 과 공유하는 프로젝트에서 실행하세요.', current_database();
+  END IF;
+  -- sql/142(읽기도 원장만)가 적용된 DB 면 멈춘다 — 아래 DROP · CREATE 가 원장 읽기 정책을 남긴 채 도메인 전원 읽기를 더해
+  -- (정책은 OR 로 합쳐진다) 선생님 읽기가 다시 열리고, 끝의 정책 수 검사도 5개로 어긋난다
+  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'exam' AND tablename = 'reference_texts'
+              AND policyname = 'Director can read reference_texts') THEN
+    RAISE EXCEPTION 'sql/142 가 적용된 DB 다 — 이 파일을 다시 돌리면 선생님 읽기가 다시 열린다(읽기 정책의 정식 정의는 sql/142)';
   END IF;
 END
 $guard$;

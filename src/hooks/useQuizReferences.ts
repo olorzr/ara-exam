@@ -6,6 +6,7 @@ import { truncateReferencePlain, uniqueReferenceLabels } from '@/lib/passage-qui
 import type { QuizReferenceText } from '@/lib/passage-quiz/reference';
 import { loadReferencePlain } from '@/lib/quiz-references/bodies';
 import { fetchReferenceCandidates } from '@/lib/quiz-references/candidates';
+import { useOwnerAccess } from '@/hooks/useOwnerAccess';
 import {
   QUIZ_REFERENCE_MAX_AUTO, QUIZ_REFERENCE_MAX_TOTAL,
 } from '@/lib/quiz-references/constants';
@@ -31,6 +32,10 @@ import type {
 const MANUAL_REASON = '직접 고름';
 
 export function useQuizReferences() {
+  // 작품 전문은 원장 전용 창고다(sql/142) — 원장이 아니면 자동 찾기가 전문을 묻지 않는다.
+  // ⚠️ 계정이 바뀌면 이 훅을 쓰는 작업 화면이 통째로 다시 마운트된다(두 페이지가 사용자 id 로 key 를 건다, 코덱스 4R) —
+  //    원장 때 붙은 전문이 선생님 화면에 남지 않는 것은 그 key 의 몫이다
+  const { isOwner } = useOwnerAccess();
   const [attached, setAttached] = useState<AttachedReference[]>([]);
   const [suggesting, setSuggesting] = useState(false);
   /**
@@ -173,7 +178,7 @@ export function useQuizReferences() {
     const queryId = queryIdRef.current;
     setSuggesting(true);
     try {
-      const { hits, failures } = await fetchReferenceCandidates(signals);
+      const { hits, failures } = await fetchReferenceCandidates(signals, { includeTexts: isOwner });
       if (!aliveRef.current || queryId !== queryIdRef.current) return;
 
       const current = attachedRef.current;
@@ -214,7 +219,7 @@ export function useQuizReferences() {
     } finally {
       if (aliveRef.current && queryId === queryIdRef.current) setSuggesting(false);
     }
-  }, [apply, dropAuto, loadBodies]);
+  }, [apply, dropAuto, loadBodies, isOwner]);
 
   /** 직접 고른 자료를 붙인다 */
   const add = useCallback((candidate: ReferenceCandidate) => {

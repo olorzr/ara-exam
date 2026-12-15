@@ -12,8 +12,8 @@ vi.mock('@/lib/problem-paper/paper-edit', async (importOriginal) => ({
 
 const { usePaperSyncHold } = await import('./usePaperSyncHold');
 
-type State = { reason: null; inBook: boolean; pending: boolean; frozen: boolean; workbook: boolean; cardFileUrl?: string | null };
-const STATE = (pending: boolean): State => ({ reason: null, inBook: false, pending, frozen: false, workbook: false });
+type State = { reason: null; pending: boolean; frozen: boolean; cardFileUrl?: string | null };
+const STATE = (pending: boolean): State => ({ reason: null, pending, frozen: false });
 const mapOf = (pending: boolean, extra: Partial<State> = {}) => new Map([['p1', { ...STATE(pending), ...extra }]]);
 type Res = (v: Map<string, State>) => void;
 

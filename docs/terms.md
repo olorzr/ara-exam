@@ -322,8 +322,8 @@
 - 개수는 비우면 AI 가 정하고(유형마다 최대 `PASSAGE_QUIZ_MAX_PER_TYPE`), 숫자를 적으면 그만큼, 0 이면 안 낸다
 - **만들 유형**(섞어서 · O,X 만 · 단답형만)은 따로 저장하지 않고 개수에서 읽는다(`quizTypeMode`) —
   단추는 개수 칸을 고칠 뿐이다(`applyQuizTypeMode`: O,X 만 = 단답형 0). 칸에 직접 0 을 적어도 같은 뜻이다
-- **지문 불러오기**는 두 곳이다 — 작품 전문·개념(기본, 교과서 단원·작품·문법 트리와 작품/개념 칩으로 고른다)
-  과 기출 지문. 붙여넣기는 그대로다. 작품은 해설을 뺀 원문, 개념은 상자·표 내용까지 평문으로 들어간다
+- **지문 불러오기**는 두 곳이다 — 작품 전문·개념(원장만 — 기본, 교과서 단원·작품·문법 트리와 작품/개념 칩으로 고른다)
+  과 기출 지문. 원장이 아니면 기출 지문만 보인다(2026-12-16, sql/142). 붙여넣기는 그대로다. 작품은 해설을 뺀 원문, 개념은 상자·표 내용까지 평문으로 들어간다
   (`pickedFromReferenceText`). 불러온 전문은 참고자료 후보에서 빠진다(`excludeTextId`)
 - 기능 플래그는 `passage_quiz`(마스터는 `AI_OCR_BETA`)
 - 코드에서의 사용: `runPassageQuiz`, `parsePassageQuiz`, `usePassageQuiz`, `QuizItem`, `numberQuizItems`,
@@ -333,7 +333,7 @@
 
 ## 참고자료 (quiz reference)
 - 정의: 문제 만들기(O,X·단답형)가 지문과 **함께 읽는** 글. 네 곳에서 온다 —
-  개념지 · 학교 프린트 시험지 원문 · 기출 지문 · 작품 전문
+  개념지 · 학교 프린트 시험지 원문 · 기출 지문 · 작품 전문(원장만 — 2026-12-16, sql/142)
 - 왜: 시험지에는 작품의 일부만 실린다. 잘린 지문만 보면 화자·정서·표현법처럼 **가르친 내용**을
   물을 수가 없는데, 그 내용은 이미 개념지와 프린트에 적혀 있다
 - 고르는 법: **자동으로 붙이고 왜 붙었는지 밝힌다**(`reason`). 사람이 빼거나 더할 수 있고,
@@ -350,6 +350,7 @@
 
 ## 작품 전문 · 개념 (ReferenceText)
 - 정의: 개념 관리에 올려 두는 **교과서 단원별 지식 창고**(sql/30·60·79 `exam.reference_texts`). `/reference-texts`, 사이드바 '작품 전문 · 개념'.
+  ⚠️ **원장 전용**(2026-12-16 원장님 결정) — 읽기도 원장만(sql/142 RLS, 쓰기는 sql/84). 메뉴·화면·문제 만들기의 전문 탭·후보 모두 원장에게만 보인다.
   한 표에 두 갈래가 든다(`kind`, 2026-10-28): **작품**(제재 원문 전체 — 문제 만들기가 참고자료로 읽는다) ·
   **개념**(단원 핵심 개념·제재 개관 정리 — 표·목록이 든 HTML). ⚠️ **개념지(`concept_sheets`, 빈칸 시험지)와 다른 것**이다
 - 본문 형식(`format`): `text` 평문(작품 기본 — 텍스트 노드로 그린다) · `html`(개념 기본 — 문항 정화기 `sanitizeProblemHTML`
@@ -379,7 +380,8 @@
 - 출처 하나 = **소단원 하나**(대단원 평가·종합 문제 묶음은 따로 하나). 출처 제목이 곧 책 이름이다
   ('동아 중2-1 평가문제집 2-(1) 시와 화자') — 목록·인쇄의 출처 줄도 제목을 쓴다(`sourceLabel`)
 - 문항 번호는 출처 안에서 1부터 다시 매기고, 책의 원래 구역(족집게 예상·소단원 평가 …)은 문항 `tags` 에 단다. 배점은 없다
-- **문제 은행에서는 숨긴다**(2026-11-05, sql/85) — 책 만들기의 '문제지 만들기'(`/books/papers/new`, 필터 칸 `with_workbook`)에서만 보인다
+- **문제 은행에서는 숨긴다**(2026-11-05, sql/85) — 책 만들기의 '문제지 만들기'(`/books/papers/new`, 필터 칸 `with_workbook`)에서만 보였다
+- **2026-12-16 운영 DB 에서 걷었다** — 평가문제집 출처는 원장님이 따로 지웠고, sql/143 이 유형 CHECK 에서도 뺐다(새로 넣을 수 없다). 앱의 숨김 코드(`with_workbook` 등)는 다음 단계에 걷는다
 - 그 화면의 기출 트리 맨 뒤 '평가문제집' 가지 — 교과서 › 학년·학기 › 책. 책 잎은 출처 제목 **같음**(`source_title`, 주소 `src`, sql/82)까지 건다
 - 관련 파일: sql/80_problem_source_workbook_type.sql, sql/82_problem_bank_source_title_axis.sql, src/lib/problem-bank/workbook-tree.ts
 
@@ -466,11 +468,11 @@
 - **남긴 문항은 담을 때 굳힌 내용 그대로**(`{ item }`)이고, 새로 담은 문항만 지금 원본으로 굳힌다(`{ problem }`). 뺐던 문항을 저장 전에 다시 담으면 원래 항목이 돌아온다
 - 같은 지문 묶음에 새 문항을 넣으면 그 묶음의 **지문 판을 물려받는다**(한 묶음 = 한 지문). 지금 원본과 다르면 저장 뒤 그 번호를 알린다.
   묶음을 지금 문제 은행 것으로 바꾸는 길은 묶음 머리의 **'최신 지문으로'**(`refreshGroup` — 항목 id 를 떼어 새로 굳힌다)뿐이다
-- 누가: **만든 선생님 + 원장**. 책에 담긴 문제지는 **원장만**, OMR 채점 문제지는 **채점 전까지만**(판정은 ara-system 계약 함수 `problem_paper_exam_state`). OMR 켜기/끄기는 여전히 만들 때만
-- 막힌 까닭 토큰: `not_owner` · `in_book` · `graded` · `grade_check_failed`(그 밖에 충돌 `conflict`, 없음 `missing`)
+- 누가: **만든 선생님 + 원장**. OMR 채점 문제지는 **채점 전까지만**(판정은 ara-system 계약 함수 `problem_paper_exam_state`). OMR 켜기/끄기는 여전히 만들 때만
+- 막힌 까닭 토큰: `not_owner` · `graded` · `grade_check_failed`(`in_book` 은 책 만들기와 함께 걷었다, sql/142)(그 밖에 충돌 `conflict`, 없음 `missing`)
 - **정답표 반영 대기**: OMR 문제지를 고치면 남는 표시(`exam.problem_paper_sync_pending`). 성적 시스템이 새 정답표를 받으면 발신 라우트가 지운다 — 남아 있으면 보기 화면이 누구에게나 경고한다
-- 코드에서의 사용: `PaperItem.itemId`, `StoredPaperItem`, `PaperEditEntry`, `PaperEditBlock`, `usePaperComposer(seed)`, `usePaperEditSave`, 화면 `/problems/papers/[id]/edit` · `/books/papers/[id]/edit`
-- 관련 파일: src/lib/problem-paper/edit-items.ts, src/lib/problem-paper/paper-edit.ts, src/components/problem-paper/PaperEditScreen.tsx, src/components/problem-paper/PaperEditWorkspace.tsx, sql/103_problem_paper_edit.sql
+- 코드에서의 사용: `PaperItem.itemId`, `StoredPaperItem`, `PaperEditEntry`, `PaperEditBlock`, `usePaperComposer(seed)`, `usePaperEditSave`, 화면 `/problems/papers/[id]/edit`
+- 관련 파일: src/lib/problem-paper/edit-items.ts, src/lib/problem-paper/paper-edit.ts, src/components/problem-paper/PaperEditScreen.tsx, src/components/problem-paper/PaperEditWorkspace.tsx, sql/103_problem_paper_edit.sql, sql/142_books_out_of_paper_edit_reference_owner_read.sql(지금 정본)
 
 ## 빼기 조건 (paper exclusions)
 - 정의: 문제지 만들기 화면에서 **고른 폴더와 상관없이** 문항을 걸러 내는 두 조건 — 다른 문제지에 이미 담긴 문항, 정답이 없는 문항(`answer = ''`, 기본으로 뺀다)
@@ -820,61 +822,11 @@
   src/lib/print-scan/parse.ts
 - ⚠️ 변환은 **정화보다 먼저**, 괄호 **밖**의 낱자는 건드리지 않는다. 못 바꾼 괄호는 남기고 경고한다
 
-## 책 (Book)
-- 정의: 저장된 문제지 여러 장을 장(챕터)으로 묶어 A4 무선제본으로 찍는 책. 원장 전용 사이드바 대분류 '책 만들기'(표지 만들기 · 내지 만들기 · 다 만든 책)
-- 코드에서의 사용: `Book`, `BookKind = 'book'`, `exam.books`, `/books/covers` · `/books/inner` · `/books/done`
-- 관련 파일: src/lib/book/, src/components/book/, sql/76_books.sql, sql/77_books_kind_finished.sql
-
-## 표지만 항목 (Cover-only book)
-- 정의: 내지 없이 표지 펼침면(뒷표지 · 책등 · 앞표지)만 만드는 항목. 장을 담지 않고 판마다 내지 쪽 수를 직접 넣으면 4의 배수로 올려 책등 두께를 계산한다. '표지 만들기' 의 '+ 새 표지'
-- 코드에서의 사용: `kind: 'cover'`, `BOOK_KIND_LABELS.cover`('표지만'), `settings.manualPages`, `resolveSpinePages`
-- 관련 파일: src/lib/book/spine-pages.ts, src/components/book/BookSpinePagesField.tsx, sql/77_books_kind_finished.sql
-
-## 다 만든 책 (Finished book)
-- 정의: 표지·내지 편집 화면에서 '다 만들었어요' 를 누른 항목(책·표지만 모두). 사이드바 '다 만든 책' 에 모이고 '다시 작업' 으로 만드는 중 목록에 돌린다. 인쇄 여부는 기계가 몰라 사람이 표시한다
-- 코드에서의 사용: `finishedAt`, `exam.books.finished_at`, `setFinished`, `BookFinishControl`
-- 관련 파일: src/hooks/useBook.ts, src/hooks/useBookList.ts, src/app/(main)/books/done/page.tsx
-
-## 장 (Chapter)
-- 정의: 책 안의 문제지 한 장. 새 쪽(기본은 오른쪽 면)에서 시작하고 장 머리에 번호·제목·출처가 찍힌다. 제목을 따로 적지 않으면 문제지 제목
-- 코드에서의 사용: `BookChapter`, `exam.book_chapters`, `chapterTitleOf`, `BookChapterHeading`
-- 관련 파일: src/lib/book/types.ts, src/components/book/inner-blocks.tsx
-
-## 판 (Edition)
-- 정의: 한 책을 세 가지로 뽑는 것 — 학생용(문제만) · 교사용(정답 표시) · 정답 및 해설(빠른 정답 + 해설). 판마다 쪽 수·책등·표지 꼬리가 다르다
-- 코드에서의 사용: `BookEdition`(`'student' | 'teacher' | 'key'`), `EDITION_LABELS`, `EDITION_SUFFIX`
-- 관련 파일: src/lib/book/settings.ts
-
-## 책등 · 세네카 (Spine)
-- 정의: 무선제본에서 앞표지와 뒷표지 사이, 책 두께만큼의 면. '세네카' 는 인쇄소에서 쓰는 일본식 말. 폭(mm) = 열림인쇄 견적 화면과 같은 식(쪽 수 ÷ 2 × 용지 두께 + 0.5, 소수 한 자리)
-- 코드에서의 사용: `spineWidthMm`, `BookSpine`, `MIN_SPINE_TEXT_MM`
-- 관련 파일: src/lib/book/spine.ts, src/components/book/BookSpine.tsx
-- ⚠️ 쪽 수는 4의 배수로 채운 값을 쓴다(내지 PDF 의 쪽 수와 같다)
-
-## 책등 글꼴 (Spine font)
-- 정의: 책등 위쪽 제목의 글꼴. 원장님이 묶음(고딕·제목 / 귀여운 / 손글씨 / 명조) 열아홉 가지 가운데 고른다(2026-10-26 — 구글 글꼴 + 눈누 상업용 무료 글꼴). 아래쪽 학원 이름은 고르지 않고 학원 로고 글꼴(지마켓 산스 Bold)로 늘 같다
-- 코드에서의 사용: `settings.spineFont`(`SpineFontId`), `SPINE_FONTS`(이름·패밀리·굵기·`sizeScale`·`group`·`source`), `spineFontOf`, `SPINE_BRAND_FONT_SPEC`
-- 관련 파일: src/lib/book/spine-fonts.ts, src/components/book/BookSpineFontField.tsx, src/app/globals.css(@import), src/styles/book-fonts.css(눈누 @font-face)
-
-## 책등 글자 색 (Spine ink)
-- 정의: 책등 제목·학원 이름의 색. '자동' 이면 바탕과 대비가 큰 쪽(검정/흰색), 아니면 고른 색. 책등 색으로 칠한 뒷표지의 학원 이름도 같은 색
-- 코드에서의 사용: `settings.spineInk`(`'auto'` | `#rrggbb`), `SPINE_INK_PRESETS`, `resolveSpineInk`, `contrastRatio`, `SPINE_INK_MIN_CONTRAST`
-- 관련 파일: src/lib/book/spine.ts, src/lib/book/settings.ts, src/components/book/BookSpineColorField.tsx
-
-## 목차 (Table of contents)
-- 정의: 책 내지 첫 쪽의 장 목록 — 장 번호 · 제목 · 시작 쪽. 시작 쪽은 엔진이 실제로 배치한 쪽이다. 내지 설정 '목차 넣기'(기본 켬)
-- 코드에서의 사용: `settings.toc`, `buildBookTocBlocks`, `tocBlockCount`, `BookTocHeading`·`BookTocRow`, `A4LayoutInfo.blockPages`
-- 관련 파일: src/components/book/BookToc.tsx, src/components/book/inner-blocks.tsx, src/components/book/BookInnerView.tsx
-
-## 재단 사이즈 · 작업사이즈 (Trim size · Bleed size)
-- 정의: 재단 사이즈는 책이 잘려 나오는 크기(A4 210 × 297mm), 작업사이즈는 파일 크기로 재단 사이즈에 사방 3mm 여백을 더한 것. 표지 작업사이즈 = ceil(210 × 2 + 책등 + 6) × 303mm
-- 코드에서의 사용: `TRIM_W_MM`, `TRIM_H_MM`, `BLEED_MM`, `coverSpreadGeometry`
-- 관련 파일: src/lib/book/spine.ts
-
-## 내지 구성 지문 (Layout key)
-- 정의: 내지 쪽 수를 바꾸는 값(판·책 제목·단 수·장 시작·복합 지문·장 차례와 제목·목차)을 줄인 글자. 저장된 쪽 수가 지금 구성의 것인지 가린다
-- 코드에서의 사용: `bookLayoutKey`, `bookLayoutKeyFor`, `pageCountFreshness`
-- 관련 파일: src/lib/book/settings.ts, src/lib/book/layout.ts
+## 책 (Book) — 걷음
+- 정의: 저장된 문제지를 장으로 묶어 A4 무선제본으로 찍던 원장 전용 '책 만들기'(표지만 항목 · 다 만든 책 · 장 · 판 · 책등 · 책등 글꼴 · 목차 · 내지 구성 지문).
+  **2026-12-16(0.9.111)에 화면·코드·DB 표를 모두 걷었다** — sql/142·143, 옛 sql/76~78 은 `sql/archive/`. 낱말 뜻은 git 기록(0.9.110 이전 이 문서)에 남아 있다
+- 남긴 것: 인쇄 엔진의 `breakBefore`·`padPagesTo`·`PagePlan.blank`·`blockPagesOf`(lib/print/paginate.ts), 표지 꼬리 `' - 정답 및 해설'`(lib/problem-paper/cover.ts)
+- 문제지 고치기 상태 응답의 `in_book`·`workbook` 키는 배포 전에 열어 둔 탭을 위해 늘 `false` 로 남는다(sql/142) — 앱은 읽지 않는다
 
 ## 칸선 없는 나란히 표 (verse table)
 - 정의: 향찰과 해독, 한시와 번역처럼 원문과 풀이를 줄 맞춰 나란히 적은 글을 담는 두 칸 표. 칸선 없이 그리고 글자 크기는 본문과 같다. 공백·탭으로 줄을 맞추면 화면이 한 칸으로 접어 뭉개지므로 이 표로만 담는다

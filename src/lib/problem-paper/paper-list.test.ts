@@ -14,7 +14,7 @@ vi.mock('@/lib/supabase', () => ({
   },
 }));
 
-const { canDeletePaper, deletePaper, PAPER_DELETE_DENIED_MESSAGE, PAPER_IN_BOOK_MESSAGE } = await import('./paper-list');
+const { canDeletePaper, deletePaper, PAPER_DELETE_DENIED_MESSAGE } = await import('./paper-list');
 
 describe('deletePaper', () => {
   beforeEach(() => { m.next = { data: [{ id: 'p1' }], error: null }; });
@@ -23,9 +23,9 @@ describe('deletePaper', () => {
     await expect(deletePaper('p1')).resolves.toBeUndefined();
   });
 
-  it('책에 담긴 문제지(23503)는 그 까닭을 말한다 — 선생님은 책을 볼 수 없다', async () => {
+  it('참조 오류(23503)도 바꾸지 않고 그대로 던진다 — 책에 담긴 문제지 안내는 책 만들기와 함께 걷었다', async () => {
     m.next = { data: null, error: { message: 'violates foreign key constraint', code: '23503' } };
-    await expect(deletePaper('p1')).rejects.toThrow(PAPER_IN_BOOK_MESSAGE);
+    await expect(deletePaper('p1')).rejects.toMatchObject({ code: '23503' });
   });
 
   it('다른 오류는 그대로 던진다', async () => {

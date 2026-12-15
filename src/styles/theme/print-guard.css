@@ -4,7 +4,7 @@
    (= --border)·`text-primary` 를 쓰는 곳이 있다(ExamPrintHeader · WordBookView · ExamSheetRenderer ·
    ReferenceTextView 머리, 문제지의 번호 어긋남 안내). 그래서 아래 두 겹으로 **옛 값**을 되살린다.
 
-   ① 화면 미리보기 — 종이(`.a4-sheet`)·측정 사본(`.a4-measure`)·책 표지(`.book-cover`) 안.
+   ① 화면 미리보기 — 종이(`.a4-sheet`)·측정 사본(`.a4-measure`) 안. (책 표지 `.book-cover` 는 책 만들기와 함께 걷었다, 0.9.111)
       `:where()` + `@layer base` 라 특이성이 0 이다 — 종이 안 컴포넌트가 직접 정한 값은 언제나 이긴다.
    ② 인쇄 — 문서 뿌리(`html:root`)에서 통째로. 시트 밖에서 찍히는 것(작품 전문 머리, 번호 어긋남
       안내)까지 덮는다. `html:root`(0,1,1) 라 이 파일보다 **뒤에** 오는 globals.css 의 `:root`(0,1,0) 를
@@ -16,7 +16,7 @@
    ⚠️ 값을 `var()` 로 간접 참조하지 말 것 — 뿌리에서 풀린 값이 상속돼 범위 안에서 되돌아가지 않는다. */
 
 @layer base {
-  :where(.a4-sheet, .a4-measure, .book-cover) {
+  :where(.a4-sheet, .a4-measure) {
     --background: #FFFFFF;
     --card: #FFFFFF;
     --popover: #FFFFFF;

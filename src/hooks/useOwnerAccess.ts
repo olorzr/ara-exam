@@ -14,8 +14,9 @@ export interface OwnerAccess {
 /**
  * 지금 사용자가 원장인가 — **보내지 않는다**(`useDirectorGate` 와 다르다).
  *
- * 작품 전문 · 개념처럼 선생님도 읽는 화면에서 올리기·고치기·지우기만 원장에게 보일 때 쓴다.
- * 화면 판정은 보조다 — 권위는 DB 정책(sql/84 의 원장 이메일 RLS)이다.
+ * 선생님도 쓰는 화면에서 원장 몫만 가를 때 쓴다 — 오류 신고 처리 단추, 문제 만들기의 작품 전문 후보·탭
+ * (작품 전문 · 개념은 원장 전용 창고다, sql/142).
+ * 화면 판정은 보조다 — 권위는 DB 정책(원장 이메일 RLS)이다.
  * @returns 원장 여부
  */
 export function useOwnerAccess(): OwnerAccess {

@@ -19,7 +19,7 @@ const RELOADED_FOR_KEY = 'build-watch:reloaded-for';
  *
  * ⚠️ 허용 목록이다. 거꾸로 '작업 표시가 없으면 새로 고친다' 로 하면 입력 보호가 없는 화면(단어 입력·시험 만들기 등)에서
  *    쓰던 글이 창을 오가는 것만으로 사라진다. 화면을 더할 때는 잃는 것이 없는지 보고, 있으면 `useWorkInProgress` 를 건다.
- * ⚠️ 문제지 조합(`/problems/papers/new`·`/books/papers/new`)은 넣지 않는다 — 담은 문항뿐 아니라 제목·인쇄 설정·고른 행·
+ * ⚠️ 문제지 조합(`/problems/papers/new`)은 넣지 않는다 — 담은 문항뿐 아니라 제목·인쇄 설정·고른 행·
  *    필터까지 주소에 없어 문항을 담기 전에도 잃는 것이 있다(코덱스 1R). 그 화면은 안내만 받는다.
  */
 export const AUTO_RELOAD_PATHS: readonly string[] = ['/dashboard', '/problems/archive', '/problems/sources'];

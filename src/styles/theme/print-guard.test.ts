@@ -77,7 +77,7 @@ function printMediaBody(css: string): string {
 }
 
 const layerBase = guard.slice(guard.indexOf('@layer base'), guard.indexOf('@media print'));
-const screenGuard = declarationsAfter(layerBase, ':where(.a4-sheet, .a4-measure, .book-cover)');
+const screenGuard = declarationsAfter(layerBase, ':where(.a4-sheet, .a4-measure)');
 const printBody = printMediaBody(guard);
 const printGuard = declarationsAfter(printBody, 'html:root');
 const root = declarationsAfter(globals.slice(globals.indexOf('\n:root {')), ':root {');
@@ -85,7 +85,7 @@ const root = declarationsAfter(globals.slice(globals.indexOf('\n:root {')), ':ro
 describe('인쇄 가드(print-guard.css)', () => {
   it('화면 미리보기 묶음은 @layer base 안, 인쇄 묶음은 @media print 안의 html:root 다', () => {
     expect(guard.indexOf('@layer base')).toBeGreaterThanOrEqual(0);
-    expect(layerBase).toContain(':where(.a4-sheet, .a4-measure, .book-cover)');
+    expect(layerBase).toContain(':where(.a4-sheet, .a4-measure)');
     expect(printBody).toContain('html:root');
     expect(Object.keys(printGuard).length).toBeGreaterThan(20);
   });

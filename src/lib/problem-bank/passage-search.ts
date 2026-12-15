@@ -33,7 +33,7 @@ const COLUMNS = 'id, label, title, author, page_no, unit_path, source:problem_so
 
 /**
  * 글로 인쇄하는 지문만 — 이미지 지문은 평문으로 옮길 수 없다.
- * 평가문제집 지문은 뺀다 — 책 만들기에서만 쓴다(2026-11-05). 임베드가 `!inner` 라 그 조건이 지문 행을 거른다.
+ * 평가문제집 지문은 뺀다 — 책 만들기에서만 쓰던 것이다(2026-11-05; 책 만들기는 2026-12-16 에 걷었다). 임베드가 `!inner` 라 그 조건이 지문 행을 거른다.
  */
 function baseQuery(limit: number) {
   return supabase

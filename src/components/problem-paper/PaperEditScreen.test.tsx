@@ -16,20 +16,18 @@ beforeEach(() => { workspace.mockReset(); });
 
 describe('PaperEditScreen', () => {
   it('막힌 문제지는 작업 칸을 그리지 않고 까닭만 보인다', () => {
-    load = { status: 'ready', data, state: { reason: 'in_book', inBook: true, pending: false } };
+    load = { status: 'ready', data, state: { reason: 'not_owner', pending: false } };
     render(<PaperEditScreen paperId="p1" />);
-    expect(screen.getByRole('alert').textContent).toMatch(/원장님만 고칠 수 있어요/);
+    expect(screen.getByRole('alert').textContent).toMatch(/만든 선생님과 원장님만 고칠 수 있어요/);
     expect(workspace).not.toHaveBeenCalled();
     expect(screen.getByRole('link', { name: '문제지로 돌아가기' }).getAttribute('href')).toBe('/problems/papers/p1');
   });
 
-  it('고칠 수 있으면 작업 칸 — 저장 뒤 갈 곳은 보기 화면, 책 쪽이면 넘긴 곳', () => {
-    load = { status: 'ready', data, state: { reason: null, inBook: false, pending: false } };
-    const { unmount } = render(<PaperEditScreen paperId="p1" />);
-    expect(workspace.mock.calls[0][0]).toMatchObject({ doneHref: '/problems/papers/p1', withWorkbook: false, data });
-    unmount();
-    render(<PaperEditScreen paperId="p1" withWorkbook doneHref="/books/inner/b1" />);
-    expect(workspace.mock.calls.at(-1)?.[0]).toMatchObject({ doneHref: '/books/inner/b1', withWorkbook: true });
+  it('고칠 수 있으면 작업 칸 — 저장 뒤 갈 곳은 그 문제지 보기 화면', () => {
+    load = { status: 'ready', data, state: { reason: null, pending: false } };
+    render(<PaperEditScreen paperId="p1" />);
+    expect(workspace.mock.calls[0][0]).toMatchObject({ doneHref: '/problems/papers/p1', data });
+    expect(workspace.mock.calls[0][0]).not.toHaveProperty('withWorkbook');
   });
 
   it('없거나 못 읽었으면 안내(못 읽었으면 다시 불러오기)', () => {

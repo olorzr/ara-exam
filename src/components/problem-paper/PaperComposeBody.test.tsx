@@ -47,7 +47,7 @@ beforeEach(() => {
 });
 
 function draw(saving: boolean, onSave = vi.fn()) {
-  render(<PaperComposeBody withWorkbook={false} paper={paper} header={<h1>머리</h1>} saving={saving} onSave={onSave} />);
+  render(<PaperComposeBody paper={paper} header={<h1>머리</h1>} saving={saving} onSave={onSave} />);
   return onSave;
 }
 
@@ -112,7 +112,7 @@ describe('PaperComposeBody 오류 신고', () => {
     } as never;
     render(
       <PaperComposeBody
-        withWorkbook={false} paper={paper} header={<h1>머리</h1>} saving={false} onSave={vi.fn()} reportPaper={{ id: 'paper1', revision: 'rev-1' }}
+        paper={paper} header={<h1>머리</h1>} saving={false} onSave={vi.fn()} reportPaper={{ id: 'paper1', revision: 'rev-1' }}
       />,
     );
     const targetFor = canvasProps.reportTargetFor as (item: unknown) => Record<string, unknown> | null;

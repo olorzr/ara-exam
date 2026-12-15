@@ -5,10 +5,10 @@ import { normalizePaperSettings } from './settings';
 import { OMR_CARD_REJECTED_HINT, PaperOmrCardRejectedError } from './omr-card-refresh';
 
 /**
- * 문제지 고치기 — 읽기 · 고칠 수 있는지 묻기 · 저장 (sql/103 의 두 RPC).
+ * 문제지 고치기 — 읽기 · 고칠 수 있는지 묻기 · 저장 (두 RPC, 정식 정의 sql/142).
  *
  * 쓰기는 여전히 RPC 뿐이다(표에 INSERT·UPDATE 정책이 없다). 거절은 SQLSTATE 대신 **HINT 토큰**으로 가른다 —
- * 같은 42501 이 '작성자 아님' 과 '책에 담김' 두 뜻이다.
+ * 같은 55000 이 '채점됨' 과 '채점 확인 실패' 두 뜻이다. ('책에 담김' 은 책 만들기와 함께 걷었다, sql/142)
  */
 
 // 상태 RPC 읽기는 300줄 상한으로 뗐다(코덱스 64R)
@@ -17,14 +17,13 @@ export { PAPER_EDIT_STATES_MAX, parsePaperEditStates, fetchPaperEditStates } fro
 /** 항목 읽기 상한 — RPC 상한(200) 위로 넉넉히. 잘려 읽히면 아래 문항 수 대조가 잡는다 */
 const PAPER_ITEMS_READ_LIMIT = 300;
 
-/** 고칠 수 없는 까닭 — ⚠️ sql/103 의 HINT 토큰과 같아야 한다(paper-edit-policy.test 가 대조한다) */
-export const PAPER_EDIT_BLOCKS = ['not_owner', 'in_book', 'graded', 'grade_check_failed'] as const;
+/** 고칠 수 없는 까닭 — ⚠️ sql/142 의 HINT 토큰과 같아야 한다(paper-edit-policy.test 가 대조한다) */
+export const PAPER_EDIT_BLOCKS = ['not_owner', 'graded', 'grade_check_failed'] as const;
 export type PaperEditBlock = (typeof PAPER_EDIT_BLOCKS)[number];
 
 /** 까닭마다 사람에게 보일 말 */
 export const PAPER_EDIT_BLOCK_MESSAGES: Record<PaperEditBlock, string> = {
   not_owner: '이 문제지를 만든 선생님과 원장님만 고칠 수 있어요.',
-  in_book: '원장님 책에 담긴 문제지라 원장님만 고칠 수 있어요.',
   graded: '이미 OMR 로 채점한 시험이라 고칠 수 없어요. 고쳐야 하면 새 문제지로 만들어 주세요.',
   grade_check_failed: '학원 성적에서 채점했는지 확인하지 못해 지금은 고칠 수 없어요. 잠시 뒤 다시 해 주세요.',
 };
@@ -33,14 +32,10 @@ export const PAPER_EDIT_BLOCK_MESSAGES: Record<PaperEditBlock, string> = {
 export interface PaperEditState {
   /** null 이면 지금 사람이 고칠 수 있다 */
   reason: PaperEditBlock | null;
-  /** 원장님 책에 담겼는가 */
-  inBook: boolean;
   /** OMR 문제지를 고쳤는데 학원 성적 정답표에 아직 반영되지 않았는가 */
   pending: boolean;
   /** 반영 대기가 남은 채 채점이 시작됐다 — 성적은 고치기 전 정답표·카드로 굳었다(sql/122, 코덱스 23R) */
   frozen: boolean;
-  /** 평가문제집 문항이 들어 있는가 — 평가문제집이 보이는 책 쪽 고치기 화면으로 연다 */
-  workbook: boolean;
   /**
    * 카드 문제지인데 받는 시험(받은 판·붙은 양식)을 성적 쪽에 묻지 못했다(sql/122 ⑤, 코덱스 61R) — 인쇄는 막지 않고
    * '카드 PDF' 만 거절한다. 없으면 확인했다(카드 없는 문제지·배포 전 RPC)
@@ -60,14 +55,12 @@ export interface PaperEditState {
 }
 
 /**
- * 고치기 화면 주소 — 책에 담겼거나 평가문제집 문항이 든 문제지는 책 쪽(원장 전용, 평가문제집이 보인다), 아니면 문제 은행 쪽.
- * 평가문제집 문항이 든 문제지를 문제 은행 쪽에서 열면 그 문항을 다시 담을 길이 없다(코덱스 9R).
+ * 고치기 화면 주소 — 늘 문제 은행 쪽이다(책 쪽 고치기 화면은 책 만들기와 함께 걷었다, 2026-12-16).
  * @param paperId - 문제지 id
- * @param state - 고치기 상태
  * @returns 주소
  */
-export function paperEditHref(paperId: string, state: Pick<PaperEditState, 'inBook' | 'workbook'>): string {
-  return state.inBook || state.workbook ? `/books/papers/${paperId}/edit` : `/problems/papers/${paperId}/edit`;
+export function paperEditHref(paperId: string): string {
+  return `/problems/papers/${paperId}/edit`;
 }
 
 /**

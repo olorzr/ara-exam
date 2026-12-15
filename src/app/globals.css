@@ -9,11 +9,6 @@
 @import url('https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5.2.7/400.css');
 @import url('https://cdn.jsdelivr.net/npm/@fontsource/instrument-serif@5.2.8/400.css');
 @import url('https://cdn.jsdelivr.net/npm/@fontsource/instrument-serif@5.2.8/400-italic.css');
-/* 책등 제목 글꼴(책 만들기) — 이름·굵기는 lib/book/spine-fonts.ts 와 같다. 한글 조각이라 쓰는 글자 조각만 받는다.
-   눈누 글꼴은 styles/book-fonts.css 에 @font-face 로 있다 */
-@import url('https://cdn.jsdelivr.net/npm/@fontsource/do-hyeon@5.3.0/400.css');
-@import url('https://cdn.jsdelivr.net/npm/@fontsource/jua@5.3.0/400.css');
-@import url('https://cdn.jsdelivr.net/npm/@fontsource/nanum-pen-script@5.3.0/400.css');
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
@@ -38,9 +33,6 @@
 @import "../styles/paper-covers/sketch.css";
 @import "../styles/paper-covers/zine.css";
 @import "../styles/paper-covers/back.css";
-@import "../styles/book.css";
-@import "../styles/book-cover.css";
-@import "../styles/book-fonts.css";
 /* 화면 테마(연한 민트 종이) — 인쇄 가드가 종이 안과 인쇄에서 옛 값을 되살린다. 규칙은 CLAUDE.md '화면 테마 층' */
 @import "../styles/theme/print-guard.css";
 @import "../styles/theme/screen.css";

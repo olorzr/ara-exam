@@ -13,6 +13,7 @@ import { useAiEnabled } from '@/hooks/useAiEnabled';
 import { useBundlePageImages } from '@/hooks/useBundlePageImages';
 import { usePrintQa } from '@/hooks/usePrintQa';
 import { useQuizReferences } from '@/hooks/useQuizReferences';
+import { useAuth } from '@/lib/auth-context';
 import { useUnsavedGuard } from '@/hooks/useUnsavedGuard';
 import type { SignedImages } from '@/hooks/useSignedImageUrls';
 import { looksLikeQaPrint, qaAnswerCounts, qaReferenceBlocker } from '@/lib/print-qa';
@@ -52,6 +53,7 @@ const VIEW_LABELS: { mode: ViewMode; label: string }[] = [
  * @returns 묶음을 읽어 문답 편집·인쇄 화면을 그린다 (아직 못 읽은 프린트면 안내)
  */
 export default function PrintQaPage() {
+  const { user } = useAuth();
   const params = useParams<{ bundleId: string }>();
   const data = useBundlePageImages(params.bundleId);
 
@@ -88,7 +90,9 @@ export default function PrintQaPage() {
   }
 
   return (
+    // 계정이 바뀌면 작업 화면을 새로 그린다 — 원장이 붙인 작품 전문이 선생님 화면에 남지 않게(sql/142 · 코덱스 4R)
     <PrintQaWorkspace
+      key={user?.id ?? 'anon'}
       bundle={data.bundle}
       scan={data.scan}
       sheetId={data.sheetId}

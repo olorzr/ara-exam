@@ -8,7 +8,7 @@ vi.mock('@/lib/problem-paper/paper-edit', () => ({
 
 const { usePaperEditStates } = await import('./usePaperEditStates');
 
-const pending = { reason: null, inBook: false, pending: true };
+const pending = { reason: null, pending: true };
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 
 // ⚠️ 중괄호를 빼지 말 것 — mockReset() 은 흉내 함수를 돌려주고, beforeEach 가 돌려준 함수는 뒷정리로 불린다

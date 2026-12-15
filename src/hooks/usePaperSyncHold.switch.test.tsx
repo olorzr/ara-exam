@@ -15,7 +15,7 @@ const { usePaperSyncHold } = await import('./usePaperSyncHold');
 const { PAPER_REVISION_GONE } = await import('./usePaperRevisionWatch');
 
 const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
-const STATE = { reason: null, inBook: false, pending: false, frozen: false, workbook: false, paperRevision: 'vB' };
+const STATE = { reason: null, pending: false, frozen: false, paperRevision: 'vB' };
 
 let root: Root;
 const grip: { show: (id: string) => void } = { show: () => {} };

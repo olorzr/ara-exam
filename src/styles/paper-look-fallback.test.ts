@@ -15,7 +15,7 @@ describe('시험지 디자인 CSS — 대체 글꼴(useLookFonts 의 fallback)',
   const familiesOf = (value: string) => value.replace(/!important/, '').split(',')
     .map((name) => name.trim().replace(/^'|'$/g, '')).filter(Boolean);
   /** 앱이 웹 글꼴로 내려받는 이름들(@font-face) */
-  const webFaces = ['src/app/globals.css', 'src/styles/book-fonts.css'].flatMap((path) => [
+  const webFaces = ['src/app/globals.css'].flatMap((path) => [
     ...readFileSync(join(process.cwd(), path), 'utf8').matchAll(/@font-face\s*\{[^}]*font-family:\s*'([^']+)'/g),
   ].map((m) => m[1]));
 

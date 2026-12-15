@@ -27,6 +27,9 @@
 --   · 문제지 UPDATE 감사 트리거를 단다(누가 고쳤나 — updated_by). 항목 바꾸기는 RPC 가 감사 행을 직접 쓴다
 --     (뺀 항목의 스냅샷은 여기에만 남는다).
 --
+-- ⚠️ [2026-12-16] 책 만들기를 걷었다 — '책에 담긴 문제지는 원장만'(in_book)·책 쪽 수 비우기는 이제 없다. paper_edit_access ·
+--    update_problem_paper · problem_paper_edit_states 의 정식 정의는 sql/142 다(이 파일 → sql/122 → sql/142). 아래 본문의 책
+--    참조는 역사 기록이다 — 이 파일은 sql/122 가 적용된 DB 에서 머리 가드로 멈추고, 책 표가 없는 DB 에서는 만들 수도 없다.
 -- ⚠️ 이 파일이 exam.create_problem_paper 의 **새 정식 정의**다(sql/17 → 23 → 34 → 35 → 54 → 68 → 여기).
 --    스냅샷·출처 라벨·설정 조립을 헬퍼로 뺐다 — 만들기와 고치기가 **같은 함수**로 굳힌다. 실행 로직·검사·오류
 --    문구는 sql/68 그대로이고, 아래 검증이 헬퍼 결과를 sql/68 의 식과 표본 대조한다. sql/68 을 다시 돌려도
@@ -38,8 +41,9 @@
 
 DO $guard$
 BEGIN
-  IF to_regclass('exam.problem_papers') IS NULL OR to_regclass('exam.book_chapters') IS NULL THEN
-    RAISE EXCEPTION 'exam.problem_papers / exam.book_chapters 가 없다 (현재 DB: %) — 공유 프로젝트에서 실행할 것', current_database();
+  -- [2026-12-16] 책 표(book_chapters) 요구를 걷었다 — 책 만들기가 없어졌다(sql/142 · 143). 아래 sql/122 가드가 먼저 멈춘다
+  IF to_regclass('exam.problem_papers') IS NULL THEN
+    RAISE EXCEPTION 'exam.problem_papers 가 없다 (현재 DB: %) — 공유 프로젝트에서 실행할 것', current_database();
   END IF;
   IF to_regproc('exam.omr_choice_answer_ok') IS NULL THEN
     RAISE EXCEPTION 'sql/54 를 먼저 적용하세요 (exam.omr_choice_answer_ok 가 없다)';

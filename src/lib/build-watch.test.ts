@@ -30,7 +30,6 @@ describe('decideBuildAction', () => {
     expect(decideBuildAction({ ...base, pathname: '/words/new' })).toBe('notify');
     expect(decideBuildAction({ ...base, pathname: '/problems/sources/abc' })).toBe('notify');
     expect(decideBuildAction({ ...base, pathname: '/problems/papers/new' })).toBe('notify');
-    expect(decideBuildAction({ ...base, pathname: '/books/papers/new' })).toBe('notify');
   });
 
   it('작업 중이면 안내만 한다', () => {

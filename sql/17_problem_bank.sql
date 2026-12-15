@@ -559,8 +559,9 @@ ON CONFLICT (id) DO UPDATE SET
 -- UPDATE 정책은 **일부러 만들지 않는다** — 클라이언트가 upsert:true 로 올리면
 -- storage-api 가 UPDATE 권한까지 요구해 전량 실패한다(ara-system mig334 사고).
 -- 업로드는 항상 upsert:false + 새 UUID 경로.
--- ⚠️ [2026-10-25] 이 세 정책의 정식 정의는 이제 sql/76 이다 — `books/`(책 표지 그림) 경로만 원장으로 좁혔다.
---    여기를 다시 돌리면 그 좁힘이 풀려 선생님이 원장님 책 표지를 읽고 지울 수 있게 된다. 다시 돌렸다면 sql/76 도 다시 돌릴 것.
+-- ⚠️ [2026-12-16] 이 세 정책의 정식 정의는 이제 sql/143 이다(sql/17 → sql/76 → sql/143). 책 만들기를 걷으며 sql/76 의
+--    `books/` 원장 좁힘을 풀어 **이 모양 그대로** 되돌렸다 — 여기를 다시 돌려도 같은 정책이 된다. sql/76 은 새 DB 차례 세우기용으로 자리에 두지만 운영에서 다시 돌리지 말 것.
+--    (옛 기록: 2026-10-25 sql/76 이 `books/`(책 표지 그림) 경로만 원장으로 좁혔었다.)
 DROP POLICY IF EXISTS "exam_problem_bank_select" ON storage.objects;
 CREATE POLICY "exam_problem_bank_select" ON storage.objects
   FOR SELECT TO authenticated

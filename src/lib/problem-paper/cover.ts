@@ -111,7 +111,7 @@ export const COVER_SUBTITLE_MAX = 200;
 
 /**
  * 인쇄물 종류별 제목 꼬리 — `ProblemPaperView`·`ProblemAnswerKeyView` 의 제목 규약과 같다.
- * `' - 정답 및 해설'` 은 책 만들기의 정답 및 해설 판(lib/book `EDITION_SUFFIX`)이 쓴다.
+ * `' - 정답 및 해설'` 은 책 만들기의 정답 및 해설 판이 쓰던 꼬리다(책 만들기는 2026-12-16 에 걷었다 — 값은 남겨 둔다).
  */
 export type CoverTitleSuffix = '' | ' - 교사용' | ' - 답지' | ' - 정답 및 해설';
 

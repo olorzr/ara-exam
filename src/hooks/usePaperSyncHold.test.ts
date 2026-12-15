@@ -10,8 +10,8 @@ vi.mock('@/lib/problem-paper/paper-edit', async (importOriginal) => ({
 const { usePaperSyncHold, PAPER_SYNC_HOLD_CHECK_TIMEOUT_MS } = await import('./usePaperSyncHold');
 const { PAPER_REVISION_GONE } = await import('./usePaperRevisionWatch');
 
-type State = { reason: null; inBook: boolean; pending: boolean; frozen: boolean; workbook: boolean };
-const STATE = (pending: boolean, frozen = false): State => ({ reason: null, inBook: false, pending, frozen, workbook: false });
+type State = { reason: null; pending: boolean; frozen: boolean };
+const STATE = (pending: boolean, frozen = false): State => ({ reason: null, pending, frozen });
 const mapOf = (pending: boolean, frozen = false) => new Map([['p1', STATE(pending, frozen)]]);
 
 beforeEach(() => {

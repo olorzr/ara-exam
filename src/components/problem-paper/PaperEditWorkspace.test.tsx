@@ -22,7 +22,6 @@ const data = (omr = false) => ({
   paper: { id: 'p1', title: '저장된 제목', settings: { ...DEFAULT_PAPER_SETTINGS, omr }, updated_at: 'v1' },
   items: [{ id: 'i1', orderIndex: 0, problemId: 'q1', snapshot: { passage: null } }],
 }) as unknown as Parameters<typeof PaperEditWorkspace>[0]['data'];
-const state = { reason: null, inBook: false, pending: false, frozen: false, workbook: false };
 
 beforeEach(() => {
   push.mockReset(); guard.mockReset(); save.mockReset();
@@ -31,7 +30,7 @@ beforeEach(() => {
 
 describe('PaperEditWorkspace', () => {
   it('저장된 항목으로 캔버스를 열고, 고친 것이 없으면 떠나기 보호를 켜지 않는다', () => {
-    render(<PaperEditWorkspace data={data()} state={state} withWorkbook={false} doneHref="/done" onReload={() => {}} />);
+    render(<PaperEditWorkspace data={data()} doneHref="/done" onReload={() => {}} />);
     const paper = bodyProps.paper as { items: unknown[] };
     expect(paper.items).toEqual([{ problemId: 'q1', passageId: null, itemId: 'i1' }]);
     expect(bodyProps.hidePaperId).toBe('p1');
@@ -40,7 +39,7 @@ describe('PaperEditWorkspace', () => {
   });
 
   it('고치면 떠나기 보호를 켜고, 저장에 성공하면 갈 곳으로 간다', async () => {
-    render(<PaperEditWorkspace data={data()} state={state} withWorkbook={false} doneHref="/done" onReload={() => {}} />);
+    render(<PaperEditWorkspace data={data()} doneHref="/done" onReload={() => {}} />);
     act(() => { (bodyProps.paper as { setTitle: (t: string) => void }).setTitle('새 제목'); });
     expect((bodyProps.edit as { dirty: boolean }).dirty).toBe(true);
     expect(guard).toHaveBeenLastCalledWith(true, expect.any(String));
@@ -52,28 +51,27 @@ describe('PaperEditWorkspace', () => {
   it('저장을 기다리는 사이 화면을 떠났으면 갈 곳으로 끌고 가지 않는다(코덱스 76R)', async () => {
     let finish: (ok: boolean) => void = () => {};
     save.mockImplementation(() => new Promise<boolean>((r) => { finish = r; }));
-    const view = render(<PaperEditWorkspace data={data()} state={state} withWorkbook={false} doneHref="/done" onReload={() => {}} />);
+    const view = render(<PaperEditWorkspace data={data()} doneHref="/done" onReload={() => {}} />);
     const saving = (bodyProps.onSave as () => Promise<void>)();
     view.unmount();
     await act(async () => { finish(true); await saving; });
     expect(push).not.toHaveBeenCalled();
   });
 
-  it('OMR 문제지·책에 담김·충돌 띠를 보인다', () => {
+  it('OMR 문제지·충돌 띠를 보인다 — 책 띠는 없다', () => {
     saveState = { saving: false, conflict: true, blocked: null };
     const onReload = vi.fn();
-    render(
-      <PaperEditWorkspace data={data(true)} state={{ ...state, inBook: true }} withWorkbook doneHref="/done" onReload={onReload} />,
-    );
+    render(<PaperEditWorkspace data={data(true)} doneHref="/done" onReload={onReload} />);
     expect(screen.getByText(/OMR 채점 문제지예요/)).toBeTruthy();
-    expect(screen.getByText(/원장님 책에 담긴 문제지예요/)).toBeTruthy();
+    expect(screen.queryByText(/책에 담긴/)).toBeNull();
+    expect(bodyProps).not.toHaveProperty('withWorkbook');
     act(() => { screen.getByRole('button', { name: '저장된 것 불러오기' }).click(); });
     expect(onReload).toHaveBeenCalled();
   });
 
   it('저장하는 동안에도 떠나기 보호를 켜 둔다(새로 고침·사이드바로 저장이 끊기지 않게)', () => {
     saveState = { saving: true, conflict: false, blocked: null };
-    render(<PaperEditWorkspace data={data()} state={state} withWorkbook={false} doneHref="/done" onReload={() => {}} />);
+    render(<PaperEditWorkspace data={data()} doneHref="/done" onReload={() => {}} />);
     act(() => { (bodyProps.paper as { setTitle: (t: string) => void }).setTitle('새 제목'); });
     expect(guard).toHaveBeenLastCalledWith(true, expect.any(String));
   });

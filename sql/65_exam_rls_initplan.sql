@@ -141,6 +141,7 @@ CREATE POLICY "Authenticated users can manage print_bundles" ON exam.print_bundl
   WITH CHECK ((select auth.role()) = 'authenticated' AND (select exam.is_allowed_domain()));
 
 -- ⚠️ reference_texts 정책의 정식 정의는 이제 sql/84(읽기 전원 · 쓰기 원장, 2026-10-28) — 그것이 적용된 DB 에서는 건너뛴다.
+--    [2026-12-16] 읽기도 원장만 — 읽기 정책의 정식 정의는 sql/142 다(이 블록은 'Admin can update' 가 있으면 그대로 건너뛴다).
 --    건너뛰지 않으면 이 파일을 다시 돌리는 순간 FOR ALL 이 되살아나(정책은 OR 로 합쳐진다) 선생님 쓰기가 다시 열린다.
 --    sql/84 전의 신규 부트스트랩 순서에서는 예전처럼 감싼 FOR ALL 을 만든다(그 뒤에 84 가 갈아 끼운다).
 DO $reference_texts$

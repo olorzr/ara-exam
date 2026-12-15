@@ -16,8 +16,8 @@ const { OMR_CARD_BUSY_MESSAGE } = await import('@/lib/problem-paper/omr-card-set
 
 const CARD = { id: '00000000-0000-4000-8000-000000000060', name: '객관식 60', perSheet: 60 };
 const URL = 'https://x.supabase.co/storage/v1/object/public/omr/c60.pdf';
-type State = { reason: null; inBook: boolean; pending: boolean; frozen: boolean; workbook: boolean };
-const STATE = (pending: boolean, frozen = false): State => ({ reason: null, inBook: false, pending, frozen, workbook: false });
+type State = { reason: null; pending: boolean; frozen: boolean };
+const STATE = (pending: boolean, frozen = false): State => ({ reason: null, pending, frozen });
 const stateOf = (pending: boolean, frozen = false) => new Map([['paper-1', STATE(pending, frozen)]]);
 
 beforeEach(() => {

@@ -1,10 +1,10 @@
 -- ---------------------------------------------------------------
--- 검증: 문제지 고치기(sql/103) — 실제로 불러서 되는 것·막히는 것을 잰다 (재실행 안전, 전부 되돌림)
+-- 검증: 문제지 고치기(sql/103 → 122 → 142) — 실제로 불러서 되는 것·막히는 것을 잰다 (재실행 안전, 전부 되돌림)
 -- ---------------------------------------------------------------
 -- 실행: node /Users/ara/Projects/Ara-system/scripts/run-sql.js /Users/ara/Projects/ara-exam/sql/verify_problem_paper_edit.sql
 --
 -- postgres 는 표 소유자라 RLS 를 지나친다 → 호출은 `SET LOCAL ROLE authenticated` + JWT 흉내로 한다(sql/57·84 와 같은 방법).
--- 선생님 A·B 는 가짜 uuid(문제지 user_id 는 FK 가 없다), 원장은 실제 계정 id(책 user_id 는 auth.users FK).
+-- 선생님 A·B 는 가짜 uuid(문제지 user_id 는 FK 가 없다), 원장은 실제 계정 id.
 -- 끝에서 하위 트랜잭션째 되돌리고, 되돌아갔는지를 **검사한다**(검증 행·감사 로그·역할·계약 함수 본문).
 -- 이어서 모든 문제지의 불변식을 훑는다(읽기만).
 DO $verify$
@@ -23,7 +23,6 @@ DECLARE
   v_paper     UUID;
   v_paper2    UUID;
   v_omr       UUID;
-  v_book      UUID;
   v_ids       UUID[];
   v_md5       TEXT[];
   v_cur       UUID[];
@@ -207,31 +206,7 @@ BEGIN
     SELECT array_agg(id ORDER BY order_index) INTO v_cur FROM exam.problem_paper_items WHERE paper_id = v_paper;
     -- 이제 차례: [p1, p2, p3(새), s1]
 
-    -- ④ 책에 담기면 선생님(작성자도)은 막히고 원장은 되며, 그 책의 쪽 수가 비워진다
-    INSERT INTO exam.books (title) VALUES ('검증용 임시 책') RETURNING id INTO v_book;
-    INSERT INTO exam.book_chapters (book_id, paper_id, order_index) VALUES (v_book, v_paper, 0);
-    UPDATE exam.books SET page_counts = '{"student":{"pages":8,"key":"verify"}}'::jsonb WHERE id = v_book;
-    PERFORM set_config('request.jwt.claims', v_jwt_a, true);
-    v_got := exam.zz_verify_try(v_paper, v_exp, NULL, to_jsonb(ARRAY(
-               SELECT jsonb_build_object('item', u.x) FROM unnest(v_cur) WITH ORDINALITY AS u(x, o) ORDER BY u.o)), NULL);
-    IF split_part(v_got, '|', 1) <> '42501' OR split_part(v_got, '|', 2) <> 'in_book' THEN
-      RAISE EXCEPTION '④ 책에 담긴 문제지를 작성자가 고칠 수 있다: %', v_got;
-    END IF;
-    v_json := exam.problem_paper_edit_states(ARRAY[v_paper]);
-    IF v_json -> v_paper::text ->> 'reason' IS DISTINCT FROM 'in_book' OR (v_json -> v_paper::text ->> 'in_book')::boolean IS NOT TRUE THEN
-      RAISE EXCEPTION '④ 상태가 in_book 이 아니다: %', v_json;
-    END IF;
-    PERFORM set_config('request.jwt.claims', v_jwt_own, true);
-    v_json := exam.problem_paper_edit_states(ARRAY[v_paper]);
-    IF v_json -> v_paper::text -> 'reason' <> 'null'::jsonb THEN
-      RAISE EXCEPTION '④ 원장 상태가 막혔다: %', v_json;
-    END IF;
-    PERFORM exam.update_problem_paper(v_paper, v_exp, NULL, to_jsonb(ARRAY(
-              SELECT jsonb_build_object('item', u.x) FROM unnest(v_cur) WITH ORDINALITY AS u(x, o) ORDER BY u.o)), NULL);
-    IF (SELECT page_counts FROM exam.books WHERE id = v_book) <> '{}'::jsonb THEN
-      RAISE EXCEPTION '④ 책 쪽 수가 비워지지 않았다';
-    END IF;
-    DELETE FROM exam.book_chapters WHERE book_id = v_book;
+    -- ④ (2026-12-16 걷음) 책에 담긴 문제지 — 책 만들기가 없어졌다(sql/142 · 143)
 
     -- ⑤ 묶음을 가르면 거절, 같은 지문 새 문항은 남긴 묶음의 지문 판을 물려받고 그 자리를 알린다
     PERFORM set_config('request.jwt.claims', v_jwt_a, true);
@@ -369,8 +344,10 @@ BEGIN
 
     -- ⑨ 상태 — 작성자 null, 다른 선생님 not_owner
     v_json := exam.problem_paper_edit_states(ARRAY[v_paper, v_paper2]);
-    IF v_json -> v_paper::text -> 'reason' <> 'null'::jsonb OR (v_json -> v_paper::text ->> 'in_book')::boolean
-       OR NOT (v_json -> v_paper::text) ? 'workbook' THEN
+    -- in_book · workbook 은 배포 전에 열어 둔 탭을 위해 키만 남고 늘 false 다(sql/142)
+    IF v_json -> v_paper::text -> 'reason' IS DISTINCT FROM 'null'::jsonb
+       OR v_json -> v_paper::text -> 'in_book' IS DISTINCT FROM 'false'::jsonb
+       OR v_json -> v_paper::text -> 'workbook' IS DISTINCT FROM 'false'::jsonb THEN
       RAISE EXCEPTION '⑨ 작성자 상태가 이상하다: %', v_json;
     END IF;
     PERFORM set_config('request.jwt.claims', v_jwt_b, true);
@@ -391,18 +368,17 @@ BEGIN
   -- 감사 로그는 표 전체 개수가 아니라 검증 행·가짜 계정의 기록으로 본다(코덱스 30R — 그 사이 선생님이 저장하면 헛실패)
   SELECT count(*) INTO v_left FROM exam.audit_log
    WHERE actor_id IN (v_a, v_b)
-      OR record_id = ANY (ARRAY[v_paper, v_paper2, v_omr, v_book] || COALESCE(v_oids, '{}'));
-  -- 남은 검증 행도 제목이 아니라 잡아 둔 id 로 본다(코덱스 34R — 같은 제목의 실제 문제지·책이 있으면 헛실패)
+      OR record_id = ANY (ARRAY[v_paper, v_paper2, v_omr] || COALESCE(v_oids, '{}'));
+  -- 남은 검증 행도 제목이 아니라 잡아 둔 id 로 본다(코덱스 34R — 같은 제목의 실제 문제지가 있으면 헛실패)
   SELECT count(*) INTO v_n FROM exam.problem_papers WHERE id = ANY (ARRAY[v_paper, v_paper2, v_omr]);
-  IF v_n <> 0 OR v_left <> 0 OR to_regproc('exam.zz_verify_try') IS NOT NULL
-     OR EXISTS (SELECT 1 FROM exam.books WHERE id = v_book) THEN
+  IF v_n <> 0 OR v_left <> 0 OR to_regproc('exam.zz_verify_try') IS NOT NULL THEN
     RAISE EXCEPTION '뒷정리가 안 됐다 — 검증 문제지 %장, 검증 행의 감사 로그 %건 (직접 살펴볼 것)', v_n, v_left;
   END IF;
   IF position('exam_results' IN pg_get_functiondef('public.problem_paper_exam_state(uuid,boolean)'::regprocedure)) = 0 THEN
     RAISE EXCEPTION '계약 함수가 시험용으로 바뀐 채 남았다 — Ara-system mig598 을 다시 돌릴 것';
   END IF;
 
-  RAISE NOTICE '문제지 고치기 검증 통과: 순서·빼기·넣기·설정·감사 / 충돌 / 다른 선생님·바깥 도메인 거절, 원장 됨 / 책: 작성자 막힘·원장 됨·쪽 수 비움 / 묶음 가르기 거절·지문 판 물려받기 / 모양·중복·개수 11가지 / OMR 정답·객관식 0·채점 4가지·반영 대기 / 원본 없는 항목·학기 없는 스냅샷 / 상태 — 전부 되돌림';
+  RAISE NOTICE '문제지 고치기 검증 통과: 순서·빼기·넣기·설정·감사 / 충돌 / 다른 선생님·바깥 도메인 거절, 원장 됨 / 묶음 가르기 거절·지문 판 물려받기 / 모양·중복·개수 11가지 / OMR 정답·객관식 0·채점 4가지·반영 대기 / 원본 없는 항목·학기 없는 스냅샷 / 상태 — 전부 되돌림';
 END
 $verify$;
 
