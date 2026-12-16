@@ -42,7 +42,10 @@ const mounts = { paper: 0, key: 0 };
 const lookFontCalls: (PaperLook | undefined)[] = [];
 const lookFontKeys: (string | null)[] = [];
 
-vi.mock('next/navigation', () => ({ useParams: () => ({ id: 'paper-1' }) }));
+vi.mock('next/navigation', () => ({
+  useParams: () => ({ id: 'paper-1' }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('@/hooks/usePaperLoad', () => ({
   usePaperLoad: () => ({ paper, items: [], loaded: true, creatorName: '' }),

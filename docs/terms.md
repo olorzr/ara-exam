@@ -908,3 +908,9 @@
 - 정의: 선생님이 문제지를 풀리다(또는 문제 은행에서) 찾은 문항 오류를 원장에게 알리는 기록. 신고 때의 문항 모습(스냅샷)·문제지 제목·문제지 안 번호를 복사해 두어 문항이 다시 올라와도 무엇을 신고했는지 남는다. 처리(고침·반려)는 원장만
 - 코드에서의 사용: `ProblemReport`, `ReportCategory`(answer·text·passage·figure·tag·source·other — tag 는 작품·단원·영역 꼬리표, source 는 출처·원래 번호 줄, sql/114), `ReportStatus`(open·fixed·rejected), `reportPlaceLabel`, `notified_at`, `tags`(신고 때 원본 문항의 작품·단원·영역·문법 태그, `parseReportTags`·`reportTagLines`), `reportSourceLabel`(출처 줄 — 스냅샷 출처로 카드와 같은 규칙), `ReportState`(태그·출처 신고 창이 보여 주는 지금 상태 + 지문 `token`, `useReportState`)
 - 관련 파일: sql/113_problem_reports.sql, sql/114_problem_report_tag_source_categories.sql, src/lib/problem-report/, src/components/problem-report/, src/app/(main)/problems/reports/page.tsx, src/app/api/notify-problem-report/route.ts
+
+## 미니 모의고사 (mini mock)
+- 정의: 중1·중2·중3 이 매주 보는 짧은 모의고사. 2027년부터 교육청 고1 학력평가에서 회차마다 지문 묶음을 뽑아 조립한다(그 전은 마더텅 시험지). 한 벌 = (학원연도, 회차 번호). 자리(slot) 다섯 — 화작 3 · 문법 2 · 독서 4 · 문학 3 · 독서2 3 — 를 학년판(edition)마다 골라 쓴다: 중3 화작·문법·독서·문학(12) / 중2 화작·독서·문학(10) / 중1 화작·독서·독서2(10). 선생님 한 명이 확인하면(또는 시험 5일 전 자동) 확정되고 학년판 문제지 세 장과 학원 시스템 회차가 생긴다
+- 코드에서의 사용: `MiniMockSlot`, `MiniMockGrade`, `MINI_MOCK_EDITION_SLOTS`, `MiniMockPreview`, `MiniMockGroup`(fresh = 지금도 후보인가), `miniMockRoundLabel`('27-03회'), 표 `exam.mini_mock_detached`(지문에서 떨어져 나간 문항 — 단독 문법 후보에서 뺀다)·`exam.mini_mock_sets`·`mini_mock_set_groups`·`mini_mock_papers`
+- 만든 날짜: 문제지 머리글의 'N학년도'는 문제지를 만든 날짜(`problem_papers.created_at`)의 연도로 찍힌다. 그래서 확정할 때 이 날짜를 그 학원연도 안으로 맞춘다 — 전해 12월에 확정하면 1월 1일, 해를 넘겨 확정하면 12월 31일로 남고 문제지 목록에도 그 날짜 자리에 선다. 실제로 확정한 때는 `mini_mock_sets.confirmed_at` 이다
+- 관련 파일: sql/138_mini_mock.sql, src/lib/mini-mock/, src/components/mini-mock/, src/app/(main)/problems/mini-mock/page.tsx, src/app/api/mini-mock/

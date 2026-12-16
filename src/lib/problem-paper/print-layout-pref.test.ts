@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
-  readBookletDuplex, readPaperDesign, readPaperPrintLayout, readPaperTrimWorks,
-  writeBookletDuplex, writePaperDesign, writePaperPrintLayout, writePaperTrimWorks,
+  designFromSearch, readBookletDuplex, readPaperDesign, readPaperPrintLayout, readPaperTrimWorks, subscribePaperTrimWorks,
+  trimFromSearch, writeBookletDuplex, writePaperDesign, writePaperPrintLayout, writePaperTrimWorks,
 } from './print-layout-pref';
 
 /**
@@ -113,6 +113,17 @@ describe('print-layout-pref', () => {
     expect(() => writePaperTrimWorks(false)).not.toThrow();
   });
 
+  it("다른 탭에서 '묻는 작품만 인쇄' 를 바꾸면 알린다 — 다른 열쇠는 무시, 끊으면 멈춘다(코덱스 r30)", () => {
+    const seen: boolean[] = [];
+    const stop = subscribePaperTrimWorks((on) => seen.push(on));
+    window.localStorage.setItem('ara-paper-trim-works', '0');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'ara-paper-trim-works' }));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'ara-paper-design' }));
+    stop();
+    window.dispatchEvent(new StorageEvent('storage', { key: 'ara-paper-trim-works' }));
+    expect(seen).toEqual([false]);
+  });
+
   it('시험지 디자인 — 처음엔 기본, 고르면 새로고침해도 남는다', () => {
     expect(readPaperDesign()).toBe('classic');
     writePaperDesign('exam');
@@ -137,5 +148,23 @@ describe('print-layout-pref', () => {
     });
     expect(readPaperDesign()).toBe('classic');
     expect(() => writePaperDesign('exam')).not.toThrow();
+  });
+});
+
+describe('designFromSearch', () => {
+  it('주소의 아는 디자인만 읽는다', () => {
+    expect(designFromSearch('?design=exam')).toBe('exam');
+    expect(designFromSearch('?set=1&design=school')).toBe('school');
+    expect(designFromSearch('?design=fancy')).toBeNull();
+    expect(designFromSearch('')).toBeNull();
+  });
+});
+
+describe('trimFromSearch', () => {
+  it('주소의 1·0 만 읽고 나머지는 저장값에 맡긴다', () => {
+    expect(trimFromSearch('?design=exam&trim=1')).toBe(true);
+    expect(trimFromSearch('?trim=0')).toBe(false);
+    expect(trimFromSearch('?trim=yes')).toBeNull();
+    expect(trimFromSearch('')).toBeNull();
   });
 });

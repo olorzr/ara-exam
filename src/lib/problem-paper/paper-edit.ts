@@ -17,6 +17,9 @@ export { PAPER_EDIT_STATES_MAX, parsePaperEditStates, fetchPaperEditStates } fro
 /** 항목 읽기 상한 — RPC 상한(200) 위로 넉넉히. 잘려 읽히면 아래 문항 수 대조가 잡는다 */
 const PAPER_ITEMS_READ_LIMIT = 300;
 
+/** 미니 모의고사 문제지 항목 동결의 HINT — ⚠️ sql/138 트리거와 같아야 한다 */
+export const MINI_MOCK_PAPER_HINT = 'mini_mock';
+
 /** 고칠 수 없는 까닭 — ⚠️ sql/142 의 HINT 토큰과 같아야 한다(paper-edit-policy.test 가 대조한다) */
 export const PAPER_EDIT_BLOCKS = ['not_owner', 'graded', 'grade_check_failed'] as const;
 export type PaperEditBlock = (typeof PAPER_EDIT_BLOCKS)[number];
@@ -187,6 +190,8 @@ export function paperEditError(error: { message?: string; hint?: string | null; 
   if (error.hint === 'conflict') return new PaperEditConflictError();
   if (error.hint === 'missing') return new PaperMissingError();
   if (isPaperEditBlock(error.hint)) return new PaperEditBlockedError(error.hint);
+  // 미니 모의고사로 확정한 문제지 — 항목 동결 트리거(sql/138 ⑤)가 이 토큰으로 거절한다
+  if (error.hint === MINI_MOCK_PAPER_HINT) return new Error(error.message || '미니 모의고사 문제지는 문항을 고칠 수 없어요.');
   if (error.hint === OMR_CARD_REJECTED_HINT) return new PaperOmrCardRejectedError(error.message || '고른 OMR 카드를 쓸 수 없어요.');
   return new Error(error.message || '저장하지 못했어요.');
 }

@@ -8,6 +8,7 @@ import ProblemPaperView from '@/components/problem-paper/ProblemPaperView';
 import ProblemAnswerKeyView from '@/components/problem-paper/ProblemAnswerKeyView';
 import PaperBackCoverAdvice from '@/components/problem-paper/PaperBackCoverAdvice';
 import PaperBrokenImagesNotice from '@/components/problem-paper/PaperBrokenImagesNotice';
+import PaperIdentityNotice from '@/components/problem-paper/PaperIdentityNotice';
 import PaperLookFontsPending from '@/components/problem-paper/PaperLookFontsPending';
 import PaperCoverAlerts from '@/components/problem-paper/PaperCoverAlerts';
 import PaperCoverDialog from '@/components/problem-paper/PaperCoverDialog';
@@ -54,14 +55,13 @@ export default function ProblemPaperViewPage() {
   const params = useParams<{ id: string }>();
   const paperId = params?.id ?? '';
 
-  const { paper, items, loaded, creatorName } = usePaperLoad(paperId);
+  const { paper, items, loaded, creatorName, miniMock, recheckMiniMock, dropMiniMockRecheck } = usePaperLoad(paperId);
   /** 열어 둔 사이 다른 곳에서 고쳐졌는가 — 고쳐졌으면 옛 차례를 인쇄하지 않는다 */
   const revisionWatch = usePaperRevisionWatch(paperId, paper?.updated_at);
   const [mode, setMode] = useState<PaperViewMode>('paper');
-  // 인쇄 방식·'묻는 작품만 인쇄'·시험지 디자인은 브라우저에 기억해 둔 값으로 시작한다
-  const {
-    printLayout, changePrintLayout, bookletDuplex, changeBookletDuplex, trimWorks, changeTrimWorks, design, changeDesign,
-  } = usePaperPrintPrefs();
+  const prefs = usePaperPrintPrefs(loaded ? miniMock : undefined);   // 인쇄 방식·묻는 작품만·디자인 — 브라우저에 기억해 둔 값으로 시작
+  const { printLayout, changePrintLayout, bookletDuplex, changeBookletDuplex, trimWorks, changeTrimWorks, design, changeDesign } = prefs;
+  const { identityBlocked, skipIdentity } = prefs;   // 미니 모의고사인지 못 물었으면 인쇄를 잠근다(코덱스 r66)
   /** 판 + 디자인 — 쪽 수는 둘 다에 달렸다. 문서도 이 열쇠로 새로 마운트한다(아래 `key`) */
   const edition = `${mode}:${design}`;
   const [coverOpen, setCoverOpen] = useState(false);
@@ -131,13 +131,13 @@ export default function ProblemPaperViewPage() {
   const omrCard = paper?.settings.omr ? paper.settings.omrCard : undefined;
   const omr = usePaperOmrGuard(omrCard, printsProblems, revisionWatch.check, paper?.id, paper?.settings.omr === true, revisionWatch.staleNow, mode, paper?.updated_at, revisionWatch.noteRevision);
   const { stopsNow: omrStopsNow, printSoon: omrPrintSoon, printTicket: omrPrintTicket } = omr;
-  /** 문서를 그리는 조건(아래 return 과 같다, 스타일시트 빼고) — 그린 **뒤에만** 그 판의 글꼴 조각을 기다린다(코덱스 2R) */
-  const documentShown = loaded && !!paper && !coverState.loading && !coverImages.pending && !revisionWatch.stale && !omr.blocked;
+  /** 문서를 그리는 조건(아래 return 과 같다, 스타일시트 빼고 — 신원 잠금 포함, 코덱스 r69) — 그린 **뒤에만** 글꼴 조각을 기다린다(2R) */
+  const documentShown = loaded && !!paper && !coverState.loading && !coverImages.pending && !revisionWatch.stale && !omr.blocked && !identityBlocked;
   // 수능형·내신형 글꼴은 고른 때만 받는다 — 시트 전엔 문서를 안 그리고, 그린 판의 조각까지 기다린다(작품 잘라 찍기도 글자가 바뀐다)
   const lookFonts = useLookFonts(lookOf(design), documentShown ? `${edition}|${trimWorks}` : null);
   const fontsReady = lookFonts.ready && coverFontsReady;
   /** 인쇄를 막는 것들 — 그림·표지·글꼴 준비, 다른 곳에서 고쳐짐, OMR 카드가 바뀜·수정이 얼어붙음 */
-  const printBlocked = (printsProblems && imagesBlocked) || coverBlocked || !fontsReady || revisionWatch.stale || omr.blocked;
+  const printBlocked = (printsProblems && imagesBlocked) || coverBlocked || !fontsReady || revisionWatch.stale || omr.blocked || identityBlocked;
   const printBlockedRef = useRef(printBlocked);
   useLayoutEffect(() => { printBlockedRef.current = printBlocked; });   // 커밋과 함께 — 타이머가 효과 전 옛 값을 못 읽게(50R)
   const printedAckRef = useRef(0);
@@ -243,6 +243,7 @@ export default function ProblemPaperViewPage() {
       />
 
       {printsProblems && brokenCount > 0 && <PaperBrokenImagesNotice count={brokenCount} onRetry={images.reload} />}
+      {identityBlocked && <PaperIdentityNotice onRetry={recheckMiniMock} onSkip={() => { dropMiniMockRecheck(); skipIdentity(); }} />}
 
       {printsProblems && renumbered.length > 0 && (
         <PaperRenumberNotice renumbered={renumbered} acked={renumberAcked} onAck={() => setRenumberAcked(true)} />
@@ -257,7 +258,7 @@ export default function ProblemPaperViewPage() {
           반드시 알리게 한다(같은 인스턴스면 쪽 배정이 우연히 같을 때 알림이 안 와 뒷표지 안내가 빠진다) */}
       {/* 다른 곳에서 고쳐졌으면 문서 대신 위 안내만 — 중철 면 앞에 안내가 끼면 면 짝이 밀린다(코덱스 9R) */}
       {documentShown && !lookFonts.sheetsReady && <PaperLookFontsPending />}
-      {printsProblems && lookFonts.sheetsReady && !revisionWatch.stale && !omr.blocked && (
+      {printsProblems && lookFonts.sheetsReady && !revisionWatch.stale && !omr.blocked && !identityBlocked && (
         <ProblemPaperView
           key={lookFonts.fallback ? `${edition}|fallback` : edition}
           paper={paper} items={items} imageUrls={images.urls} design={design} fontFallback={lookFonts.fallback}
@@ -268,7 +269,7 @@ export default function ProblemPaperViewPage() {
           onLayout={handleLayout}
         />
       )}
-      {mode === 'key' && lookFonts.sheetsReady && !revisionWatch.stale && (
+      {mode === 'key' && lookFonts.sheetsReady && !revisionWatch.stale && !identityBlocked && (
         <ProblemAnswerKeyView
           key={lookFonts.fallback ? `${edition}|fallback` : edition}
           paper={paper} items={items} design={design} fontFallback={lookFonts.fallback}

@@ -133,12 +133,64 @@ export function writePaperTrimWorks(on: boolean): void {
 }
 
 /**
+ * 다른 탭이 '묻는 작품만 인쇄' 를 바꾸면 알린다 — 미니 모의고사 미리보기가 확인한 값과 문제지 화면이 열 때 읽는 값이
+ * 갈리지 않게(코덱스 r30). 저장소를 통째로 비운 경우(key null)도 알린다.
+ * @param onChange - 새 값
+ * @returns 구독 끊기
+ */
+export function subscribePaperTrimWorks(onChange: (on: boolean) => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const listener = (e: StorageEvent) => {
+    if (e.key === null || e.key === TRIM_WORKS_KEY) onChange(readPaperTrimWorks());
+  };
+  window.addEventListener('storage', listener);
+  return () => window.removeEventListener('storage', listener);
+}
+
+/**
+ * 다른 탭이 시험지 디자인을 바꾸면 알린다(같은 탭의 쓰기는 storage 이벤트가 안 온다).
+ * @returns 구독 해제
+ */
+export function subscribePaperDesign(onChange: (design: PaperDesign) => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const listener = (e: StorageEvent) => {
+    if (e.key === null || e.key === DESIGN_KEY) onChange(readPaperDesign());
+  };
+  window.addEventListener('storage', listener);
+  return () => window.removeEventListener('storage', listener);
+}
+
+/**
  * 저장된 시험지 디자인을 읽는다.
  * @returns 저장값 (없거나 모르는 값이면 기본 디자인 — 지금 모양 그대로)
  */
 export function readPaperDesign(): PaperDesign {
   const raw = readRaw(DESIGN_KEY) ?? '';
   return isPaperDesign(raw) ? raw : DEFAULT_PAPER_DESIGN;
+}
+
+/**
+ * 주소의 `?design=` — 링크가 디자인을 정해 열 때(미니 모의고사 문제지는 수능형으로 연다, 2026-12-15).
+ * 저장하지 않는다 — 그 화면에서만 처음 값이다.
+ * @param search - `location.search`
+ * @returns 아는 디자인이면 그것, 아니면 null
+ */
+export function designFromSearch(search: string): PaperDesign | null {
+  const raw = new URLSearchParams(search).get('design') ?? '';
+  return isPaperDesign(raw) ? raw : null;
+}
+
+/**
+ * 주소의 `?trim=` — 링크가 '묻는 작품만 인쇄' 의 처음 값을 정할 때(미니 모의고사 문제지는 확인 화면과 같게 켜고 연다,
+ * 코덱스 r35). 저장하지 않는다 — 그 화면에서만 처음 값이고, 선생님이 그 화면에서 바꾸면 그때 저장된다.
+ * @param search - `location.search`
+ * @returns '1' 이면 켜짐, '0' 이면 꺼짐, 그 밖은 null(저장값을 따른다)
+ */
+export function trimFromSearch(search: string): boolean | null {
+  const raw = new URLSearchParams(search).get('trim');
+  if (raw === '1') return true;
+  if (raw === '0') return false;
+  return null;
 }
 
 /**

@@ -1,7 +1,21 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { signProblemFiles } from '@/lib/problem-bank/storage';
+import { SIGN_TTL_SECONDS, signProblemFiles } from '@/lib/problem-bank/storage';
+import { withDeadline } from '@/lib/with-deadline';
+
+/** 서명이 끝나기 이만큼 전에 새로 받는다 */
+const RENEW_BEFORE_MS = 5 * 60_000;
+/** 새로 받을 때가 됐는지 보는 간격 — 맥이 잠든 동안 멈춘 긴 타이머를 믿지 않고 시각으로 본다 */
+const RENEW_CHECK_MS = 60_000;
+
+/**
+ * 지금 청한 서명을 새로 받을 시각
+ * @returns 만료 5분 전(밀리초 시각)
+ */
+function renewTime(): number {
+  return Date.now() + SIGN_TTL_SECONDS * 1000 - RENEW_BEFORE_MS;
+}
 
 /** 서명 결과와 그 상태 */
 export interface SignedImages {
@@ -16,6 +30,8 @@ export interface SignedImages {
    *    호출부는 이걸 사람에게 보여 주고 인쇄를 막아야 한다(코덱스 리뷰 7R).
    */
   missing: string[];
+  /** 다시 시도한 번호 — 같은 URL 을 다시 받아도 그림을 새로 확인하게(`useImagesReady`) */
+  attempt: number;
   /** 다시 시도 */
   reload: () => void;
 }
@@ -60,11 +76,13 @@ function onlyWanted(urls: Map<string, string>, wanted: readonly string[]): Map<s
  *
  * 서명 URL 은 만료되므로 **DB 에 저장하지 않는다** — 화면이 열릴 때마다 새로 받는다.
  * @param paths - 버킷 기준 경로들
+ * @param timeoutMs - 서명을 기다릴 기한. 넘기면 못 받은 것(`missing`)으로 내 [다시 시도]가 나오고, 다시 시도하는 동안도 `loading` 이다.
+ *   서명이 만료되기 전에 스스로 새로 받는다(오래 열어 둔 화면, 코덱스 미니모의 r104). 안 주면 끝날 때까지 기다린다
  * @returns 서명 결과와 상태
  */
-export function useSignedImageUrls(paths: string[]): SignedImages {
+export function useSignedImageUrls(paths: string[], timeoutMs?: number): SignedImages {
   const [urls, setUrls] = useState<Map<string, string>>(new Map());
-  const [loadedKey, setLoadedKey] = useState<string>('');
+  const [loaded, setLoaded] = useState({ key: '', attempt: 0, renewAt: 0 });
   const [attempt, setAttempt] = useState(0);
 
   // 배열은 렌더마다 새 참조라 그대로 의존성에 넣으면 무한 루프가 된다
@@ -89,25 +107,47 @@ export function useSignedImageUrls(paths: string[]): SignedImages {
     if (!key) return;
 
     let alive = true;
-    signProblemFiles(key.split('|'))
+    // 만료는 서명을 청한 때부터 센다 — 응답 뒤에 맥이 잠들어도 새로 받을 때가 밀리지 않게(코덱스 미니모의 r105)
+    const renewAt = timeoutMs === undefined ? 0 : renewTime();
+    const sign = () => signProblemFiles(key.split('|'));
+    (timeoutMs === undefined ? sign() : withDeadline(timeoutMs, sign).catch(() => new Map<string, string>()))
       .then((map) => {
         if (!alive) return;
         setUrls(map);
       })
       .finally(() => {
-        if (alive) setLoadedKey(key);
+        if (alive) setLoaded({ key, attempt, renewAt });
       });
     return () => {
       alive = false;
     };
-  }, [key, attempt]);
+  }, [key, attempt, timeoutMs]);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
 
   // 로딩을 state 로 두고 효과에서 켜면 렌더가 한 번 더 돈다.
   // '무엇을 이미 받아 왔는가'만 기억하고 로딩은 파생한다
-  const loading = key !== '' && loadedKey !== key;
+  // 기한을 준 화면은 다시 시도하는 동안도 받는 중이다 — 새 서명이 오기 전에 옛 URL 로 확인을 끝내지 않게(코덱스 미니모의 r100).
+  // 기한이 없는 화면은 예전 그대로 경로만 본다(멈춘 재서명이 화면을 잠그지 않게)
+  const resigning = timeoutMs !== undefined && loaded.attempt !== attempt;
+  const loading = key !== '' && (loaded.key !== key || resigning);
+
+  useEffect(() => {
+    if (timeoutMs === undefined || key === '' || loading) return;
+    const renew = () => { if (Date.now() >= loaded.renewAt) reload(); };
+    const first = setTimeout(renew, 0);
+    const timer = setInterval(renew, RENEW_CHECK_MS);
+    window.addEventListener('focus', renew);
+    document.addEventListener('visibilitychange', renew);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+      window.removeEventListener('focus', renew);
+      document.removeEventListener('visibilitychange', renew);
+    };
+  }, [timeoutMs, key, loading, loaded.renewAt, reload]);
+
   const missing = loading ? [] : wanted.filter((path) => !current.has(path));
 
-  return { urls: current, loading, missing, reload };
+  return { urls: current, loading, missing, attempt, reload };
 }

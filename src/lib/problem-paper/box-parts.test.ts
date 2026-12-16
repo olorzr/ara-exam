@@ -25,6 +25,21 @@ describe('splitPassagePieces', () => {
     ]);
   });
 
+  it('줄 안 요소에 싸인 그림 자리표시자만 든 무리도 조각으로 남긴다(코덱스 미니모의 25R)', () => {
+    const pieces = splitPassagePieces(
+      '<blockquote data-box="가"><span><figure data-figure="1"></figure></span><hr></blockquote>', ['a.jpg'],
+    );
+    expect(pieces.some((p) => p.html.includes('data-figure="1"') || p.figurePath === 'a.jpg')).toBe(true);
+  });
+
+  it('문단 밖 답칸(띄어쓰기뿐인 네모·밑줄)도 조각으로 남긴다(코덱스 미니모의 r118)', () => {
+    for (const blank of ['<code>　　</code>', '<u>　　</u>', '<span style="background-color:#ddd">　</span>']) {
+      const pieces = splitPassagePieces(`<blockquote data-box="보기"><p>다음 빈칸을 채운다.</p>${blank}</blockquote>`, []);
+      expect(pieces.map((p) => p.html), blank).toEqual(['<p>다음 빈칸을 채운다.</p>', `<p>${blank}</p>`]);
+    }
+    expect(splitPassagePieces('<blockquote data-box="보기"><p>글</p> <u></u>\n</blockquote>', [])).toHaveLength(1);
+  });
+
   it('상자가 여럿이면 상자마다 처음·끝을 따로 매긴다', () => {
     const pieces = splitPassagePieces(
       '<blockquote data-box="가"><p>a</p><p>b</p></blockquote>'

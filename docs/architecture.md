@@ -566,3 +566,8 @@ src/
 - 역할: 열어 둔 탭이 옛 배포본의 코드로 계속 도는 것을 끊는다. 들어올 때 · 탭으로 돌아올 때 · 보고 있는 동안 10분마다 `/api/version` 과 자기 빌드(`lib/build-id`)를 견준다
 - 의존: `lib/work-in-progress`(새로 고치면 사라질 것이 있는가, `useWorkInProgress` 로 화면이 켠다), `sonner`
 - 주요 파일: `src/lib/build-watch.ts`(판단 `decideBuildAction`·허용 목록 `AUTO_RELOAD_PATHS`), `src/hooks/useBuildWatch.ts`(`AppShell` 이 부른다), `src/app/api/version/route.ts`
+
+## lib/mini-mock (미니 모의고사 — 2026-12-15)
+- 역할: 교육청 고1 학평에서 회차마다 지문을 뽑아 중1~중3 판을 조립하고, 선생님 확인으로 확정한다. 뽑기·확정은 전부 DB 함수(sql/138, service_role)이고 앱은 라우트(`/api/mini-mock`)로 부른다. 확정 함수가 같은 트랜잭션에서 학원 시스템의 `public.register_mini_mock_exam`(그쪽 mig645 · 같은 내용 재전송만 받게 잠그는 mig646 — sql/138 머리 가드가 둘 다 요구한다)을 불러 회차·정답표·영역을 등록한다 — HTTP 브릿지가 없다(두 앱이 같은 DB)
+- 의존: `ProblemPaperView`(미리보기·확정 문제지 모두 수능형), `useLookFonts`·`useSignedImageUrls`, `authFetch`, 학원 시스템 아침 브리핑(3주 앞 회차를 `mini_mock_generate`, 5일 전 미확인이면 `mini_mock_confirm(NULL)`)
+- 주요 파일: `src/lib/mini-mock/editions.ts`(자리·학년판 — SQL 거울), `preview.ts`(미리보기 읽기·학년판 문항), `request.ts`·`errors.ts`(라우트 본문·거절), `next-round.ts`, `src/hooks/useMiniMockSets.ts`, `src/components/mini-mock/`, `src/app/(main)/problems/mini-mock/page.tsx`

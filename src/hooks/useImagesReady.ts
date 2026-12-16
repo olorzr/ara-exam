@@ -18,24 +18,39 @@ export interface ImagesReady {
  *    이미지로 출제한 문항은 그 그림이 본문 전체라 문항이 통째로 사라지는 셈이다
  *    (코덱스 리뷰 11R). 브라우저가 캐시하므로 미리 받아 두는 비용은 사실상 없다.
  * @param urls - 확인할 이미지 URL
+ * @param timeoutMs - 그림마다 기다릴 기한. 응답이 멈춘 그림은 못 받은 것으로 친다. 안 주면 끝날 때까지 기다린다
+ * @param attempt - 다시 시도한 번호(`useSignedImageUrls`) — 오르면 URL 이 그대로여도 다시 받아 본다(코덱스 미니모의 r99)
  * @returns 로딩·실패 상태
  */
-export function useImagesReady(urls: string[]): ImagesReady {
+export function useImagesReady(urls: string[], timeoutMs?: number, attempt = 0): ImagesReady {
   const [doneKey, setDoneKey] = useState('');
   const [failed, setFailed] = useState<string[]>([]);
 
-  const key = [...new Set(urls.filter(Boolean))].sort().join('|');
+  const list = [...new Set(urls.filter(Boolean))].sort().join('|');
+  const key = list && `${attempt}|${list}`;
 
   useEffect(() => {
     if (!key) return;
     let alive = true;
+    const cancels: (() => void)[] = [];
 
-    const list = key.split('|');
-    Promise.all(list.map((url) => new Promise<string | null>((resolve) => {
+    Promise.all(key.split('|').slice(1).map((url) => new Promise<string | null>((resolve) => {
       const img = new window.Image();
       img.onload = () => resolve(null);
       img.onerror = () => resolve(url);
       img.src = url;
+      if (timeoutMs === undefined) return;
+      // 기한이 지나거나 이 확인을 그만두면 요청도 놓는다 — 멈춘 요청이 남으면 같은 URL 의 다시 시도가 거기에 묶인다(코덱스 미니모의 r101)
+      const release = () => {
+        clearTimeout(timer);
+        img.onload = img.onerror = null;
+        img.removeAttribute('src');
+        resolve(url);
+      };
+      const timer = setTimeout(release, timeoutMs);
+      img.onload = () => { clearTimeout(timer); resolve(null); };
+      img.onerror = () => { clearTimeout(timer); resolve(url); };
+      cancels.push(release);
     }))).then((results) => {
       if (!alive) return;
       setFailed(results.filter((r): r is string => r !== null));
@@ -44,8 +59,9 @@ export function useImagesReady(urls: string[]): ImagesReady {
 
     return () => {
       alive = false;
+      cancels.forEach((cancel) => cancel());
     };
-  }, [key]);
+  }, [key, timeoutMs]);
 
   // ⚠️ 실패 목록은 **지금 확인하는 묶음의 결과일 때만** 내준다(코덱스 2R). 확인할 것이 줄거나
   //    사라지면(문제지에서 구역을 빼 그 그림을 안 찍는다) 옛 실패가 남아 인쇄 단추가 영영 잠긴다.

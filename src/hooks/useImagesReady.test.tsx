@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { useImagesReady } from './useImagesReady';
 
@@ -6,6 +6,7 @@ import { useImagesReady } from './useImagesReady';
 class FakeImage {
   onload: (() => void) | null = null;
   onerror: (() => void) | null = null;
+  removeAttribute() {}
   set src(value: string) {
     queueMicrotask(() => (value.startsWith('bad') ? this.onerror?.() : this.onload?.()));
   }
@@ -20,6 +21,28 @@ describe('useImagesReady', () => {
     const { result } = renderHook(() => useImagesReady(['ok-1', 'bad-1']));
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.failed).toEqual(['bad-1']);
+  });
+
+  it('기한을 주면 응답이 멈춘 그림을 못 받은 것으로 친다(코덱스 미니모의 r98)', async () => {
+    const released = vi.fn();
+    (window as unknown as { Image: unknown }).Image = class { src = ''; removeAttribute = released; };
+    const { result } = renderHook(() => useImagesReady(['stuck'], 10));
+    expect(result.current.loading).toBe(true);
+    await waitFor(() => expect(result.current).toEqual({ loading: false, failed: ['stuck'] }));
+    expect(released).toHaveBeenCalledWith('src'); // 멈춘 요청을 놓는다(코덱스 미니모의 r101)
+  });
+
+  it('다시 시도 번호가 오르면 같은 URL 도 다시 받아 본다(코덱스 미니모의 r99)', async () => {
+    let broken = true;
+    (window as unknown as { Image: unknown }).Image = class extends FakeImage {
+      set src(_value: string) { queueMicrotask(() => (broken ? this.onerror?.() : this.onload?.())); }
+    };
+    const { result, rerender } = renderHook(({ attempt }) => useImagesReady(['a'], 1000, attempt), { initialProps: { attempt: 0 } });
+    await waitFor(() => expect(result.current.failed).toEqual(['a']));
+    broken = false;
+    rerender({ attempt: 1 });
+    expect(result.current.loading).toBe(true);
+    await waitFor(() => expect(result.current).toEqual({ loading: false, failed: [] }));
   });
 
   it('확인할 그림이 사라지면 옛 실패를 내주지 않는다 — 인쇄 단추가 영영 잠기면 안 된다', async () => {

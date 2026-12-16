@@ -3,8 +3,10 @@
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import MiniMockEditNotice from '@/components/problem-paper/MiniMockEditNotice';
 import PaperEditBanner from '@/components/problem-paper/PaperEditBanner';
 import PaperEditWorkspace from '@/components/problem-paper/PaperEditWorkspace';
+import { useMiniMockIdentity } from '@/hooks/useMiniMockIdentity';
 import { usePaperEditLoad } from '@/hooks/usePaperEditLoad';
 
 interface PaperEditScreenProps {
@@ -21,6 +23,7 @@ interface PaperEditScreenProps {
  */
 export default function PaperEditScreen({ paperId }: PaperEditScreenProps) {
   const { load, version, reload } = usePaperEditLoad(paperId);
+  const identity = useMiniMockIdentity(paperId);
   const viewHref = `/problems/papers/${paperId}`;
 
   if (load.status === 'loading') {
@@ -55,11 +58,15 @@ export default function PaperEditScreen({ paperId }: PaperEditScreenProps) {
   }
 
   return (
-    <PaperEditWorkspace
-      key={version}
-      data={load.data}
-      doneHref={viewHref}
-      onReload={reload}
-    />
+    <>
+      <MiniMockEditNotice identity={identity} />
+      <PaperEditWorkspace
+        key={version}
+        data={load.data}
+        doneHref={viewHref}
+        onReload={reload}
+        identity={identity}
+      />
+    </>
   );
 }

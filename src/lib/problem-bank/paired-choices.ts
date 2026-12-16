@@ -1,11 +1,14 @@
+import { trimStemTail } from './stem-tail';
+
 /**
- * ㉮·㉯ 두 열로 인쇄된 객관식 선택지를 화면과 인쇄에서도 표로 그린다.
+ * ㉮·㉯ 두 열로 인쇄된 객관식 선택지를 화면과 인쇄에서도 표로 그린다. 편집기가 머리글 뒤에 붙인 빈 문단은 걷고 본다(코덱스 r116).
  * 저장값에는 각 열의 이름을 남겨 검색·좁은 화면의 의미를 보존한다.
  */
 const HEADER = /<p>\s*㉮[\s　]+㉯\s*<\/p>\s*$/u;
 const ROW = /^<u>㉮<\/u>\s*(.*?)<br\s*\/?\s*>\s*<u>㉯<\/u>\s*(.*?)$/iu;
 
-export function pairedChoices(stemHtml: string, choices: readonly string[]) {
+export function pairedChoices(stem: string, choices: readonly string[]) {
+  const stemHtml = trimStemTail(stem);
   if (!HEADER.test(stemHtml) || choices.length !== 5) return null;
   const rows = choices.map((choice) => ROW.exec(choice));
   if (rows.some((row) => row === null)) return null;
@@ -20,7 +23,8 @@ const MATRIX_HEADER = /<p>\s*(㉠[\s　]+㉡(?:[\s　]+㉢)?|㉮[\s　]+㉯[\s�
 const INTERVIEW_HEADER = /<p>\s*질문 분석[\s　]+답변 전략\s*<\/p>(?=(?:<\/blockquote>)?\s*$)/u;
 const CELL_BREAK = /<br\s*\/?\s*>/iu;
 
-export function matrixChoices(stemHtml: string, choices: readonly string[]) {
+export function matrixChoices(stem: string, choices: readonly string[]) {
+  const stemHtml = trimStemTail(stem);
   const match = MATRIX_HEADER.exec(stemHtml);
   const interview = !match && INTERVIEW_HEADER.test(stemHtml);
   if ((!match && !interview) || choices.length !== 5) return null;

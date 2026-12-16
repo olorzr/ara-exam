@@ -1,4 +1,5 @@
 import { createHost } from '@/lib/print/table-dom';
+import { holdsDrawnSpace } from '@/lib/problem-bank/blanks';
 
 /**
  * 지문 맨 위의 날글자를 문단으로 감싼다 — 인쇄 쪼개기(`splitPassagePieces`)는 맨 위 **요소**만 읽어 날글자가 통째로 빠졌다.
@@ -35,7 +36,7 @@ function isPhrasing(node: ChildNode): boolean {
 /** 무리에 화면에 보이는 것이 있는가 — 공백·줄바꿈뿐이면 감싸지 않는다 */
 function hasContent(run: ChildNode[]): boolean {
   return run.some((n) => (n.textContent ?? '').trim() !== ''
-    || (n instanceof Element && (n.tagName === 'IMG' || n.querySelector('img') !== null)));
+    || (n instanceof Element && (n.tagName === 'IMG' || n.querySelector('img') !== null || holdsDrawnSpace(n))));
 }
 
 /**

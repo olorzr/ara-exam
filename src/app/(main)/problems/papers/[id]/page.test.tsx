@@ -28,7 +28,10 @@ const save = vi.fn(async () => true);
 const changeDuplex = vi.fn();
 const mounts = { paper: 0 };
 
-vi.mock('next/navigation', () => ({ useParams: () => ({ id: 'paper-1' }) }));
+vi.mock('next/navigation', () => ({
+  useParams: () => ({ id: 'paper-1' }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('@/hooks/usePaperLoad', () => ({
   usePaperLoad: () => ({ paper, items: [], loaded: true, creatorName: '' }),

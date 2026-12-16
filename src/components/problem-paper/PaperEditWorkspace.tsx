@@ -4,6 +4,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import PaperComposeBody from '@/components/problem-paper/PaperComposeBody';
 import PaperEditBanner from '@/components/problem-paper/PaperEditBanner';
+import type { MiniMockIdentity } from '@/hooks/useMiniMockIdentity';
 import { usePaperComposer, type PaperComposerSeed } from '@/hooks/usePaperComposer';
 import { usePaperEditSave } from '@/hooks/usePaperEditSave';
 import { useUnsavedGuard } from '@/hooks/useUnsavedGuard';
@@ -17,6 +18,8 @@ interface PaperEditWorkspaceProps {
   doneHref: string;
   /** 저장된 것을 다시 읽는다(충돌 뒤) */
   onReload: () => void;
+  /** 미니 모의고사 문제지인가 — 보통 문제지일 때만 문항 바꾸는 법을 알린다(코덱스 r156). 막는 것은 서버다 */
+  identity: MiniMockIdentity;
 }
 
 /** 저장된 문제지 → 조합 상태의 처음 값 */
@@ -39,7 +42,7 @@ const LEAVE_MESSAGE = '고친 내용이 저장되지 않았어요. 이 화면을
  * @param props - 읽은 문제지 · 저장 뒤 갈 곳 · 다시 읽기
  * @returns 작업 칸
  */
-export default function PaperEditWorkspace({ data, doneHref, onReload }: PaperEditWorkspaceProps) {
+export default function PaperEditWorkspace({ data, doneHref, onReload, identity }: PaperEditWorkspaceProps) {
   const router = useRouter();
   const seed = useMemo(() => seedOf(data), [data]);
   const paper = usePaperComposer(seed);
@@ -67,10 +70,17 @@ export default function PaperEditWorkspace({ data, doneHref, onReload }: PaperEd
     <div className="space-y-2 border-b border-ink pb-3">
       <PageTitle eyebrow="PROBLEM BANK" size="sm">문제지 고치기</PageTitle>
       <p className="text-sm text-gray-500">
-        <strong className="text-gray-800">{data.paper.title}</strong> — 순서를 바꾸거나, ✕ 로 빼거나, 왼쪽에서 문항을 더 담은 뒤
-        &lsquo;수정 저장&rsquo; 을 누르세요. 원래 있던 문항은 만들 때 담은 내용 그대로 남고, 새로 담은 문항만 지금 문제 은행의
-        내용으로 들어가요. 뺐던 문항을 다시 담으면 원래 것이 돌아오고, 지문 묶음을 지금 문제 은행 것으로 바꾸려면 묶음 머리의
-        &lsquo;최신 지문으로&rsquo; 를 누르세요.
+        <strong className="text-gray-800">{data.paper.title}</strong> —{' '}
+        {identity === 'miniMock' && <>제목과 인쇄 설정을 바꾼 뒤 &lsquo;수정 저장&rsquo; 을 누르세요.</>}
+        {(identity === 'checking' || identity === 'unknown') && <>수정을 마치면 &lsquo;수정 저장&rsquo; 을 누르세요.</>}
+        {identity === 'regular' && (
+          <>
+            순서를 바꾸거나, ✕ 로 빼거나, 왼쪽에서 문항을 더 담은 뒤
+            &lsquo;수정 저장&rsquo; 을 누르세요. 원래 있던 문항은 만들 때 담은 내용 그대로 남고, 새로 담은 문항만 지금 문제 은행의
+            내용으로 들어가요. 뺐던 문항을 다시 담으면 원래 것이 돌아오고, 지문 묶음을 지금 문제 은행 것으로 바꾸려면 묶음 머리의
+            &lsquo;최신 지문으로&rsquo; 를 누르세요.
+          </>
+        )}
       </p>
       {omr && <PaperEditBanner kind="omr" />}
       {save.conflict && <PaperEditBanner kind="conflict" onReload={onReload} />}

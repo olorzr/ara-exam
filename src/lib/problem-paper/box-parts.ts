@@ -1,5 +1,6 @@
 import { boxKind } from '@/lib/box-labels';
 import { createHost } from '@/lib/print/table-dom';
+import { holdsDrawnSpace } from '@/lib/problem-bank/blanks';
 import { soleFigureIndex } from '@/lib/problem-bank/figure-render';
 import { isEmptyParagraph } from './html-trim';
 
@@ -102,7 +103,9 @@ function childPieces(box: Element): string[] {
     const p = box.ownerDocument.createElement('p');
     run.forEach((node) => p.appendChild(node.cloneNode(true)));
     run = [];
-    if ((p.textContent ?? '').trim() !== '') out.push(p.outerHTML);
+    // 글자 없이 그림 자리표시자만 든 무리도 조각이다 — 버리면 그림이 빈 상자로 찍힌다(코덱스 미니모의 25R)
+    if ((p.textContent ?? '').trim() !== '' || p.querySelector('figure[data-figure], img') !== null
+      || holdsDrawnSpace(p)) out.push(p.outerHTML);
   };
 
   for (const node of Array.from(box.childNodes)) {

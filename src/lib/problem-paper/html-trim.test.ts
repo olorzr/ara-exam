@@ -47,3 +47,13 @@ describe('stripTrailingEmptyParagraphs', () => {
     expect(stripTrailingEmptyParagraphs('')).toBe('');
   });
 });
+
+describe('배경색을 칠한 빈 문단은 찍히는 칸이다(코덱스 미니모의 r119)', () => {
+  const cell = '<p style="background-color: #ff0">　　</p>';
+  it('빈 문단으로 보지도, 끝에서 걷지도 않는다', () => {
+    expect(isEmptyParagraph(cell)).toBe(false);
+    expect(stripTrailingEmptyParagraphs(`<p>물음</p>${cell}<p></p>`)).toBe(`<p>물음</p>${cell}`);
+    expect(trimEdgeEmptyParagraphs(['<p></p>', cell, '<p> </p>'])).toEqual([cell]);
+    expect(isEmptyParagraph('<p style="text-align: center">　</p>')).toBe(true);
+  });
+});

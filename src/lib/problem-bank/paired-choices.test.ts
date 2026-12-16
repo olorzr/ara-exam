@@ -82,3 +82,14 @@ describe('matrixChoices', () => {
     expect(matrixChoices('<p>질문</p>', Array(5).fill('가<br>나<br>다'))).toBeNull();
   });
 });
+
+describe('머리글 뒤의 빈 문단(코덱스 r116)', () => {
+  it('편집기가 붙인 빈 문단이 있어도 표로 찍고, 머리글은 발문에서 뗀다', () => {
+    const cells = Array(5).fill('가<br>나');
+    expect(matrixChoices('<p>질문</p><p>A B</p><p><br></p>', cells)).toMatchObject({ stemHtml: '<p>질문</p>', headers: ['A', 'B'] });
+    expect(matrixChoices('<p>질문</p><blockquote><p>A B</p><p></p></blockquote><p></p>', cells)?.stemHtml).toBe('<p>질문</p><blockquote></blockquote>');
+    // 머리글 뒤의 밑줄 답칸은 빈 문단이 아니다 — 지우지 않는다(코덱스 r117)
+    expect(matrixChoices('<p>질문</p><p>㉠　㉡</p><p><u>　　</u></p>', cells)).toBeNull();
+    expect(pairedChoices('<p>질문</p><p>㉮ ㉯</p><p>&nbsp;</p>', Array(5).fill('<u>㉮</u> ㄱ<br><u>㉯</u> ㄴ'))?.stemHtml).toBe('<p>질문</p>');
+  });
+});

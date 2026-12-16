@@ -1,4 +1,5 @@
 import { createHost } from '@/lib/print/table-dom';
+import { holdsDrawnSpace } from '@/lib/problem-bank/blanks';
 import { YET_HANGUL_CLASS } from '@/lib/yet-hangul';
 
 /**
@@ -168,5 +169,5 @@ export function cutParagraph(p: Element, candidates: readonly CutCandidate[], cu
     from = stop.kind === 'br' ? { index: stop.index + 1, offset: 0 } : { index: stop.index, offset };
   }
   chunks.push(sliceParagraph(p, nodes, from, { index: nodes.length, offset: 0 }));
-  return chunks.filter((chunk) => (chunk.textContent ?? '').trim() !== '').map((chunk) => chunk.outerHTML);
+  return chunks.filter((chunk) => (chunk.textContent ?? '').trim() !== '' || holdsDrawnSpace(chunk)).map((chunk) => chunk.outerHTML);
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isBlankText, markBlanks } from './blanks';
+import { isBlankText, markBlanks, holdsDrawnSpace } from './blanks';
 
 const SP = '　';
 
@@ -43,5 +43,22 @@ describe('markBlanks', () => {
   it('두 번 돌려도 같다', () => {
     const once = markBlanks(`<p><u>${SP}${SP}</u></p>`);
     expect(markBlanks(once)).toBe(once);
+  });
+});
+
+describe('holdsDrawnSpace — 글자 없이도 찍히는 칸(코덱스 미니모의 r118)', () => {
+  const holds = (html: string) => {
+    const el = document.createElement('p');
+    el.innerHTML = html;
+    return holdsDrawnSpace(el);
+  };
+  it('밑줄·네모·취소선·배경색 친 띄어쓰기만 센다', () => {
+    for (const html of ['<u>　</u>', '<code>\u00a0</code>', '<code></code>', '<s>　</s>', '<span style="background-color: #ddd">　</span>']) expect(holds(html), html).toBe(true);
+    for (const html of ['　　', '<u></u>', '<u> </u>', '<span>　</span>', '<strong>　</strong>']) expect(holds(html), html).toBe(false);
+  });
+  it('요소 자신도 본다', () => {
+    const u = document.createElement('u');
+    u.textContent = '　';
+    expect(holdsDrawnSpace(u)).toBe(true);
   });
 });

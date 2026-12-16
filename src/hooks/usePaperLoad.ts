@@ -1,10 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { fetchCreatorNames } from '@/lib/creator-names';
+import { designFromSearch, trimFromSearch } from '@/lib/problem-paper/print-layout-pref';
 import { normalizePaperSettings } from '@/lib/problem-paper/settings';
+import { fetchIsMiniMockPaper } from '@/lib/mini-mock/paper-identity';
 import type { PaperItemSnapshot, ProblemPaper } from '@/types/problem-bank';
 
 /** 저장된 문제지 한 장을 읽은 결과 */
@@ -15,6 +18,15 @@ export interface PaperLoadState {
   loaded: boolean;
   /** 문제지를 만든 선생님 이름 — 표지의 '선생님' 줄이 비었을 때 쓴다. 못 읽으면 '' */
   creatorName: string;
+  /** 확정한 미니 모의고사 문제지인가(문제지 id 로 물은 답 — 인쇄 처음 값이 이것으로 정해진다). 못 물었으면 null(코덱스 r66) */
+  miniMock: boolean | null;
+}
+
+/** 읽은 결과 + 미니 모의고사 여부를 다시 묻기(못 물었을 때 인쇄 화면의 [다시 확인]) */
+export interface PaperLoad extends PaperLoadState {
+  recheckMiniMock: () => void;
+  /** 도는 다시 묻기를 버린다 — '이대로 인쇄' 를 고른 뒤 늦게 온 답이 디자인·'묻는 작품만' 을 바꾸지 않게(코덱스 r68) */
+  dropMiniMockRecheck: () => void;
 }
 
 /** 읽는 사이 문제지가 고쳐지면 다시 읽는 횟수 */
@@ -56,32 +68,64 @@ async function readPaperConsistent(paperId: string): Promise<PaperRead> {
  * 이름은 **문제지와 함께** 다 읽은 뒤에 `loaded` 를 켠다 — 표지 글꼴 준비(`useCoverFontsReady`)가 찍을 글자에
  * 이름을 담으므로, 나중에 이름이 오면 그 글자 묶음이 바뀌어 인쇄 단추가 한 번 더 잠긴다. 이름은 곁들이는
  * 정보라 못 읽어도 막지 않는다(`fetchCreatorNames` 는 실패해도 빈 지도를 준다).
+ *
+ * 미니 모의고사 여부도 함께 기다리지만, 주소가 디자인·'묻는 작품만' 을 둘 다 정했으면 답이 화면을 바꾸지 않으므로 기다리지
+ * 않고 먼저 연 뒤(`miniMock: null`) 받아 둔다 — 판별이 느릴 때 확정 회차의 [문제지 열기]가 멈춰 있지 않게(코덱스 r107).
  * @param paperId - 문제지 id
  * @returns 읽은 결과
  */
-export function usePaperLoad(paperId: string): PaperLoadState {
-  const [state, setState] = useState<PaperLoadState>({ paper: null, items: [], loaded: false, creatorName: '' });
+export function usePaperLoad(paperId: string): PaperLoad {
+  const [state, setState] = useState<PaperLoadState>({ paper: null, items: [], loaded: false, creatorName: '', miniMock: false });
+  /** 미니 모의고사 다시 묻기의 차례 — 가장 늦게 시작한 물음의 답만 반영한다(코덱스 r67: 앞 물음의 늦은 null 이 뒤의 답을 덮었다) */
+  const recheckSeq = useRef(0);
+  const search = useSearchParams().toString();
+  const lookFixed = designFromSearch(search) !== null && trimFromSearch(search) !== null;
+  /** 읽기 시작할 때만 본다 — 주소의 설정이 바뀌었다고 문제지를 다시 읽지 않는다 */
+  const lookFixedRef = useRef(lookFixed);
+  useEffect(() => { lookFixedRef.current = lookFixed; }, [lookFixed]);
+
+  const recheckMiniMock = useCallback(() => {
+    recheckSeq.current += 1;
+    const seq = recheckSeq.current;
+    void fetchIsMiniMockPaper(paperId).then((miniMock) => {
+      if (seq !== recheckSeq.current) return;
+      // DB 는 uuid 를 소문자로 돌려준다 — 주소의 대문자 id 로 연 화면도 같은 문제지다(코덱스 r76)
+      setState((prev) => (prev.paper?.id.toLowerCase() === paperId.toLowerCase() ? { ...prev, miniMock } : prev));
+    });
+  }, [paperId]);
 
   useEffect(() => {
     let alive = true;
+    recheckSeq.current += 1;   // 다른 문제지로 옮기면 앞 문제지의 다시 묻기는 버린다
     (async () => {
-      let next: PaperLoadState = { paper: null, items: [], loaded: true, creatorName: '' };
+      const askLater = lookFixedRef.current;
+      // 문제지 id 만 있으면 되니 읽기와 함께 묻는다 — 판별이 느려도 읽는 시간에 더해지지 않게(코덱스 r109). 실패는 null 로 온다
+      const identity = askLater ? null : fetchIsMiniMockPaper(paperId);
+      let next: PaperLoadState = { paper: null, items: [], loaded: true, creatorName: '', miniMock: false };
       try {
         const { row, items } = await readPaperConsistent(paperId);
-        const names = row ? await fetchCreatorNames([row.user_id]) : new Map<string, string>();
+        // 미니 모의고사 여부도 **함께 읽은 뒤에** loaded — 먼저 열면 기억한 디자인으로 쪼갠 문서가 잠깐 그려진다
+        const [names, miniMock] = row
+          ? await Promise.all([fetchCreatorNames([row.user_id]), identity])
+          : [new Map<string, string>(), false];
         next = {
           paper: row ? { ...row, settings: normalizePaperSettings(row.settings) } : null,
           items,
           loaded: true,
           creatorName: row ? names.get(row.user_id) ?? '' : '',
+          miniMock,
         };
       } catch (e) {
         if (alive) toast.error(e instanceof Error ? e.message : '불러오지 못했어요.');
       }
-      if (alive) setState(next);
+      if (!alive) return;
+      setState(next);
+      if (askLater && next.paper) recheckMiniMock();
     })();
     return () => { alive = false; };
-  }, [paperId]);
+  }, [paperId, recheckMiniMock]);
 
-  return state;
+  const dropMiniMockRecheck = useCallback(() => { recheckSeq.current += 1; }, []);
+
+  return { ...state, recheckMiniMock, dropMiniMockRecheck };
 }

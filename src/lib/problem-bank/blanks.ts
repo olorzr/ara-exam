@@ -32,6 +32,18 @@ export function isBlankText(text: string): boolean {
 }
 
 /**
+ * 글자 없이도 찍히는 칸(밑줄·네모·취소선·배경색 친 띄어쓰기)을 품었는가 — 글자만 보고 빈 조각으로 버리면 답칸이 인쇄에서 빠진다
+ * (`<blockquote>…<code>　　</code></blockquote>`, 코덱스 미니모의 r118). 보통 띄어쓰기는 줄 끝에서 접혀 안 보이므로 세지 않는다.
+ * @param el - 볼 요소
+ * @returns 품었으면 true
+ */
+export function holdsDrawnSpace(el: Element): boolean {
+  if (el.matches('code') || el.querySelector('code') !== null) return true; // 네모는 비어도 테두리가 찍힌다(problem-paper.css)
+  return Array.from(el.querySelectorAll('u, s, [style*="background"]')).concat(el.matches('u, s, [style*="background"]') ? [el] : [])
+    .some((mark) => /[\u3000\u00a0]/.test(mark.textContent ?? ''));
+}
+
+/**
  * 정화한 발문·지문 HTML 에서 빈칸에 표시를 붙인다.
  * @param html - **정화가 끝난** HTML
  * @returns 빈칸에 `class="pb-blank"` 가 붙은 HTML. 빈칸이 없거나 브라우저가 아니면 들어온 글자 그대로

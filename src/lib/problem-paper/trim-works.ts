@@ -1,5 +1,10 @@
-import { boxKind } from '@/lib/box-labels';
+import { boxKind, isAuxiliaryBox } from '@/lib/box-labels';
 import { createHost } from '@/lib/print/table-dom';
+import { INVISIBLE_RE, mentionsDropped } from './trim-mentions';
+import { HEAD_END_MARK, stripNamedHeadInstructions } from './trim-parts';
+import { firstSectionStart, hasSectionAfterInstruction, hasWrittenSectionIn, parenSectionsOf } from './trim-sections';
+import { callsForMoreWorks, citesDroppedTitle, quotesDroppedText } from './trim-titles';
+import { keptLeansOnFigure } from './figure-lean';
 import { figureNumbersIn } from '@/lib/problem-bank/figure-placeholders';
 import { sanitizeProblemHTML } from '@/lib/sanitize-problem';
 import { splitWorkTitles, workTitleKey } from '@/lib/problem-bank/work-title';
@@ -20,7 +25,8 @@ import { groupsOf } from './compose';
  *    - 표시마다 **최상위** `<blockquote data-box="가">` 가 정확히 하나가 아니다(글자 `(가)` 로만
  *      적힌 지문) · 작품 상자 **안에** 다른 (가)~(차) 상자가 있다(어느 작품의 글인지 모른다, 코덱스 1R)
  *    - 묶음의 문항 하나라도 작품 목록이 비었다('지문 전체' 라는 뜻) · 지문에 없는 작품을 묻는다
- *    - 뺄 것이 없다(전부 묻는다)
+ *    - 뺄 것이 없다(전부 묻는다) · 발문·선지가 태그보다 많은 작품을 센다('두 작품의 공통점', 코덱스 r139)
+ *    - 빼려는 구역의 표시 `(나)`·그 안의 `[A]`·㉠ 을 발문·선지가 글로 부른다(작품 태그가 덜 붙은 것, 코덱스 r44·r45)
  * ⚠️ **작품으로 등록되지 않은 구역은 남긴다.** 운영의 복합 지문 112건에 `works` 에 없는 (가)·(다)
  *    상자(비평문·학생 글·빠진 시)가 함께 실려 있다 — 무엇인지 모르는 글은 빼지 않는다. 머리 문단·
  *    〈보기〉·[A] 같은 상자 밖·다른 상자도 그대로다.
@@ -51,13 +57,15 @@ function askedOf(item: PaperItemSnapshot): string[] {
 /**
  * 묶음의 문항들이 묻는 작품 **열쇠**의 합집합.
  * @param group - 같은 지문에 딸린 문항 스냅샷들
+ * @param workCount - 지문의 작품 수
  * @returns 열쇠 집합. 한 문항이라도 '지문 전체' 를 물으면 null
  */
-function askedKeysOf(group: readonly PaperItemSnapshot[]): Set<string> | null {
+function askedKeysOf(group: readonly PaperItemSnapshot[], workCount: number): Set<string> | null {
   const keys = new Set<string>();
   for (const item of group) {
     const titles = askedOf(item);
-    if (titles.length === 0) return null;
+    // 작품 수만 부르는 발문('두 작품의 공통점')인데 태그가 모자라면 지문 전체다(코덱스 r139)
+    if (titles.length === 0 || callsForMoreWorks(item, new Set(titles.map(workTitleKey)).size, workCount)) return null;
     for (const title of titles) keys.add(workTitleKey(title));
   }
   return keys.size > 0 ? keys : null;
@@ -97,9 +105,9 @@ export function trimPassageToAskedWorks(
   if (works.length < 2 || passage.render_mode === 'image') return null;
   if (!hasDistinctParenLabels(works)) return null;
 
-  const asked = askedKeysOf(group);
-  if (!asked) return null;
   const workKeys = new Set(works.map((w) => workTitleKey(w.title)));
+  const asked = askedKeysOf(group, workKeys.size);
+  if (!asked) return null;
   // 지문에 없는 작품을 묻는다 — 어느 구역인지 모른다
   for (const key of asked) if (!workKeys.has(key)) return null;
 
@@ -113,16 +121,41 @@ export function trimPassageToAskedWorks(
   if (!host) return null;
   const boxes = works.map((w) => topLevelBoxes(host, w.label));
   if (boxes.some((found) => found.length !== 1)) return null;
-  if (boxes.some(([box]) => hasNestedParenBox(box))) return null;
+  if (boxes.some(([box]) => hasNestedParenBox(box)) || hasSectionAfterInstruction(host)) return null;
 
-  const placed = new Set(figureNumbersIn(host.innerHTML));
+  // 남길 구역에 인쇄할 본문이 없으면 빼지 않는다 — 묻는 (가) 상자가 비었는데 (나)만 빼면 빈 상자만 찍힌다(코덱스 미니모의 23R)
+  const figures = passage.figure_paths ?? [];
+  if (boxes.some(([box], i) => asked.has(workTitleKey(works[i].title)) && !hasPrintableBody(box, figures))) return null;
+
   const droppedBoxes = dropped.map((w) => topLevelBoxes(host, w.label)[0]);
+  const placed = new Set(figureNumbersIn(host.innerHTML));
   const droppedNumbers = new Set(droppedBoxes.flatMap((box) => figureNumbersIn(box.outerHTML)));
+  // 머리(첫 (가)~(차) 구역 앞) 끝을 떼기 전에 표시한다 — 앞 구역을 떼어도 작품 사이 지시문을 머리 안내문으로 읽지 않게(코덱스 r63).
+  //   등록 여부와 상관없이 문서의 첫 구역 앞이다 — 등록 밖 (가) 뒤의 '이어서 (다)를 읽고' 도 그 구역을 부르는 글이다(코덱스 r64).
+  //   상자 없이 적은 구역(`<p>(가) 학생 감상문</p>`)도 구역이다(코덱스 r74)
+  const headMark = host.ownerDocument.createComment(HEAD_END_MARK);
+  firstSectionStart(host)?.before(headMark);
+  // 원래 지문의 (가)~(차) 구역 — 이것을 모두 부르는 머리 안내문만 안내로 걷는다(일부만 부르면 지시다, 코덱스 r72)
+  const sections = parenSectionsOf(host);
   droppedBoxes.forEach((box) => box.remove());
+  // 빼려는 구역(또는 그 안의 [A]·㉠)을 발문·선지나 남기는 상자(남긴 작품·〈보기〉)가 글로 부르면 태그가 덜 붙은 것이다 —
+  //   지문 전체를 인쇄한다(코덱스 r44·r45·r47). 상자 밖 머리 문단('(가)와 (나)를 읽고')은 안내라 보지 않는다.
+  //   떼어 낸 상자는 DOM 밖에서도 그대로 읽힌다
+  const keptBoxes = boxes.filter((_, i) => asked.has(workTitleKey(works[i].title))).map(([box]) => box);
+  if (mentionsDropped(group, dropped.map((w) => w.label), droppedBoxes, host, keptBoxes, sections)) return null;
+  // 남기는 〈보기〉 안 그림·지문 끝에 붙는 그림·남기는 작품 구역 밖 그림은 글로 못 읽는다 — 그 그림이 (나)를 인용할 수 있다(코덱스 r60·r61)
+  if (keptLeansOnFigure(host, keptBoxes, figures, placed, figureNumbersIn)) return null;
+  // 빼려는 작품을 제목으로 부르는 발문·선지·〈보기〉도 태그가 덜 붙은 것이다(코덱스 r59)
+  if (citesDroppedTitle(group, dropped.map((w) => w.title), host)) return null;
+  // 빼려는 작품에만 있는 구절을 따옴표로 인용해도 같다(코덱스 r122)
+  if (quotesDroppedText(group, droppedBoxes, keptBoxes, host)) return null;
+  // 구역을 부르는 머리 안내문은 인쇄물에서도 걷는다 — 덩이째 못 걷으면 지문 전체(코덱스 r70)
+  if (!stripNamedHeadInstructions(host, headMark, sections)) return null;
+  headMark.remove();
   return {
     html: host.innerHTML,
     dropped,
-    droppedFigures: unusedFigurePaths(passage.figure_paths ?? [], placed, droppedNumbers, figureNumbersIn(host.innerHTML)),
+    droppedFigures: unusedFigurePaths(figures, placed, droppedNumbers, figureNumbersIn(host.innerHTML)),
   };
 }
 
@@ -142,25 +175,42 @@ function unusedFigurePaths(
   const keptPaths = new Set<string>();
   figures.forEach((path, i) => {
     const n = i + 1;
-    if (path && (!placed.has(n) || keptNumbers.includes(n))) keptPaths.add(path);
+    if (path?.trim() && (!placed.has(n) || keptNumbers.includes(n))) keptPaths.add(path);
   });
   const out = new Set<string>();
   for (const n of droppedNumbers) {
     const path = figures[n - 1];
-    if (path && !keptPaths.has(path)) out.add(path);
+    if (path?.trim() && !keptPaths.has(path)) out.add(path);
   }
   return [...out];
 }
 
 /**
+ * 상자에 인쇄할 본문(보이는 글자나 **경로가 있는** 그림 자리표시자)이 있는가.
+ * 경로가 빈 자리표시자는 그림 대신 '그림 없음' 안내만 찍혀 본문으로 치지 않는다(코덱스 미니모의 24R).
+ * @param box - 작품 상자
+ * @param figures - 지문 그림 경로들 (1번이 index 0)
+ * @returns 있으면 true
+ */
+function hasPrintableBody(box: Element, figures: readonly string[]): boolean {
+  // 딸린 상자(〈보기〉·이름 없는 상자)만 남은 구역은 본문이 없는 것이다 — [A] 같은 구간은 본문이다(코덱스 r128, sql/138 mini_mock_without_aux 는 이름 없는 상자를 남긴다)
+  const body = box.cloneNode(true) as Element;
+  body.querySelectorAll('blockquote').forEach((el) => { if (isAuxiliaryBox(el)) el.remove(); });
+  if ((body.textContent ?? '').replace(INVISIBLE_RE, '') !== '') return true;
+  return figureNumbersIn(body.innerHTML).some((n) => Boolean(figures[n - 1]?.trim()));
+}
+
+/**
  * 작품 상자 안에 (가)~(차) 상자가 또 있는가 — 있으면 그 글이 어느 작품 것인지 모른다.
  * 바깥 상자를 빼면 등록되지 않은 안쪽 구역까지 함께 사라진다(코덱스 1R). [A]·〈보기〉는 그 작품의 일부다.
+ * 상자 없이 문단 첫머리에 적은 구역(`<p>(다) 학생 감상문</p>`)도 같다(코덱스 r76)
  * @param box - 작품 상자
- * @returns 안쪽에 구역 표시 상자가 있으면 true
+ * @returns 안쪽에 구역 표시 상자나 적은 구역이 있으면 true
  */
 function hasNestedParenBox(box: Element): boolean {
   return Array.from(box.querySelectorAll('blockquote[data-box]'))
-    .some((inner) => boxKind(inner.getAttribute('data-box') ?? '') === 'paren');
+    .some((inner) => boxKind(inner.getAttribute('data-box') ?? '') === 'paren')
+    || hasWrittenSectionIn(box);
 }
 
 /** 문제지 안의 지문 묶음 하나 */

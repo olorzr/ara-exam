@@ -14,7 +14,7 @@ import { PROBLEM_BANK_BUCKET } from './storage-paths';
  */
 
 /** 서명 URL 유효 시간(초). 검수·인쇄 한 세션을 덮을 만큼만 */
-const SIGN_TTL_SECONDS = 60 * 60;
+export const SIGN_TTL_SECONDS = 60 * 60;
 
 /**
  * 파일 하나를 올린다.

@@ -145,3 +145,14 @@ export const BOX_LABEL_OPTIONS: { value: string; label: string }[] = [
   ...BRACKET_LABELS.map((w) => ({ value: w, label: `[${w}]` })),
   ...HANGUL_BRACKET_LABELS.map((w) => ({ value: w, label: w })),
 ];
+
+/**
+ * 작품 본문이 아니라 딸린 자료 상자인가 — 〈보기〉 갈래와 이름 없는 상자. 그 안의 인용·원문자·그림은 다른 구역을 부를 수 있다
+ * (참조 검사·인용 검사·그림 검사가 **이 판정 하나**를 쓴다, 코덱스 r127)
+ * @param el - `blockquote` 요소
+ * @returns 딸린 상자면 true
+ */
+export function isAuxiliaryBox(el: Element): boolean {
+  const label = el.getAttribute('data-box');
+  return label === null || boxKind(label) === 'box';
+}

@@ -11,8 +11,10 @@
  * 가운데 빈 문단은 **그대로 둔다** — 그건 원문의 빈 줄이다.
  */
 
-/** 내용 없는 문단인가 (`<p></p>`·`<p> </p>`·`<p><br></p>`) */
-const EMPTY_PARAGRAPH_RE = /^<p(?:\s[^>]*)?>(?:\s|&nbsp;|<br\s*\/?>)*<\/p>$/i;
+/** 내용 없는 문단 (`<p></p>`·`<p> </p>`·`<p><br></p>`) — 배경색을 칠한 문단은 찍히는 칸이라 빼 둔다(코덱스 미니모의 r119) */
+const EMPTY_PARAGRAPH = String.raw`<p(?:\s(?:(?!background)[^>])*)?>(?:\s|&nbsp;|<br\s*/?>)*</p>`;
+/** 빈 문단 하나뿐 */
+const EMPTY_PARAGRAPH_RE = new RegExp(`^${EMPTY_PARAGRAPH}$`, 'i');
 
 /**
  * 이 블록이 빈 문단 하나뿐인가.
@@ -37,7 +39,7 @@ export function trimEdgeEmptyParagraphs(parts: string[]): string[] {
 }
 
 /** 글 끝의 빈 문단들 */
-const TRAILING_EMPTY_RE = /(?:<p(?:\s[^>]*)?>(?:\s|&nbsp;|<br\s*\/?>)*<\/p>\s*)+$/i;
+const TRAILING_EMPTY_RE = new RegExp(String.raw`(?:${EMPTY_PARAGRAPH}\s*)+$`, 'i');
 
 /**
  * 글 끝에 붙은 빈 문단을 걷어낸다 (발문처럼 한 덩어리인 HTML 용).

@@ -33,6 +33,9 @@ export const PROBLEM_ALLOWED_TAGS: readonly string[] = [
   'span',
 ];
 
+/** 선지처럼 블록이 없어야 하는 조각의 허용 태그(sanitizeInlineHTML) — 미니 모의고사 선지 판정(sql/138)이 같은 목록을 쓴다 */
+export const INLINE_ALLOWED_TAGS: readonly string[] = ['strong', 'em', 'u', 's', 'code', 'span', 'br'];
+
 /** 칸선 없는 나란히 표의 `data-layout` 값 — 인쇄·편집기 CSS 선택자와 짝이다 */
 export const VERSE_LAYOUT = 'verse';
 
@@ -102,7 +105,7 @@ export function sanitizeInlineHTML(dirty: string): string {
   return withProfile(PROBLEM_PROFILE, () =>
     DOMPurify.sanitize(dirty, {
       ...PROBLEM_SANITIZE_CONFIG,
-      ALLOWED_TAGS: ['strong', 'em', 'u', 's', 'code', 'span', 'br'],
+      ALLOWED_TAGS: [...INLINE_ALLOWED_TAGS],
       ALLOWED_ATTR: ['style'],
     }),
   );
