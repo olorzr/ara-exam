@@ -11,6 +11,10 @@ import fs from 'node:fs';
  *    **화면만 보고는 무엇이 잘못됐는지 알기 어렵다**. 그래서 OTF 원본에서 직접 변환하고
  *    그 결과를 여기 못 박는다 — 파일을 바꾸려면 public/fonts/README.md 의 확인 절차를
  *    거친 뒤 해시도 함께 고쳐야 한다.
+ *
+ * ⚠️ 해시는 '크롬에서 열리는 것까지 본 파일' 이라는 뜻이기도 하다. 2026-12-17 까지 쓰던 명조 파일은 사파리·CoreText 만
+ *    확인해, 크롬이 깨진 힌트 명령 하나(영문 m 의 `cntrmask`)로 글꼴을 통째로 버리는 것을 석 달 동안 몰랐다 —
+ *    옛 지문이 전부 다음 순번인 굵은 고딕으로 찍혔다. 바꿀 때는 README 의 크롬 확인을 꼭 거친다.
  */
 
 const FONTS: Record<string, string> = {
@@ -19,8 +23,8 @@ const FONTS: Record<string, string> = {
     '4bc581cab5d4b8ebc0280a6e8680fcb9661a702bcf748da5beab149256371733',
   'public/fonts/NanumBarunGothic-YetHangul.woff2':
     'e6fbf09b15bae65b82f670938ccdf68b03a20cf5c4963985398e3ba60ad9ec2f',
-  'public/fonts/NanumMyeongjo-YetHangul.woff2':
-    '99850d7e75669a9e7309c1d47fb47b636213498ba3852818144b013a58d64880',
+  'public/fonts/AraExamYetMyeongjo.woff2':
+    '842bc1362dd4ef9bcf756cef839a2c18468c3460c43d9e02bf8087b68939b539',
 };
 
 /** 안전망 얼굴의 상한 — 사파리는 옛 글자가 없는 쪽에서도 이 파일을 받는다(globals.css 주석) */

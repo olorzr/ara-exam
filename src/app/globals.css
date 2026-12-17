@@ -50,7 +50,8 @@
          그것까지 이 글꼴로 그리면 현대 시험지의 글자 모양이 바뀐다. 옛 낱자만 걸리게 한다.
    ② 통째 얼굴(고딕, 1.7MB) — `.yet-hangul` 블록 전용. 한 지문이 현대 음절(Pretendard)과
       옛 음절로 갈려 보이지 않게 블록 전체를 한 글꼴로 그린다. 완성형·한자까지 다 들었다.
-   ③ 명조 — 옛한글 **지문** 블록 전용(교과서·문학 지문의 관례).
+   ③ 명조 — 옛한글 **지문** 블록 전용(교과서·문학 지문의 관례). 원본은 크롬이 통째로 거부해(영문 m 의 깨진 힌트 명령)
+      옛 지문 675개가 굵은 ②번 고딕으로 찍혔다 — 그 한 글자를 고친 파일이다(2026-12-17, public/fonts/README.md).
 
    범위 목록은 src/lib/yet-hangul/detect.ts 의 YET_HANGUL_UNICODE_RANGE 와 글자 그대로 같아야
    한다 — detect.test.ts 가 이 파일을 읽어 대조한다. */
@@ -71,7 +72,7 @@
 }
 @font-face {
   font-family: 'Nanum Myeongjo YetHangul';
-  src: url('/fonts/NanumMyeongjo-YetHangul.woff2') format('woff2');
+  src: url('/fonts/AraExamYetMyeongjo.woff2') format('woff2');
   font-weight: 400;
   font-style: normal;
   font-display: swap;

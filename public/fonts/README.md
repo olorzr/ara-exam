@@ -8,7 +8,7 @@ Pretendard 를 비롯한 기본 글꼴에는 첫가끝 조합형 자모(U+1100~,
 | --- | --- | --- | --- |
 | `NanumBarunGothic-YetHangul-jamo.woff2` | 나눔바른고딕 옛한글 **부분 글꼴** — 자모·방점·옛 낱자·한양 PUA 만. 글꼴 안 이름은 `AraExam Yet Jamo` | 272,764 B | 안전망(기본 스택 뒤) |
 | `NanumBarunGothic-YetHangul.woff2` | 나눔바른고딕 옛한글 **전체** | 1,679,728 B | `.yet-hangul` — 발문·선지·개념지 |
-| `NanumMyeongjo-YetHangul.woff2` | 나눔명조 옛한글 **전체** | 2,450,984 B | `.yet-hangul-serif` — 옛한글 지문 |
+| `AraExamYetMyeongjo.woff2` | 나눔명조 옛한글 **전체**, 깨진 힌트 명령 하나를 고친 판. 글꼴 안 이름은 `AraExam Yet Myeongjo` | 2,438,432 B | `.yet-hangul-serif` — 옛한글 지문 |
 
 ## 라이선스
 
@@ -17,11 +17,12 @@ Pretendard 를 비롯한 기본 글꼴에는 첫가끝 조합형 자모(U+1100~,
   네이버가 밝힌 조건: 개인·기업 모두 무료, **글꼴 자체를 파는 것만** 금지, 저작권 안내와 라이선스
   전문을 함께 담으면 번들·재배포·수정이 자유롭다(https://hangeul.naver.com/font).
 - 여기 있는 파일은 공식 **OTF 를 형식 변환**(WOFF2)한 것이고, `-jamo` 파일은 거기서 **글자 범위를
-  잘라 낸 부분 글꼴**이다. **글리프 모양은 한 자도 손대지 않았다.**
+  잘라 낸 부분 글꼴**이다. **글리프 모양은 한 자도 손대지 않았다**(명조도 윤곽·폭은 26,030자 전부 원본과 같다).
 - ⚠️ **지정 글꼴명(Reserved Font Name) 조항.** OFL 은 수정본이 지정 글꼴명(`Nanum`·
   `NanumBarunGothic`·`NanumMyeongjo`)을 쓰지 못하게 한다. 그래서 둘로 갈랐다:
-  - **전체 글꼴 둘**은 글리프·표를 하나도 안 바꾼 **형식 변환(압축)** 이라 원본 이름을 유지한다
+  - **바른고딕 전체**는 글리프·표를 하나도 안 바꾼 **형식 변환(압축)** 이라 원본 이름을 유지한다
     — 웹폰트 배포의 통상 관행이다.
+  - **명조 전체**는 깨진 힌트 명령 하나를 고친 수정본이라 안 이름이 **`AraExam Yet Myeongjo`** 다(아래).
   - **부분 글꼴**은 글자를 덜어 낸 진짜 수정본이므로 글꼴 안 이름을 **`AraExam Yet Jamo`** 로
     바꿔 두었다(저작권·상표 고지는 원본 그대로 남긴다). CSS 의 `font-family` 는 우리가 정한
     이름이라 이 변경이 화면에 영향을 주지 않는다.
@@ -33,6 +34,16 @@ Pretendard 를 비롯한 기본 글꼴에는 첫가끝 조합형 자모(U+1100~,
 그 파일로는 `ᄒᆞᆫ` 이 한 글자로 합쳐지지 않고 **자모 세 개가 나란히** 찍히는데, 글자는 다 보이므로
 화면만 보고는 원인을 못 찾는다. 같은 저장소의 `.otf` 는 멀쩡하다 — **OTF 를 받아 직접 변환한다.**
 
+## ⚠️ 명조 원본은 크롬이 통째로 거부한다 (2026-12-17 에 알아냄)
+
+원본 OTF 의 영문 `m` 한 글자에 짝(stem) 없는 힌트 명령 `cntrmask` 가 있다. 크롬의 글꼴 검사기(OTS)는 그 하나로
+`CFF : Failed validating CharStrings INDEX` 를 내고 **글꼴 전체를 버린다**. 사파리·CoreText 는 그냥 그려서 9월에는 몰랐다.
+그동안 옛한글 작품 지문(675개)이 크롬에서 다음 순번인 나눔바른고딕 옛한글로 찍혀 **지문 전체가 굵어 보였다**
+(같은 문장의 잉크 양 13,298 ↔ 나눔명조 9,517, 고친 글꼴 9,518).
+
+- 콘솔에 같이 뜨는 `OS/2: usFirstCharIndex 65535 > usLastCharIndex 0` 는 경고일 뿐이다 — 바른고딕도 같은 값인데 잘 열린다.
+- **글꼴을 바꾸면 크롬에서 `document.fonts` 의 status 가 `loaded` 인지 반드시 본다.** 글자가 보인다고 열린 것이 아니다.
+
 ## 만드는 법
 
 ```bash
@@ -40,11 +51,15 @@ python3 -m venv fontenv && ./fontenv/bin/pip install fonttools brotli
 curl -LO https://cdn.jsdelivr.net/gh/fonts-archive/NanumBarunGothic-YetHangul/NanumBarunGothic-YetHangul.otf
 curl -LO https://cdn.jsdelivr.net/gh/fonts-archive/NanumMyeongjo-YetHangul/NanumMyeongjo-YetHangul.otf
 
-# ① 전체 글꼴 둘 — 형식 변환만 한다
+# ① 바른고딕 전체 — 형식 변환만 한다
 ./fontenv/bin/python -c "
 from fontTools.ttLib import TTFont
-for src in ['NanumBarunGothic-YetHangul', 'NanumMyeongjo-YetHangul']:
-    f = TTFont(src + '.otf'); f.flavor = 'woff2'; f.save(src + '.woff2')"
+src = 'NanumBarunGothic-YetHangul'
+f = TTFont(src + '.otf'); f.flavor = 'woff2'; f.save(src + '.woff2')"
+
+# ①-2 명조 전체 — 깨진 힌트 명령을 걷고 이름을 바꾼다(끝에 윤곽·폭이 원본과 같은지 스스로 견준다)
+./fontenv/bin/python scripts/fix-yet-myeongjo-font.py NanumMyeongjo-YetHangul.otf AraExamYetMyeongjo.woff2
+# 기출 공유(exam-share)에 넣는 판은 이름에 학원이 드러나지 않게 셋째 인자를 준다: … YetMyeongjo.woff2 "Yet Myeongjo Repaired"
 
 # ② 안전망 부분 글꼴 — 범위는 globals.css 의 unicode-range 와 같아야 한다
 ./fontenv/bin/pyftsubset NanumBarunGothic-YetHangul.otf \
@@ -74,7 +89,7 @@ f.flavor = 'woff2'; f.save('NanumBarunGothic-YetHangul-jamo.woff2')"
 ```
 4bc581cab5d4b8ebc0280a6e8680fcb9661a702bcf748da5beab149256371733  NanumBarunGothic-YetHangul-jamo.woff2
 e6fbf09b15bae65b82f670938ccdf68b03a20cf5c4963985398e3ba60ad9ec2f  NanumBarunGothic-YetHangul.woff2
-99850d7e75669a9e7309c1d47fb47b636213498ba3852818144b013a58d64880  NanumMyeongjo-YetHangul.woff2
+842bc1362dd4ef9bcf756cef839a2c18468c3460c43d9e02bf8087b68939b539  AraExamYetMyeongjo.woff2
 ```
 
 ## 이 파일들로 실제 확인한 것 (2026-09-15)
