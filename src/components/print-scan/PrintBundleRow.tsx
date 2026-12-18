@@ -63,7 +63,7 @@ export default function PrintBundleRow({
   const wordsHref = registeredWordCount(bundle.words_meta) > 0 && categoryId
     ? `/words?categoryId=${encodeURIComponent(categoryId)}`
     : null;
-  // 읽어 둔 원문이 있는가 — 시험지도 단어도 여기서부터 ChatGPT 없이(또는 한 번만) 만들 수 있다
+  // 읽어 둔 원문이 있는가 — 시험지도 단어도 여기서부터 AI 없이(또는 한 번만) 만들 수 있다
   const hasOcrText = bundle.status === '읽기완료' && !!bundle.ocr_html;
   // 직접 입력한 프린트 — 읽을 원본이 없다. 단어 등록·문답은 읽어 둔 원문을 쓰므로 함께 없다
   // (`hasOcrText` 가 이미 false 다). 시험지가 없으면 '읽기' 가 아니라 빈 시험지를 만든다
@@ -125,7 +125,7 @@ export default function PrintBundleRow({
             type="button" size="sm" variant="outline"
             onClick={() => onRegisterWords(bundle)}
             disabled={busy || !aiEnabled}
-            title={aiEnabled ? undefined : 'ChatGPT 연결이 필요해요'}
+            title={aiEnabled ? undefined : 'AI 기능이 꺼져 있어요'}
           >
             <BookA className="mr-1 h-3.5 w-3.5" />
             {bundle.words_meta?.status === 'done' ? '단어 다시 등록' : '단어 등록'}
@@ -153,7 +153,7 @@ export default function PrintBundleRow({
             </Button>
           </Link>
         ) : hasOcrText || typed ? (
-          // 읽어 둔 원문이 있으니 ChatGPT 를 다시 쓰지 않는다(직접 입력은 빈 시험지를 만든다)
+          // 읽어 둔 원문이 있으니 AI 를 다시 쓰지 않는다(직접 입력은 빈 시험지를 만든다)
           <Button
             type="button" size="sm" variant="outline"
             onClick={() => onCreateSheet(bundle)}

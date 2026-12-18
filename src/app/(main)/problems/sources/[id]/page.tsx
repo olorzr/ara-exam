@@ -37,7 +37,7 @@ function ProblemSourceReviewContent() {
 
   const { areaTree, unitTree } = useSourceTrees(review.source);
   const ai = useAiEnabled();
-  // 이미 저장된 지문이 잘려 있을 때 그 쪽 한 장만 다시 읽는다(ChatGPT 1회)
+  // 이미 저장된 지문이 잘려 있을 때 그 쪽 한 장만 다시 읽는다(AI 1회)
   const continuation = usePassageContinuation(review.source);
   /**
    * 저장하지 않은 수정이 있는 문항 — 지우기·합치기·교과서 변경 전에 묻는 데 쓴다.

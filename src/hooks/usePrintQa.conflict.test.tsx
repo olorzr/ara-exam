@@ -49,9 +49,6 @@ vi.mock('@/lib/print-qa', async (importOriginal) => ({
   runPrintQaAnswers: (...a: unknown[]) => runPrintQaAnswers(...a),
 }));
 vi.mock('@/lib/ai/still-enabled', () => ({ ocrStillEnabled: async () => true }));
-vi.mock('@/lib/ai/localPort', () => ({ getCodexPort: () => 8899 }));
-vi.mock('@/lib/ai/localModelPref', () => ({ getCodexModelPref: () => ({ model: null, effort: null }) }));
-vi.mock('@/lib/ai/ocrPref', () => ({ resolveOcrPrefFromBridge: async () => ({ model: 'm', effort: 'high' }) }));
 vi.mock('sonner', () => ({
   toast: {
     success: (...a: unknown[]) => toastSuccess(...a),

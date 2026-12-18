@@ -140,7 +140,7 @@ describe('buildNavSections', () => {
     ]);
 
     const etc = sections.find((s) => s.id === 'etc')!;
-    expect(etc.items.map((i) => i.label)).toEqual(['카테고리 관리', 'AI 연결']);
+    expect(etc.items.map((i) => i.label)).toEqual(['카테고리 관리', '학원 AI']);
   });
 
   it('책 만들기 메뉴는 없다 — 원장에게도(2026-12-16 걷음)', () => {

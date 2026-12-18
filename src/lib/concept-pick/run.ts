@@ -1,15 +1,12 @@
 'use client';
 
-import { generateDraft } from '@/lib/ai/codex/generateDraft';
+import { requestDraft } from '@/lib/ai/draftClient';
 import { AiError } from '@/lib/ai/types';
 import { chunkPlainText } from './chunk';
-import {
-  CONCEPT_PICK_CHUNK_CHARS, CONCEPT_PICK_TEXT_LIMIT, CONCEPT_PICK_TIMEOUT_MS,
-} from './constants';
+import { CONCEPT_PICK_CHUNK_CHARS, CONCEPT_PICK_TEXT_LIMIT } from './constants';
 import { parseConceptPicks, type ConceptPickDropped, type ConceptPickResult } from './parse';
 import { htmlToPlainText } from './plain-text';
 import { buildConceptPickPrompt } from './prompt';
-import { CONCEPT_PICK_SCHEMA } from './schema';
 
 /**
  * 본문에서 빈칸으로 낼 용어를 골라 온다 (브라우저 전용).
@@ -26,8 +23,6 @@ export interface ConceptPickInput {
   html: string;
   /** 이미 마킹된 용어 */
   existing: readonly string[];
-  port: number;
-  pref: { model: string | null; effort: string | null };
   signal?: AbortSignal;
   /** 묶음 하나가 끝날 때마다 (1부터 세는 번호) */
   onChunk?: (result: ConceptPickResult, index: number, total: number) => void;
@@ -62,18 +57,14 @@ export async function runConceptPick(input: ConceptPickInput): Promise<ConceptPi
   const taken: string[] = [...input.existing];
 
   for (const [i, chunk] of chunks.entries()) {
-    const raw = await generateDraft({
-      port: input.port,
+    const raw = await requestDraft({
+      task: 'concept_pick',
       prompt: buildConceptPickPrompt({
         plain: chunk,
         existing: taken,
         chunk: { index: i + 1, total: chunks.length },
       }),
-      outputSchema: CONCEPT_PICK_SCHEMA,
-      model: input.pref.model,
-      effort: input.pref.effort,
       signal: input.signal,
-      timeoutMs: CONCEPT_PICK_TIMEOUT_MS,
     });
 
     // ⚠️ '본문에 있는가' 는 **이 묶음** 안에서 본다 — 모델이 본 것이 그것뿐이다.

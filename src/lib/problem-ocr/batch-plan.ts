@@ -4,7 +4,7 @@ import { OCR_BATCH_OVERLAP, OCR_PAGES_PER_BATCH } from './constants';
  * 읽을 쪽을 묶음으로 나눈다 (순수 함수).
  *
  * 묶음 수를 **렌더하기 전에** 알 수 있어야 한다 —
- * 진행률 표시와 "ChatGPT 를 N번 씁니다" 사전 안내가 여기에 달려 있다.
+ * 진행률 표시와 "AI 를 N번 씁니다" 사전 안내가 여기에 달려 있다.
  */
 
 /** 한 묶음이 읽을 쪽 번호들 (1-based, 오름차순) */
@@ -43,7 +43,7 @@ export function planPageBatches(pages: number[], opts: PlanOptions = {}): PageBa
   for (let start = 0; start < sorted.length; start += stride) {
     const batch = sorted.slice(start, start + size);
     // 마지막 묶음이 앞 묶음에 이미 다 들어 있으면 만들지 않는다
-    // (겹침 때문에 생기는 '같은 쪽만 다시 읽는' 묶음 = ChatGPT 한 번 낭비)
+    // (겹침 때문에 생기는 '같은 쪽만 다시 읽는' 묶음 = AI 한 번 낭비)
     const prev = batches[batches.length - 1];
     if (prev && batch.every((p) => prev.includes(p))) break;
     batches.push(batch);

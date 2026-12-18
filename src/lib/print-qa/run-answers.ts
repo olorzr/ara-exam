@@ -1,13 +1,12 @@
 'use client';
 
-import { generateDraft } from '@/lib/ai/codex/generateDraft';
+import { requestDraft } from '@/lib/ai/draftClient';
 import { AiError } from '@/lib/ai/types';
 import type { QuizReferenceText } from '@/lib/passage-quiz/reference';
-import { PRINT_QA_ANSWER_TIMEOUT_MS, PRINT_QA_BUNDLE_LIMIT } from './constants';
+import { PRINT_QA_BUNDLE_LIMIT } from './constants';
 import type { HandwrittenRange } from './handwriting';
 import { parsePrintQaAnswers, type PrintQaAnswersResult } from './parse-answers';
 import { buildPrintQaAnswerPrompt, type PrintQaAnswerTarget } from './prompt-answers';
-import { PRINT_QA_ANSWER_SCHEMA } from './schema';
 
 /**
  * 답이 비어 있거나 학생 필기뿐인 문항에 **모범답안**을 만들어 온다 (브라우저 전용).
@@ -27,8 +26,6 @@ export interface PrintQaAnswersInput {
   references?: readonly QuizReferenceText[];
   /** 프린트 평문에서의 손글씨 자리 — 학생이 적은 답을 근거로 치지 않으려고 넘긴다 */
   handwritten?: readonly HandwrittenRange[];
-  port: number;
-  pref: { model: string | null; effort: string | null };
   signal?: AbortSignal;
 }
 
@@ -51,19 +48,15 @@ export async function runPrintQaAnswers(
     + input.targets.reduce((sum, t) => sum + t.question.length + t.lead.length, 0);
   if (bundle > PRINT_QA_BUNDLE_LIMIT) throw new AiError('context_exceeded');
 
-  const raw = await generateDraft({
-    port: input.port,
+  const raw = await requestDraft({
+    task: 'print_qa_answers',
     prompt: buildPrintQaAnswerPrompt({
       plain: input.plain,
       targets: input.targets,
       work: input.work,
       references,
     }),
-    outputSchema: PRINT_QA_ANSWER_SCHEMA,
-    model: input.pref.model,
-    effort: input.pref.effort,
     signal: input.signal,
-    timeoutMs: PRINT_QA_ANSWER_TIMEOUT_MS,
   });
 
   const result = parsePrintQaAnswers(raw, {

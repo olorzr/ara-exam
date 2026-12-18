@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label';
  * '다음 쪽 이어 읽기' 단추와 쪽 고르기.
  *
  * 쪽을 **사람이 고른다.** 지문이 몇 쪽까지 이어졌는지는 저장된 행에 없고(시작 쪽만 있다),
- * 우리가 짐작해 엉뚱한 쪽을 읽으면 ChatGPT 한 번을 헛되이 쓴다.
+ * 우리가 짐작해 엉뚱한 쪽을 읽으면 AI 한 번을 헛되이 쓴다.
  * 기본값만 '시작 쪽 다음' 으로 둔다.
  */
 
@@ -54,7 +54,7 @@ export default function PassageContinueButton({
         <span className="ml-1">{busy ? '읽는 중…' : '다음 쪽 이어 읽기'}</span>
       </Button>
       <p className="flex-1 text-[11px] text-gray-400">
-        그 쪽 머리에서 이어지는 글만 읽어 본문 끝에 붙입니다. ChatGPT 를 한 번 쓰고,
+        그 쪽 머리에서 이어지는 글만 읽어 본문 끝에 붙입니다. AI 를 한 번 쓰고,
         <strong className="font-medium"> 저장은 직접 눌러야</strong> 반영돼요.
       </p>
     </div>

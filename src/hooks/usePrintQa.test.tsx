@@ -25,11 +25,6 @@ vi.mock('@/lib/print-scan/save', async (importOriginal) => ({
 vi.mock('@/lib/ai/still-enabled', () => ({
   ocrStillEnabled: (...args: unknown[]) => ocrStillEnabled(...args),
 }));
-vi.mock('@/lib/ai/localPort', () => ({ getCodexPort: () => 8899 }));
-vi.mock('@/lib/ai/localModelPref', () => ({ getCodexModelPref: () => ({ model: null, effort: null }) }));
-vi.mock('@/lib/ai/ocrPref', () => ({
-  resolveOcrPrefFromBridge: async () => ({ model: 'gpt-5.6-terra', effort: 'high' }),
-}));
 vi.mock('sonner', () => ({
   toast: {
     success: (...args: unknown[]) => toastSuccess(...args),

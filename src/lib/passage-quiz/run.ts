@@ -1,14 +1,12 @@
 'use client';
 
-import { generateDraft } from '@/lib/ai/codex/generateDraft';
+import { requestDraft } from '@/lib/ai/draftClient';
 import { AiError } from '@/lib/ai/types';
-import {
-  PASSAGE_QUIZ_BUNDLE_LIMIT, PASSAGE_QUIZ_TEXT_LIMIT, PASSAGE_QUIZ_TIMEOUT_MS,
-} from './constants';
+import { PASSAGE_QUIZ_BUNDLE_LIMIT, PASSAGE_QUIZ_TEXT_LIMIT } from './constants';
 import type { QuizReferenceText } from './reference';
 import { parsePassageQuiz, type PassageQuizResult } from './parse';
 import { buildPassageQuizPrompt } from './prompt';
-import { PASSAGE_QUIZ_SCHEMA, type PassageQuizCounts } from './schema';
+import { type PassageQuizCounts } from './schema';
 
 /**
  * 지문으로 O,X·단답형을 만들어 온다 (브라우저 전용).
@@ -28,8 +26,6 @@ export interface PassageQuizInput {
   counts: PassageQuizCounts;
   /** 함께 읽힐 참고자료 (없어도 된다) */
   references?: readonly QuizReferenceText[];
-  port: number;
-  pref: { model: string | null; effort: string | null };
   signal?: AbortSignal;
 }
 
@@ -50,16 +46,12 @@ export async function runPassageQuiz(input: PassageQuizInput): Promise<PassageQu
   const bundle = plain.length + references.reduce((sum, ref) => sum + ref.plain.length, 0);
   if (bundle > PASSAGE_QUIZ_BUNDLE_LIMIT) throw new AiError('context_exceeded');
 
-  const raw = await generateDraft({
-    port: input.port,
+  const raw = await requestDraft({
+    task: 'passage_quiz',
     prompt: buildPassageQuizPrompt({
       plain, title: input.title, author: input.author, counts: input.counts, references,
     }),
-    outputSchema: PASSAGE_QUIZ_SCHEMA,
-    model: input.pref.model,
-    effort: input.pref.effort,
     signal: input.signal,
-    timeoutMs: PASSAGE_QUIZ_TIMEOUT_MS,
   });
 
   const result = parsePassageQuiz(raw, { plain, counts: input.counts, references });

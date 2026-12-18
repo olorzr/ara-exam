@@ -1,0 +1,185 @@
+// OpenAI Responses API 호출 — 서버 전용(학원 키). SDK 없이 fetch 로.
+//
+// 원본: ara-system `app/lib/ai/openai/client.ts`(2026-12-18). 원가 계산만 뺐다 — 토큰 수를 관리자센터
+// 사용량 창구로 보내 그쪽 단가표가 센다(usageIntake.ts).
+//
+// 지켜야 할 것
+//   · 키·upstream 원문은 브라우저로도 로그로도 안 나간다 — 실패는 AiErrorCode 로만 좁힌다.
+//   · `store: false` — OpenAI 쪽에 대화를 남기지 않는다.
+//   · 도구 없음 — 프롬프트와 첨부 이미지만 읽고 정해진 JSON 모양으로만 답한다.
+//   · 실패해도 OpenAI 가 토큰을 썼으면(usage) 돌려준다 — 한도 계산에 넣어야 한다.
+
+import type { AiErrorCode } from '../types';
+import {
+  CANCEL_GRACE_MS, estimateAbandonedUsage, isRecord, nonNeg,
+  type AiCallRequest, type AiCallResult, type TokenUsage,
+} from './callTypes';
+
+const RESPONSES_URL = 'https://api.openai.com/v1/responses';
+
+/** strict 모드가 받지 않는 글자 수 키워드 — 길이는 화면의 파서가 그대로 본다 */
+const UNSUPPORTED_KEYS = new Set(['minLength', 'maxLength']);
+
+/**
+ * Responses API 요청 본문.
+ * @param req - 호출 요청
+ * @returns JSON 으로 보낼 본문
+ */
+export function requestBody(req: AiCallRequest): Record<string, unknown> {
+  const content: Record<string, unknown>[] = [{ type: 'input_text', text: req.prompt }];
+  for (const url of req.images ?? []) content.push({ type: 'input_image', image_url: url, detail: 'high' });
+  return {
+    model: req.model,
+    input: [{ role: 'user', content }],
+    reasoning: { effort: req.effort },
+    max_output_tokens: req.maxOutputTokens,
+    text: { format: { type: 'json_schema', name: req.schemaName, schema: toApiSchema(req.schema), strict: true } },
+    store: false,
+  };
+}
+
+/**
+ * 보낼 스키마에서 strict 모드가 거절하는 키워드만 뺀 사본(원본은 파서가 쓰므로 건드리지 않는다).
+ * @param node - 스키마
+ * @returns 사본
+ */
+export function toApiSchema(node: unknown): Record<string, unknown> {
+  return stripUnsupported(node) as Record<string, unknown>;
+}
+
+function stripUnsupported(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(stripUnsupported);
+  if (!isRecord(node)) return node;
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(node)) {
+    if (UNSUPPORTED_KEYS.has(key) && typeof value === 'number') continue;
+    out[key] = stripUnsupported(value);
+  }
+  // 뺀 글자 상한은 설명으로 모델에게 알린다 — 강제는 못 해도 넘치는 일을 줄인다
+  if (typeof node.maxLength === 'number') {
+    const hint = `${node.maxLength}자 이내`;
+    out.description = typeof node.description === 'string' && node.description ? `${node.description} (${hint})` : hint;
+  }
+  return out;
+}
+
+/**
+ * Responses API 한 번. 키가 없으면 provider_unavailable.
+ * @param req - 호출 요청
+ * @returns 결과(실패해도 쓴 토큰이 있으면 usage)
+ */
+export async function callOpenAi(req: AiCallRequest): Promise<AiCallResult> {
+  const model = req.model;
+  const key = process.env.OPENAI_API_KEY?.trim();
+  if (!key) {
+    console.error('[ai/openai] OPENAI_API_KEY 가 없다');
+    return { ok: false, code: 'provider_unavailable', model, usage: null };
+  }
+  if (req.signal?.aborted) return { ok: false, code: 'cancelled', model, usage: null };
+  const timeout = AbortSignal.timeout(req.timeoutMs);
+  const startedAt = Date.now();
+  const signal = req.signal ? AbortSignal.any([req.signal, timeout]) : timeout;
+  try {
+    const res = await (req.fetchImpl ?? fetch)(RESPONSES_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+      body: JSON.stringify(requestBody(req)),
+      signal,
+    });
+    const json: unknown = await res.json().catch(() => null);
+    if (req.signal?.aborted || timeout.aborted) {
+      return afterAbort(req.signal?.aborted ? 'cancelled' : 'timeout', res.ok, json, req, Date.now() - startedAt);
+    }
+    if (!res.ok) return { ok: false, code: httpErrorCode(res.status, json), model, usage: null };
+    // 200 인데 본문을 못 읽었으면(읽는 중 연결 끊김) OpenAI 는 다 만들고 청구했다 — 어림으로라도 센다
+    if (json === null) {
+      return { ok: false, code: 'invalid_output', model, usage: estimateAbandonedUsage(req, Date.now() - startedAt) };
+    }
+    return readResponse(json, model);
+  } catch (error: unknown) {
+    if (req.signal?.aborted) {
+      const elapsed = Date.now() - startedAt;
+      // 보내자마자 취소했으면(연결 중) OpenAI 가 받지도 않았을 가능성이 크다 — 세지 않는다
+      if (elapsed < CANCEL_GRACE_MS) return { ok: false, code: 'cancelled', model, usage: null };
+      return abandoned('cancelled', req, elapsed);
+    }
+    if (timeout.aborted) return abandoned('timeout', req, Date.now() - startedAt);
+    console.error('[ai/openai] 요청 실패', error instanceof Error ? error.name : '');
+    return { ok: false, code: 'provider_unavailable', model, usage: null };
+  }
+}
+
+function afterAbort(
+  code: 'cancelled' | 'timeout', ok: boolean, json: unknown, req: AiCallRequest, elapsedMs: number,
+): AiCallResult {
+  if (json === null) return abandoned(code, req, elapsedMs);
+  if (!ok) return { ok: false, code, model: req.model, usage: null };
+  // 본문을 다 받은 뒤(읽는 끝자락)에 시한·취소가 걸렸으면 다 만든 결과다 — 버리지 않는다
+  const done = readResponse(json, req.model);
+  if (done.ok) return done;
+  const usage = readUsage(json);
+  return usage ? { ok: false, code, model: req.model, usage } : abandoned(code, req, elapsedMs);
+}
+
+function abandoned(code: 'cancelled' | 'timeout', req: AiCallRequest, elapsedMs: number): AiCallResult {
+  return { ok: false, code, model: req.model, usage: estimateAbandonedUsage(req, elapsedMs) };
+}
+
+/**
+ * HTTP 오류 → 우리 코드. 원문 메시지는 로그에도 남기지 않는다(키 일부가 섞여 오는 경우가 있다).
+ * @param status - HTTP 상태
+ * @param body - 오류 본문
+ * @returns 오류 코드
+ */
+export function httpErrorCode(status: number, body: unknown): AiErrorCode {
+  const err = isRecord(body) && isRecord(body.error) ? body.error : {};
+  const code = typeof err.code === 'string' ? err.code : '';
+  const type = typeof err.type === 'string' ? err.type : '';
+  console.error('[ai/openai] HTTP', status, code || type || '-');
+  if (status === 401 || status === 403) return 'unauthorized';
+  if (status === 429) {
+    return /insufficient_quota|credit_balance|billing/.test(`${code} ${type}`) ? 'academy_credit_exhausted' : 'provider_unavailable';
+  }
+  if (status === 413) return 'context_exceeded';
+  if (status === 400) return /context_length|too_large|max_tokens/.test(code) ? 'context_exceeded' : 'request_rejected';
+  return 'provider_unavailable';
+}
+
+/**
+ * 성공 응답 → 마지막 output_text. 출력 상한에 잘렸으면 context_exceeded, 그 밖의 미완성·거절이면
+ * invalid_output — 그래도 쓴 토큰은 센다.
+ * @param json - 응답 본문
+ * @param model - 부른 모델
+ * @returns 결과
+ */
+export function readResponse(json: unknown, model: string): AiCallResult {
+  const usage = readUsage(json);
+  const fail = (code: AiErrorCode): AiCallResult => ({ ok: false, code, model, usage });
+  if (!isRecord(json)) return fail('invalid_output');
+  if (json.status !== 'completed') {
+    const details = isRecord(json.incomplete_details) ? json.incomplete_details : {};
+    return fail(details.reason === 'max_output_tokens' ? 'context_exceeded' : 'invalid_output');
+  }
+  const output = Array.isArray(json.output) ? json.output : [];
+  let text = '';
+  for (const item of output) {
+    if (!isRecord(item) || item.type !== 'message' || !Array.isArray(item.content)) continue;
+    for (const part of item.content) {
+      if (isRecord(part) && part.type === 'refusal') return fail('invalid_output');
+      if (isRecord(part) && part.type === 'output_text' && typeof part.text === 'string') text = part.text;
+    }
+  }
+  if (!text.trim()) return fail('invalid_output');
+  return { ok: true, text, model, usage: usage ?? { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 } };
+}
+
+function readUsage(json: unknown): TokenUsage | null {
+  if (!isRecord(json) || !isRecord(json.usage)) return null;
+  const u = json.usage;
+  const details = isRecord(u.input_tokens_details) ? u.input_tokens_details : {};
+  return {
+    inputTokens: nonNeg(u.input_tokens),
+    cachedInputTokens: nonNeg(details.cached_tokens),
+    outputTokens: nonNeg(u.output_tokens),
+  };
+}

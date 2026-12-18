@@ -3,8 +3,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { aiErrorMessage } from '@/lib/ai/errors';
-import { getCodexModelPref } from '@/lib/ai/localModelPref';
-import { getCodexPort } from '@/lib/ai/localPort';
 import { isAiError } from '@/lib/ai/types';
 import {
   passageQuizEmptyNotice, runPassageQuiz, toQuizItems,
@@ -92,8 +90,6 @@ export function usePassageQuiz() {
         author: input.author,
         counts: input.counts,
         references: input.references,
-        port: getCodexPort(),
-        pref: getCodexModelPref(),
         signal: controller.signal,
       });
       // 취소한 뒤에 결과가 도착할 수 있다 — 끊었다고 해 놓고 문항이 튀어나오면 안 된다

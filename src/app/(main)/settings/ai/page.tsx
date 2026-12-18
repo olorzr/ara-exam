@@ -1,33 +1,26 @@
 'use client';
 
-import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAiEnabled } from '@/hooks/useAiEnabled';
-import { getCodexPort } from '@/lib/ai/localPort';
-import AiConnectionCard from '@/components/ai/AiConnectionCard';
-import AiSetupGuide from '@/components/ai/AiSetupGuide';
+import AiUsageCard from '@/components/ai/AiUsageCard';
 import { PageTitle } from '@/components/magazine';
 
 /**
- * AI 연결 설정 (`/settings/ai`).
+ * 학원 AI (`/settings/ai`).
  *
- * 기출 PDF 를 읽는 OCR 은 **선생님 컴퓨터의 ChatGPT** 로 동작한다. 학원 서버는 AI 를
- * 호출하지 않으므로 추가 비용이 없고, 대신 컴퓨터마다 한 번씩 설치가 필요하다.
+ * 2026-12-18 부터 AI 는 학원 서버가 학원 키로 부른다 — 선생님 컴퓨터에 설치할 것이 없다.
+ * 이 화면은 이번 달 선생님 몫 사용량만 보여 준다(관리자센터 선생님 AI 와 같은 한도).
  */
 export default function AiSettingsPage() {
   const ai = useAiEnabled();
-  // 연결 포트의 **단일 출처**. 두 카드가 한 화면에 있어, 여기서 들고 있지 않으면
-  // 포트를 바꾼 직후 바로 아래 설치 명령이 옛 번호로 남는다(그대로 실행하면 연결이 안 된다).
-  // lazy 초기화 — 효과에서 setState 하면 `react-hooks/set-state-in-effect` 에 걸린다.
-  const [port, setPort] = useState(() => getCodexPort());
 
   return (
     <div className="space-y-6 max-w-3xl">
       <div className="border-b-2 border-ink pb-3">
-        <PageTitle eyebrow="SETTINGS">AI 연결</PageTitle>
+        <PageTitle eyebrow="SETTINGS">학원 AI</PageTitle>
         <p className="mt-1 text-sm text-gray-500">
-          기출 PDF 를 읽어 문제로 옮기는 기능은 선생님 컴퓨터의 ChatGPT 를 씁니다. 학원 서버는
-          로그인 정보를 보지도 저장하지도 않아요.
+          프린트 읽기·문항 만들기 같은 AI 기능은 학원 서버가 학원 계정으로 불러요. 설치할 것이 없어요.
+          예전에 설치한 &lsquo;ARA AI&rsquo; 프로그램은 지워도 돼요.
         </p>
       </div>
 
@@ -38,25 +31,14 @@ export default function AiSettingsPage() {
           </CardContent>
         </Card>
       ) : (
-        <>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">연결 상태</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <AiConnectionCard port={port} onPortChange={setPort} />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">처음 설치하기</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <AiSetupGuide port={port} />
-            </CardContent>
-          </Card>
-        </>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">이번 달 사용량</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <AiUsageCard />
+          </CardContent>
+        </Card>
       )}
     </div>
   );

@@ -1,12 +1,11 @@
 'use client';
 
-import { generateDraft } from '@/lib/ai/codex/generateDraft';
+import { requestDraftWithModel } from '@/lib/ai/draftClient';
 import { AiError } from '@/lib/ai/types';
-import { PRINT_QA_SPLIT_TIMEOUT_MS, PRINT_QA_TEXT_LIMIT } from './constants';
+import { PRINT_QA_TEXT_LIMIT } from './constants';
 import { readPlainWithHandwriting } from './handwriting';
 import { parsePrintQaSplit, type PrintQaSplitResult } from './parse-split';
 import { buildPrintQaSplitPrompt, type PrintQaBundleMeta } from './prompt-split';
-import { PRINT_QA_SPLIT_SCHEMA } from './schema';
 
 /**
  * 읽어 둔 프린트 본문을 **물음과 답으로 가른다** (브라우저 전용).
@@ -30,18 +29,18 @@ export interface PrintQaSplitInput {
   includeHandwriting: boolean;
   /** 문항 id 앞머리 — 실행마다 달라야 옛 목록의 id 와 섞이지 않는다 */
   seed: string;
-  port: number;
-  pref: { model: string | null; effort: string | null };
   signal?: AbortSignal;
 }
 
 /**
  * 문답으로 나눠 온다.
  * @param input - 본문·프린트 정보·연결 정보
- * @returns 검증을 거친 문답과 뺀 이유
+ * @returns 검증을 거친 문답과 뺀 이유, 실제로 답한 모델
  * @throws AiError - 본문이 비었거나 너무 길거나(`context_exceeded`) 읽지 못했을 때
  */
-export async function runPrintQaSplit(input: PrintQaSplitInput): Promise<PrintQaSplitResult> {
+export async function runPrintQaSplit(
+  input: PrintQaSplitInput,
+): Promise<PrintQaSplitResult & { model: string | null }> {
   // 평문과 손글씨 자리를 **한 번에** 얻는다 — 따로 구하면 좌표가 어긋나 엉뚱한 답이
   // 손글씨로 분류된다(`handwriting.ts`)
   const { plain, ranges } = readPlainWithHandwriting(input.html, input.includeHandwriting);
@@ -49,17 +48,13 @@ export async function runPrintQaSplit(input: PrintQaSplitInput): Promise<PrintQa
   // 보내 보고 실패하는 것보다 먼저 알리는 편이 낫다 — 사람이 줄이면 해결되는 문제다
   if (plain.length > PRINT_QA_TEXT_LIMIT) throw new AiError('context_exceeded');
 
-  const raw = await generateDraft({
-    port: input.port,
+  const { raw, model } = await requestDraftWithModel({
+    task: 'print_qa_split',
     prompt: buildPrintQaSplitPrompt({ plain, bundle: input.bundle }),
-    outputSchema: PRINT_QA_SPLIT_SCHEMA,
-    model: input.pref.model,
-    effort: input.pref.effort,
     signal: input.signal,
-    timeoutMs: PRINT_QA_SPLIT_TIMEOUT_MS,
   });
 
   const result = parsePrintQaSplit(raw, { plain, handwritten: ranges, seed: input.seed });
   if (!result) throw new AiError('invalid_output');
-  return result;
+  return { ...result, model: model || null };
 }

@@ -1,0 +1,54 @@
+// @vitest-environment node
+// 실제 SDK 를 가짜 fetch 로 부른다 — jsdom 에서는 SDK 가 브라우저로 알고 막아 node 환경에서 돈다.
+import { describe, expect, it } from 'vitest';
+import { callClaude } from './anthropic';
+
+describe('클로드 SDK 호출', () => {
+  it('⚠️ 출력 상한이 커도 SDK 가 \'스트리밍 필요\' 로 거절하지 않는다(클라이언트 시한 덕분)', async () => {
+    const prev = process.env.ANTHROPIC_API_KEY;
+    process.env.ANTHROPIC_API_KEY = 'test-key';
+    let sentMaxTokens: unknown = null;
+    const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
+      sentMaxTokens = JSON.parse(String(init?.body)).max_tokens;
+      return new Response(JSON.stringify({
+        model: 'claude-sonnet-5-5', stop_reason: 'end_turn', content: [{ type: 'text', text: '{}' }],
+        usage: { input_tokens: 1, output_tokens: 1 },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch;
+    try {
+      const r = await callClaude({
+        model: 'claude-sonnet-5-5', prompt: 'p', schemaName: 'passage_quiz', schema: { type: 'object' },
+        effort: 'medium', maxOutputTokens: 64_000, timeoutMs: 5_000, fetchImpl,
+      });
+      expect(r).toMatchObject({ ok: true, text: '{}' });
+      expect(sentMaxTokens).toBe(64_000);
+    } finally {
+      if (prev === undefined) delete process.env.ANTHROPIC_API_KEY;
+      else process.env.ANTHROPIC_API_KEY = prev;
+    }
+  });
+
+  it('다 받은 실패 응답 뒤에 취소가 걸리면 까닭은 취소 — 쓴 토큰은 남긴다', async () => {
+    const prev = process.env.ANTHROPIC_API_KEY;
+    process.env.ANTHROPIC_API_KEY = 'test-key';
+    const controller = new AbortController();
+    const fetchImpl = (async () => {
+      const res = new Response(JSON.stringify({
+        model: 'claude-sonnet-5-5', stop_reason: 'max_tokens', content: [],
+        usage: { input_tokens: 3, output_tokens: 7 },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+      controller.abort();
+      return res;
+    }) as typeof fetch;
+    try {
+      const r = await callClaude({
+        model: 'claude-sonnet-5-5', prompt: 'p', schemaName: 'passage_quiz', schema: { type: 'object' },
+        effort: 'medium', maxOutputTokens: 32_000, timeoutMs: 5_000, fetchImpl, signal: controller.signal,
+      });
+      expect(r).toMatchObject({ ok: false, code: 'cancelled', usage: { outputTokens: 7 } });
+    } finally {
+      if (prev === undefined) delete process.env.ANTHROPIC_API_KEY;
+      else process.env.ANTHROPIC_API_KEY = prev;
+    }
+  });
+});

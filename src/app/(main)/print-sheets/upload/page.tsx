@@ -89,7 +89,7 @@ export default function PrintScanUploadPage() {
       return;
     }
 
-    // 읽기 한 번이 선생님 ChatGPT 한 번이다 — 무심코 20쪽을 고르면 7번이 나간다
+    // 읽기 한 번이 AI 한 번이다 — 무심코 20쪽을 고르면 7번이 나간다
     if (batchCount >= OCR_CONFIRM_BATCH_THRESHOLD) {
       const ok = window.confirm(printRunConfirmMessage({
         pageCount, bundleCount: scan.bundles.length, batchCount,
@@ -116,7 +116,7 @@ export default function PrintScanUploadPage() {
       <div className="border-b-2 border-ink pb-3">
         <PageTitle eyebrow="SCHOOL PRINTS">학교 프린트 올리기</PageTitle>
         <p className="mt-1 text-sm text-gray-500">
-          스캔한 PDF 를 올리고 쪽을 프린트별로 묶으면, 선생님 컴퓨터의 ChatGPT 가 읽어
+          스캔한 PDF 를 올리고 쪽을 프린트별로 묶으면, 학원 AI 가 읽어
           빈칸 시험지로 만듭니다.
         </p>
       </div>
@@ -126,9 +126,9 @@ export default function PrintScanUploadPage() {
           <CardContent className="py-8 text-center text-sm text-gray-500">
             AI 읽기가 아직 열리지 않았어요.{' '}
             <a href="/settings/ai" className="text-primary underline underline-offset-2">
-              AI 연결 설정
+              학원 AI
             </a>
-            에서 상태를 확인해 주세요.
+            화면에서 상태를 확인해 주세요.
           </CardContent>
         </Card>
       )}
@@ -218,7 +218,7 @@ export default function PrintScanUploadPage() {
           <CardContent className="space-y-4">
             <p className="text-sm text-gray-600">
               프린트 {scan.bundles.length}장 · 고른 쪽 {pageCount}쪽 ·
-              {' '}ChatGPT 약 {batchCount}번
+              {' '}AI 약 {batchCount}번
             </p>
 
             <OcrProgress progress={ocr.progress} label={ocr.progressLabel} warnings={ocr.warnings} />

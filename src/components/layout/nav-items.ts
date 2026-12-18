@@ -175,7 +175,7 @@ export function buildNavSections(isAdmin: boolean): NavSection[] {
       id: 'etc',
       items: [
         { href: '/categories', label: '카테고리 관리', icon: FolderCog },
-        { href: '/settings/ai', label: 'AI 연결', icon: Sparkles },
+        { href: '/settings/ai', label: '학원 AI', icon: Sparkles },
       ],
     },
     ...(isAdmin

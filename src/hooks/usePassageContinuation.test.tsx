@@ -23,8 +23,6 @@ vi.mock('@/lib/problem-bank/storage', () => ({
 vi.mock('@/lib/problem-ocr/continue-passage', () => ({
   readPassageContinuation: (...a: unknown[]) => readPassageContinuation(...a),
 }));
-vi.mock('@/lib/ai/localModelPref', () => ({ getCodexModelPref: () => ({ model: null, effort: null }) }));
-vi.mock('@/lib/ai/localPort', () => ({ getCodexPort: () => 8899 }));
 vi.mock('sonner', () => ({
   toast: {
     success: (...a: unknown[]) => toastSuccess(...a),

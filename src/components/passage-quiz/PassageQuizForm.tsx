@@ -149,11 +149,11 @@ export default function PassageQuizForm({
         ({typeMode === 'mix' ? '유형마다 ' : ''}최대 {PASSAGE_QUIZ_MAX_PER_TYPE}개).
         {typeMode === 'mix' && ' 0 을 적으면 그 유형은 만들지 않아요.'}
         {' '}근거가 지문·참고자료에 없는 문항은 자동으로 빠집니다.
-        AI 는 선생님 컴퓨터의 ChatGPT 를 씁니다 —{' '}
+        AI 는 학원 계정으로 불러요 —{' '}
         <Link href="/settings/ai" className="text-primary underline underline-offset-2">
-          AI 연결
+          학원 AI
         </Link>
-        에서 상태를 볼 수 있어요.
+        에서 이번 달 사용량을 볼 수 있어요.
       </p>
 
       <div className="flex flex-wrap items-center gap-2">

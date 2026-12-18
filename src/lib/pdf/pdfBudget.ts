@@ -17,8 +17,12 @@
  */
 export const MAX_PAGE_BYTES = 1_200_000
 
-/** 묶음 총량 2차 안전판. 통과가 확인된 3.2MB의 약 2배 */
-export const MAX_BATCH_BYTES = 6_000_000
+/**
+ * 묶음 총량 2차 안전판. 묶음은 학원 서버(`/api/ai/draft`)로 한 번에 올라가는데 Vercel 요청
+ * 본문 상한이 4.5MB 다 — 지시문(이미지 턴 상한 12만 자)과 JSON 껍데기 몫을 남겨 4.1MB.
+ * 장당 1.2MB 라 3쪽 묶음(3.6MB)은 그대로 들어간다. 서버 쪽 상한은 `draftRequest.ts`
+ */
+export const MAX_BATCH_BYTES = 4_100_000
 
 /** 쪽 전체를 그릴 배율 */
 export const PAGE_SCALE = 2

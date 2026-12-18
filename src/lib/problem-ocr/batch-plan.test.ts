@@ -41,7 +41,7 @@ describe('planPageBatches', () => {
     expect(batches.flat()).toContain(5);
   });
 
-  it('앞 묶음에 이미 다 들어간 꼬리 묶음은 만들지 않는다 — ChatGPT 한 번 낭비', () => {
+  it('앞 묶음에 이미 다 들어간 꼬리 묶음은 만들지 않는다 — AI 한 번 낭비', () => {
     // [1,2,3] 다음 stride 2 → [3,4] 로 끝. [4] 만 남는 묶음이 생기면 안 된다
     const batches = planPageBatches([1, 2, 3, 4]);
     expect(batches).toEqual([[1, 2, 3], [3, 4]]);

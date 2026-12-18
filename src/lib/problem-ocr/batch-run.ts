@@ -10,11 +10,11 @@ import {
 /**
  * 묶음을 **순차로** 실행한다.
  *
- * 병렬로 돌리지 않는 이유: 선생님 PC 의 codex 한 대가 처리한다. 동시에 밀어넣으면
- * 한도만 빨리 태우면서 서로 느려진다.
+ * 병렬로 돌리지 않는 이유: 학원 AI 한도를 선생님들이 같이 쓴다. 동시에 밀어넣으면
+ * 한도만 빨리 태우고, 실패한 묶음을 쪼개 다시 읽는 차례도 엉킨다.
  *
  * 부분 실패를 허용한다 — 6묶음 중 하나가 죽었다고 나머지 5묶음을 버리면 이미 태운
- * ChatGPT 사용량이 통째로 낭비된다. 대신 **실패를 경고로 반드시 드러낸다**:
+ * AI 사용량이 통째로 낭비된다. 대신 **실패를 경고로 반드시 드러낸다**:
  * 일부만 읽고 전체를 읽은 척하지 않는다.
  *
  * ⚠️ 실패한 묶음은 **쪽을 쪼개 한 번 더** 시도한다. 겹침이 1쪽뿐이라 묶음 가운데 쪽은
@@ -34,7 +34,7 @@ import {
  * 한다 — 목록을 두 벌로 두면 한쪽만 고쳐져 한도를 다 태운 뒤에도 계속 보내게 된다.
  */
 export const FATAL_CODES: ReadonlySet<AiErrorCode> = new Set<AiErrorCode>([
-  'cancelled', 'feature_disabled', 'usage_limit_exceeded',
+  'cancelled', 'feature_disabled', 'usage_limit_exceeded', 'academy_credit_exhausted',
   'unauthorized', 'not_connected', 'login_expired',
   'access_denied', 'sensitive_input_rejected',
 ]);

@@ -1,25 +1,23 @@
 'use client';
 
-import { generateDraft } from '@/lib/ai/codex/generateDraft';
+import { requestDraft } from '@/lib/ai/draftClient';
 import { wrapUntrustedData } from '@/lib/ai/untrusted-data';
 import { AiError } from '@/lib/ai/types';
 import { sanitizeProblemHTML } from '@/lib/sanitize-problem';
 import { reconcileFigurePlaceholders } from '@/lib/problem-bank/figure-placeholders';
 import { openPdfSource, renderPagesToImages, type PdfSource } from '@/lib/pdf/pdfPages';
-import { OCR_SPLIT_COLUMNS, ocrTurnBudgetMs } from './constants';
+import { OCR_SPLIT_COLUMNS } from './constants';
+import { CONTINUATION_MAX, CONTINUATION_SCHEMA } from './continuation-schema';
 import { textOf } from './merge-keys';
 import { normalizeOcrPassageHtml } from './normalize-html';
 import { BODY_FORMAT_RULES, type OcrSourceMeta } from './prompt';
-import {
-  finalizeYetHangul, hasUnconvertedNotation, hasYetHangul, UNCONVERTED_NOTATION_WARNING,
-  YET_HANGUL_CONTINUATION_WARNING, YET_HANGUL_PROMPT_RULES,
-} from '@/lib/yet-hangul';
+import { finalizeYetHangul, hasUnconvertedNotation, hasYetHangul, UNCONVERTED_NOTATION_WARNING, YET_HANGUL_CONTINUATION_WARNING, YET_HANGUL_PROMPT_RULES } from '@/lib/yet-hangul';
 
 /**
  * 이미 저장된 지문의 **뒷부분만** 다음 쪽에서 다시 읽어 온다 (브라우저 전용).
  *
  * 왜 필요한가: 파이프라인을 고쳐도 **이미 아카이브에 들어간 지문**은 잘린 채 남는다.
- * 그걸 되살리려고 시험지 전체를 다시 읽으면 ChatGPT 를 수십 번 쓰고 손으로 한 검수도
+ * 그걸 되살리려고 시험지 전체를 다시 읽으면 AI 를 수십 번 쓰고 손으로 한 검수도
  * 전부 날아간다. 여기서는 **그 쪽 한 장만** 보내므로 한 번이면 된다.
  *
  * ⚠️ 결과를 **저장하지 않는다.** 편집기에 이어 붙여 보여 주고 저장은 사람이 누른다 —
@@ -29,24 +27,7 @@ import {
 /** 앞부분의 끝을 모델에게 얼마나 보여 줄 것인가 — 겹치는 문장을 빼게 하려는 단서다 */
 const TAIL_HINT_CHARS = 200;
 
-/** 이어지는 글은 길어야 한 쪽이다 */
-const CONTINUATION_MAX = 12000;
-
-export const CONTINUATION_SCHEMA = {
-  type: 'object',
-  additionalProperties: false,
-  required: ['html', 'continues', 'has_figure', 'warnings'],
-  properties: {
-    html: { type: 'string', maxLength: CONTINUATION_MAX },
-    continues: { type: 'boolean' },
-    has_figure: { type: 'boolean' },
-    warnings: {
-      type: 'array',
-      maxItems: 5,
-      items: { type: 'string', maxLength: 300 },
-    },
-  },
-} as const;
+export { CONTINUATION_SCHEMA };
 
 const RULES = `[역할]
 당신은 국어 시험지에서 **앞 쪽에서 이어지는 지문의 뒷부분만** 옮겨 적는 전사자다.
@@ -84,8 +65,6 @@ export interface ContinuationInput {
   page: number;
   /** 지금까지 읽어 둔 지문 본문 — 끝부분을 단서로 보낸다 */
   soFarHtml: string;
-  port: number;
-  pref: { model: string | null; effort: string | null };
   signal?: AbortSignal;
 }
 
@@ -191,15 +170,11 @@ export async function readPassageContinuation(
     });
     if (images.length === 0) throw new AiError('invalid_output');
 
-    const raw = await generateDraft({
-      port: input.port,
+    const raw = await requestDraft({
+      task: 'passage_continue',
       prompt: buildContinuationPrompt(input),
-      outputSchema: CONTINUATION_SCHEMA,
-      model: input.pref.model,
-      effort: input.pref.effort,
       images,
       signal: input.signal,
-      timeoutMs: ocrTurnBudgetMs(1),
     });
 
     const result = parseContinuation(raw);

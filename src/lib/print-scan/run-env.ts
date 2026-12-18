@@ -10,15 +10,6 @@ import type { PageOrientation } from '@/lib/page-orientation';
 
 /** 읽기 환경 — 화면(훅)이 정한다 */
 export interface PrintRunEnv {
-  port: number;
-  pref: { model: string | null; effort: string | null };
-  /**
-   * **본문 읽기 턴에만** 쓸 모델·노력(해석이 끝난 값).
-   *
-   * 없으면 `pref` 를 그대로 쓴다. ⚠️ 방향 판정·단어 등록에는 넣지 않는다 —
-   * 싸야 하는 단계까지 높은 노력으로 돌리면 한도만 태운다.
-   */
-  ocrPref?: { model: string | null; effort: string | null };
   signal?: AbortSignal;
   onProgress?: (p: PrintRunProgress) => void;
   /**

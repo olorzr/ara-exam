@@ -3,9 +3,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { aiErrorMessage } from '@/lib/ai/errors';
-import { getCodexModelPref } from '@/lib/ai/localModelPref';
-import { getCodexPort } from '@/lib/ai/localPort';
-import { resolveOcrPrefFromBridge } from '@/lib/ai/ocrPref';
 import type { QuizReferenceText } from '@/lib/passage-quiz/reference';
 import {
   PRINT_QA_ANSWER_MAX_TARGETS, PRINT_QA_MAX_WARNINGS,
@@ -14,7 +11,6 @@ import {
   printQaSourceHash, readPlainWithHandwriting, removeQaItem,
   runPrintQaAnswers, runPrintQaSplit, splitNotice, splitWarnings,
 } from '@/lib/print-qa';
-import { PRINT_OCR_EFFORT_PREFERENCE, PRINT_OCR_MODEL_PREFERENCE } from '@/lib/print-scan/constants';
 import type { PrintBundle, PrintQaItem, PrintQaMeta } from '@/types/print-scan';
 import { featureAllowed, reportQaError } from './usePrintQa.guards';
 import { usePrintQaPersist } from './usePrintQaPersist';
@@ -98,22 +94,12 @@ export function usePrintQa(bundle: PrintBundle) {
         return 0;
       }
 
-      // 나누기는 **옮겨 적는 일**이라 프린트 읽기와 같은 모델·노력을 쓴다 — 낮은 노력으로
-      // 돌리면 물음을 다듬어 적어 원문 대조가 줄줄이 실패한다
-      const port = getCodexPort();
-      const pref = await resolveOcrPrefFromBridge(port, getCodexModelPref(), {
-        models: PRINT_OCR_MODEL_PREFERENCE,
-        efforts: PRINT_OCR_EFFORT_PREFERENCE,
-      });
-      if (controller.signal.aborted) return 0;
-
+      // 나누기는 **옮겨 적는 일**이라 서버 작업표가 지피티(전사 모델)로 부른다
       const result = await runPrintQaSplit({
         html: source.ocr_html,
         bundle: { name: source.name, school_name: source.school_name, grade: source.grade },
         includeHandwriting: source.include_handwriting,
         seed: Date.now().toString(36),
-        port,
-        pref,
         signal: controller.signal,
       });
       if (controller.signal.aborted) return 0;
@@ -123,8 +109,8 @@ export function usePrintQa(bundle: PrintBundle) {
         status: 'done',
         sourceHash: hash,
         work: result.work,
-        model: pref.model,
-        effort: pref.effort,
+        model: result.model,
+        effort: null,
         warnings,
         // 다시 나누면 앞서 쓴 참고자료 이름은 **버린다** — 그 답들이 함께 사라지므로
         // 남겨 두면 인쇄물이 쓰지도 않은 자료 이름을 찍는다
@@ -192,8 +178,6 @@ export function usePrintQa(bundle: PrintBundle) {
         references,
         // 학생이 연필로 적은 답이 'AI 가 프린트에서 찾은 근거' 로 둔갑하지 않게 한다
         handwritten: read.ranges,
-        port: getCodexPort(),
-        pref: getCodexModelPref(),
         signal: controller.signal,
       });
       if (controller.signal.aborted) return 0;

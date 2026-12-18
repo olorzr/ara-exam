@@ -3,8 +3,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { aiErrorMessage } from '@/lib/ai/errors';
-import { getCodexModelPref } from '@/lib/ai/localModelPref';
-import { getCodexPort } from '@/lib/ai/localPort';
 import { isAiError } from '@/lib/ai/types';
 import { bundleWordsCategory } from '@/lib/print-scan/bundle-plan';
 import { updateBundle } from '@/lib/print-scan/save';
@@ -39,10 +37,10 @@ export function usePrintWordsRegister() {
       toast.error('읽어 둔 내용이 없어요. 먼저 읽기를 해 주세요.');
       return false;
     }
-    // 이미 한 번 등록한 프린트는 **묻고 시작한다** — 누를 때마다 ChatGPT 를 한 번 더 쓴다
+    // 이미 한 번 등록한 프린트는 **묻고 시작한다** — 누를 때마다 AI 를 한 번 더 쓴다
     if (bundle.words_meta?.status === 'done' && !window.confirm(
       `"${bundle.name}" 은(는) 이미 단어를 등록했어요.\n`
-      + 'ChatGPT 를 한 번 더 써서 다시 등록할까요? (이미 있는 단어는 그대로 둡니다)',
+      + 'AI 를 한 번 더 써서 다시 등록할까요? (이미 있는 단어는 그대로 둡니다)',
     )) return false;
 
     // ⚠️ 잠금은 **첫 await 앞**에서 건다. 킬스위치를 먼저 물으면 그 왕복 동안
@@ -65,8 +63,6 @@ export function usePrintWordsRegister() {
         category: bundleWordsCategory(bundle),
         previous: bundle.words_meta,
         persist: async (next) => { await updateBundle(bundle.id, { words_meta: next }); },
-        port: getCodexPort(),
-        pref: getCodexModelPref(),
         signal: controller.signal,
         onWarnings: (list) => list.forEach((w) => toast.warning(w)),
       });

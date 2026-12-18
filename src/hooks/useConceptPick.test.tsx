@@ -16,8 +16,6 @@ vi.mock('@/lib/concept-pick', () => ({
 vi.mock('@/lib/ai/still-enabled', () => ({
   ocrStillEnabled: (...args: unknown[]) => ocrStillEnabled(...args),
 }));
-vi.mock('@/lib/ai/localPort', () => ({ getCodexPort: () => 8899 }));
-vi.mock('@/lib/ai/localModelPref', () => ({ getCodexModelPref: () => ({ model: null, effort: null }) }));
 vi.mock('sonner', () => ({
   toast: {
     success: (...args: unknown[]) => toastSuccess(...args),

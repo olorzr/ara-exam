@@ -128,7 +128,7 @@ export function usePrintSheetList(scope: OwnerScope) {
   }, [withBusy]);
 
   /**
-   * 이미 읽어 둔 원문으로 시험지만 다시 만든다 — **ChatGPT 를 쓰지 않는다.**
+   * 이미 읽어 둔 원문으로 시험지만 다시 만든다 — **AI 를 쓰지 않는다.**
    * 시험지를 지웠다가 되살리고 싶을 때의 길이다.
    */
   const createSheet = useCallback(async (bundle: PrintBundleRow) => {
@@ -142,7 +142,7 @@ export function usePrintSheetList(scope: OwnerScope) {
       // 읽기 경로(`runBundle`)와 **같이** 카테고리 트리에도 올린다 — 예전엔 이 길로 만든
       // 시험지만 트리에서 빠져 있었다(편집기 카테고리 바에서 고른 자리가 비어 보인다)
       await ensureSchoolMaterial(bundle, (warning) => toast.warning(warning));
-      // 단어는 여기서 건드리지 않는다 — 이 길은 **ChatGPT 를 안 쓰는** 길이고,
+      // 단어는 여기서 건드리지 않는다 — 이 길은 **AI 를 안 쓰는** 길이고,
       // 단어 등록은 목록의 '단어 등록' 버튼이 맡는다(누를 때마다 한 번 쓴다)
       toast.success('시험지를 만들었어요.');
     });

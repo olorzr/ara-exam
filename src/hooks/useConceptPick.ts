@@ -4,8 +4,6 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { Editor } from '@tiptap/react';
 import { aiErrorMessage } from '@/lib/ai/errors';
-import { getCodexModelPref } from '@/lib/ai/localModelPref';
-import { getCodexPort } from '@/lib/ai/localPort';
 import { isAiError } from '@/lib/ai/types';
 import {
   conceptPickEmptyNotice, runConceptPick,
@@ -168,8 +166,6 @@ export function useConceptPick({
       const result = await runConceptPick({
         html: editor.getHTML(),
         existing: marks.map((m) => m.text),
-        port: getCodexPort(),
-        pref: getCodexModelPref(),
         signal: controller.signal,
         onChunk: applyChunk,
       });

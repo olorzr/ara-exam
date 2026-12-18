@@ -5,6 +5,8 @@ import {
   ENCODE_STEPS, MAX_BATCH_BYTES, MAX_COLUMN_BYTES, MAX_PAGE_BYTES, PAGE_SCALE, pieceBudget,
   STRIP_ENCODE_STEPS,
 } from './pdfBudget'
+import { MAX_DRAFT_BODY_CHARS, MAX_IMAGE_CHARS } from '@/lib/ai/server/draftRequest'
+import { TASK_RUN } from '@/lib/ai/server/tasks'
 
 /**
  * 예산값이 **숫자로 살아 있는지** 고정한다.
@@ -15,6 +17,9 @@ import {
  *    `url.length <= NaN` 이 늘 거짓이라 **2단 쪽이 전부 건너뛰어져** 읽기가 통째로
  *    실패한다. 프로덕션에서 실제로 그랬고, Vite/ESM 인 테스트에서는 순서가 달라 안 잡혔다.
  */
+/** Vercel 함수 요청 본문 상한 */
+const VERCEL_BODY_BYTES = 4_500_000
+
 describe('이미지 예산', () => {
   it('전부 유한한 양수다 — NaN 이면 모든 쪽이 조용히 건너뛰어진다', () => {
     for (const [name, value] of Object.entries({
@@ -23,6 +28,17 @@ describe('이미지 예산', () => {
       expect(Number.isFinite(value), name).toBe(true)
       expect(value, name).toBeGreaterThan(0)
     }
+  })
+
+  it('한 묶음이 학원 서버의 본문 상한 안에 든다 — 넘치면 413 으로 읽기가 통째로 실패한다', () => {
+    const prompt = Math.max(
+      ...Object.values(TASK_RUN).filter(run => run.images).map(run => run.maxPromptChars),
+    )
+    // 서버는 글자 수로 세고(base64 는 1글자 = 1바이트), Vercel 은 바이트로 센다 —
+    // 한글 지시문은 UTF-8 로 3바이트. 껍데기 몫 1만
+    expect(MAX_BATCH_BYTES + prompt + 10_000).toBeLessThan(MAX_DRAFT_BODY_CHARS)
+    expect(MAX_BATCH_BYTES + prompt * 3 + 10_000).toBeLessThan(VERCEL_BODY_BYTES)
+    expect(MAX_PAGE_BYTES).toBeLessThanOrEqual(MAX_IMAGE_CHARS)
   })
 
   it('단 예산은 쪽 예산의 절반이다 — 갈라 보내도 그 쪽의 총 바이트가 같아야 한다', () => {

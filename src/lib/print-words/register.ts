@@ -35,8 +35,6 @@ export interface RegisterBundleWordsInput {
   previous?: PrintWordsMeta | null;
   /** 영수증 저장. 호출자가 넘긴다(이 모듈은 묶음 표를 모른다) */
   persist: (meta: PrintWordsMeta) => Promise<void>;
-  port: number;
-  pref: { model: string | null; effort: string | null };
   signal?: AbortSignal;
   /** 사람에게 보일 경고 */
   onWarnings?: (warnings: string[]) => void;
@@ -122,8 +120,6 @@ export async function registerBundleWords(
     result = await runPrintWords({
       html: input.html,
       bundle: input.bundle,
-      port: input.port,
-      pref: input.pref,
       signal: input.signal,
     });
   } catch (e) {

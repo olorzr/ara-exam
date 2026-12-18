@@ -655,15 +655,12 @@
 - 관련 파일: src/lib/pdf/rowDetect.ts, src/lib/pdf/pdfRows.ts, src/lib/pdf/pdfColumns.ts
 
 ## 추론 노력 (reasoning effort)
-- 정의: 코덱스 턴 하나가 얼마나 오래 생각할지. 모델마다 지원 목록이 다르다(`model/list`)
-- 안 보내면 선생님 PC `~/.codex/config.toml` 의 기본값으로 돈다 — 대개 낮은 노력이라
-  **전사에서 글자가 바뀌는 오류**가 난다. 그래서 프린트 본문 읽기는 값을 **명시**한다
-- ⚠️ 노력은 **모델 id 와 함께** 보내야 한다. 모델이 없으면 지원 목록을 몰라 노력이 버려진다
+- 정의: AI 턴 하나가 얼마나 오래 생각할지(low·medium·high). 작업마다 서버 표가 정한다
+- ⚠️ 전사(프린트·기출 읽기)는 high — 낮은 노력은 **글자가 바뀌는 오류**를 낸다
 - ⚠️ 높은 노력은 반대 방향으로 틀린다 — 글을 **다듬는다**(마침표→쉼표, 비슷한 말로 바꾸기).
   프롬프트가 그 예를 들어 막는다
-- 코드에서의 사용: `resolveOcrPref`, `PRINT_OCR_MODEL_PREFERENCE`, `PRINT_OCR_EFFORT_PREFERENCE`,
-  `ocr_meta.model`·`ocr_meta.effort`
-- 관련 파일: src/lib/ai/ocrPref.ts, src/lib/print-scan/constants.ts, src/lib/ai/codex/generateDraft.ts
+- 코드에서의 사용: `TaskRun.effort`, `ocr_meta.model`(실제로 답한 모델)
+- 관련 파일: src/lib/ai/server/tasks.ts
 
 ## 화질 강등 (degraded page)
 - 정의: 쪽 이미지가 바이트 예산을 못 맞춰 사다리 아래 칸(작게·낮은 화질)으로 인코딩된 것
@@ -675,19 +672,13 @@
   `RenderedPages.degraded`(`{page, step}`), `ocr_meta.degradedPages`
 - 관련 파일: src/lib/pdf/pdfBudget.ts, src/lib/print-scan/quality.ts
 
-## 코덱스 브릿지 (Codex bridge)
-- 정의: 선생님 PC 에서 도는 작은 중계 프로그램. 브라우저가 자기 ChatGPT 로 OCR 을 돌리게 해 준다. 학원 서버는 AI 를 호출하지 않는다
-- 코드에서의 사용: `src/lib/ai/codex/*`, `ws://127.0.0.1:8899`
-- 설치: 두 OS 모두 **Node.js + 한 번**이다. 윈도우는 파일 하나(`ara-ai.cmd`) 다운로드 후
-  더블클릭, 맥은 터미널 한 줄(`install-mac.sh`). 둘 다 codex 설치 + ChatGPT 로그인 +
-  브릿지 내려받기 + 자동 시작(맥은 LaunchAgent `kr.co.araeducation.ara-ai`, 윈도우는
-  시작프로그램·바탕화면 바로가기 `ARA AI`)까지 한다. 둘 다 ara-system 이 호스팅한다.
-- 갱신: 윈도우는 **켤 때마다 자동**(런처가 `bridge.cjs --update` 를 먼저 돌린다),
-  맥은 설치 명령 재실행. ⚠️ 2026-09-12 이전의 윈도우 3파일 설치는 갱신 경로가 없어
-  **한 번은 새 파일로 다시 설치**해야 한다. 맥의 codex 는 `~/.ara-ai/npm` 에 깔려 셸 PATH 에는 없다
-- ⚠️ **Safari 로는 붙지 못한다** — WebKit 이 https 문서의 `ws://127.0.0.1` 을 mixed content 로
-  막는다. 맥 선생님은 Chrome 을 써야 한다
-- 관련 파일: src/lib/ai/codex/README.md, Ara-system `public/ara-ai/bridge.cjs`
+## 학원 AI (academy AI)
+- 정의: 이 앱 서버가 학원 키로 부르는 AI(OpenAI·Anthropic). 선생님은 아무것도 설치하지 않는다.
+  2026-12-18 전에는 선생님 PC 의 '코덱스 브릿지'(`ws://127.0.0.1:8899`, 'ARA AI' 설치 프로그램)로
+  선생님 자기 ChatGPT 를 썼다 — 그 코드는 걷었고 설치한 프로그램은 지워도 된다
+- 사용량 한도는 관리자센터와 함께 쓴다(선생님 50%, 원장은 세지 않음) — 화면 이름도 '학원 AI'(`/settings/ai`)
+- 코드에서의 사용: `AiTask`, `requestDraft`, `TASK_RUN`, `checkUsage`·`recordUsage`
+- 관련 파일: src/lib/ai/tasks.ts, src/lib/ai/server/*, src/app/api/ai/draft/route.ts, Ara-system `app/api/integrations/ai-usage/route.ts`
 
 ## 답지 (answer_key_paths)
 - 정의: 시험지와 **따로** 받은 정답표 파일. 별지 PDF 하나 또는 사진 여러 장이다. 같은 PDF 안에 정답표가 붙어 있는 경우는 답지가 아니라 **정답표 쪽**(업로드에서 역할로 지정, `ocr_meta.pages`)이다

@@ -207,9 +207,9 @@ function PrintQaWorkspace({
           <CardContent className="py-8 text-center text-sm text-gray-500">
             아직 열리지 않은 기능이에요.{' '}
             <a href="/settings/ai" className="text-primary underline underline-offset-2">
-              AI 연결 설정
+              학원 AI
             </a>
-            에서 상태를 확인해 주세요.
+            화면에서 상태를 확인해 주세요.
           </CardContent>
         </Card>
       ) : view === 'edit' ? (
@@ -256,7 +256,7 @@ function PrintQaWorkspace({
               dirty={qa.dirty}
               saving={qa.saving}
               disabled={qa.running || qa.saving}
-              generateBlocker={ai.features.print_qa ? blocker : 'ChatGPT 연결이 필요해요.'}
+              generateBlocker={ai.features.print_qa ? blocker : 'AI 기능이 꺼져 있어요.'}
               onPick={qa.pick}
               onApproveLead={qa.approveLead}
               onPickDefault={qa.pickDefault}

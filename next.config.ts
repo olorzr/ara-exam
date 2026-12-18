@@ -20,12 +20,8 @@ const cspDirectives = [
   "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data: https://cdn.jsdelivr.net",
-  // ws://127.0.0.1:* — 선생님 PC 의 코덱스 브릿지(기본 8899). 포트는 사용자가 바꿀 수 있어
-  // (src/lib/ai/localPort.ts) 와일드카드로 둔다. 127.0.0.1 은 potentially trustworthy 라
-  // https 문서에서도 mixed content 가 아니며, upgrade-insecure-requests 도 loopback 은
-  // 면제한다(스펙). ⚠️ 프로덕션 배포 후 DevTools 로 실제 업그레이드 여부를 한 번 확인할 것 —
-  // 만약 wss 로 올라가면 핸드셰이크가 조용히 실패하므로 그 지시어를 빼야 한다.
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://auth.worksmobile.com https://www.worksapis.com ws://127.0.0.1:*",
+  // 2026-12-18 선생님 PC 의 코덱스 브릿지(ws://127.0.0.1:*)를 걷었다 — AI 는 이 앱 서버(/api/ai/draft)가 부른다.
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://auth.worksmobile.com https://www.worksapis.com",
   "object-src 'none'",
   "frame-ancestors 'none'",
   "base-uri 'self'",

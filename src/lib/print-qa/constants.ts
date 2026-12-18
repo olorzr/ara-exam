@@ -49,17 +49,6 @@ export const PRINT_QA_TEXT_LIMIT = 40_000;
 /** 본문 + 참고자료 평문의 **합** 상한. 넘으면 참고자료를 빼라고 알린다 */
 export const PRINT_QA_BUNDLE_LIMIT = 100_000;
 
-/**
- * 나누기 턴의 워치독.
- *
- * 이미지가 없어 왕복은 한 번이지만 **출력이 길다** — 문항 수십 개의 물음과 답을 원문 그대로
- * 옮겨 적으므로 기본 120초로는 아깝게 끊긴다.
- */
-export const PRINT_QA_SPLIT_TIMEOUT_MS = 300_000;
-
-/** 모범답안 턴의 워치독 — 참고자료를 함께 읽으므로 `PASSAGE_QUIZ_TIMEOUT_MS` 와 같은 값 */
-export const PRINT_QA_ANSWER_TIMEOUT_MS = 180_000;
-
 /** 한 번에 모범답안을 만들 수 있는 최대 문항 수 */
 export const PRINT_QA_ANSWER_MAX_TARGETS = 40;
 

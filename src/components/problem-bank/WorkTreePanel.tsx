@@ -42,7 +42,7 @@ export default function WorkTreePanel({ filters, works, onChange }: WorkTreePane
   /**
    * 정렬은 lazy 초기화로 읽는다 — 효과에서 setState 하면 `react-hooks/set-state-in-effect`
    * 에 걸리고, 이 앱은 로그인 게이트 때문에 페이지 내용이 서버에서 그려지지 않아
-   * 수화가 어긋날 자리도 없다(`settings/ai/page.tsx` 의 포트 선택과 같은 모양).
+   * 수화가 어긋날 자리도 없다(이 기기에 남긴 설정을 lazy 초기화로 읽는 모양).
    */
   const [order, setOrder] = useState<WorkTreeOrder>(() => readWorkTreeOrder());
   const nodes = useMemo(() => buildWorkTree(works, order), [works, order]);

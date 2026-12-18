@@ -77,7 +77,7 @@ export default function PrintQaStatusCard({
                 size="sm"
                 variant={empty ? 'default' : 'outline'}
                 disabled={!aiEnabled || saving}
-                title={aiEnabled ? undefined : 'ChatGPT 연결이 필요해요'}
+                title={aiEnabled ? undefined : 'AI 기능이 꺼져 있어요'}
                 onClick={onSplit}
               >
                 {empty

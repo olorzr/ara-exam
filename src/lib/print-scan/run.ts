@@ -65,10 +65,7 @@ export async function runBundle(
   let html: string;
   try {
     // 읽기 전에 종이를 바로 세운다. 스캔 전체를 한 번에 확인한 값이 있으면 그것을 쓴다.
-    // ⚠️ 방향 판정은 `pref` 로 부른다(`ocrPref` 아님) — 작은 이미지로 각도만 묻는 싼 단계다
     const orientation = env.orientation ?? await probePageOrientation(doc, bundle.pages, {
-      port: env.port,
-      pref: env.pref,
       signal: env.signal,
       onProgress: (done, total) => env.onProgress?.({ phase: 'orient', done, total }),
     });
@@ -131,7 +128,7 @@ export async function runBundle(
  * 카테고리와 저장 함수를 **여기서 주입한다** — `print-words` 는 묶음 표를 모르고,
  * 알게 하면 `print-scan` ↔ `print-words` 순환 import 가 된다(import-cycles 테스트가 잡는다).
  *
- * ⚠️ 모델·노력은 `pref` 다(`ocrPref` 아님) — 단어 뽑기는 이미 읽어 낸 **글자만** 다루므로
+ * 단어 뽑기는 이미 읽어 낸 **글자만** 다루므로 서버 작업표가 노력을 낮춰 부른다 —
  *    본문 전사만큼 꼼꼼할 이유가 없다.
  * @param bundle - 묶음
  * @param html - 읽어 낸 본문
@@ -150,8 +147,6 @@ async function registerWordsForBundle(
     category: bundleWordsCategory(bundle),
     previous: bundle.words_meta,
     persist: async (meta) => { await updateBundle(bundle.id, { words_meta: meta }); },
-    port: env.port,
-    pref: env.pref,
     signal: env.signal,
     onWarnings: (w) => env.onWarnings?.(w),
   });

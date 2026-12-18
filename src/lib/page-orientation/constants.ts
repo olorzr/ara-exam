@@ -1,4 +1,4 @@
-import { MAX_TURN_IMAGES } from '@/lib/ai/codex/protocol';
+import { MAX_TURN_IMAGES } from '@/lib/ai/tasks';
 
 /** 쪽 방향 판정의 정책값 */
 
@@ -15,5 +15,3 @@ export const ORIENTATION_JPEG_QUALITY = 0.6;
 /** 한 번에 물어볼 쪽 수 — 한 turn 의 이미지 상한을 그대로 따른다 */
 export const ORIENTATION_PAGES_PER_CALL = MAX_TURN_IMAGES;
 
-/** 출력이 쪽마다 숫자 하나뿐이라 짧게 잡는다 */
-export const ORIENTATION_TIMEOUT_MS = 90_000;

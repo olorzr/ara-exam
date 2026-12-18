@@ -1,0 +1,214 @@
+// 클로드 Messages API 호출 — 서버 전용(학원 키). 공식 SDK(@anthropic-ai/sdk)로 부른다.
+//
+// 원본: ara-system `app/lib/ai/anthropic/client.ts`(2026-12-18). 원가 계산만 뺐다(관리자센터가 센다).
+//
+// 지켜야 할 것(지피티 쪽 openai.ts 와 같다)
+//   · 키·upstream 원문은 브라우저로도 로그로도 안 나간다 — 상태 코드·오류 종류만 남기고 AiErrorCode 로 좁힌다.
+//   · 도구 없음 — 프롬프트와 첨부 이미지만 읽고 정해진 JSON 모양(structured outputs)으로만 답한다.
+//   · 안전 문제로 거절하면 클로드 쪽이 다른 클로드 모델로 다시 답하게 한다(fallbacks 'default').
+//   · 실패해도 토큰을 썼으면 돌려준다 — 한도 계산에 넣어야 한다.
+//   · SDK 의 자동 재시도는 끈다(maxRetries 0) — 시한 안에서 한 번만.
+//   · 비스트리밍이다. SDK 는 시한이 없으면 출력 상한이 큰 요청(10분 넘게 걸릴 것)을 거절하는데, 클라이언트에
+//     시한(SDK_TIMEOUT_MS)을 주어 그 검사를 건너뛴다 — 출력 상한은 생각(adaptive) 몫까지 넉넉히(tasks.ts).
+//   · 출력 상한에 잘리면(max_tokens) context_exceeded — 지피티의 max_output_tokens 와 같은 뜻.
+
+import Anthropic from '@anthropic-ai/sdk';
+import type { AiErrorCode } from '../types';
+import {
+  CANCEL_GRACE_MS, estimateAbandonedUsage, isRecord, nonNeg,
+  type AiCallRequest, type AiCallResult, type TokenUsage,
+} from './callTypes';
+
+/** 거절 대신 클로드가 고른 다른 모델로 다시 답하게 하는 베타(fallbacks: 'default' 는 이 값이 필요하다) */
+const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
+/** SDK 시한 — 우리 signal 이 정하므로 그보다 길게. ⚠️ 빼면 SDK 가 큰 max_tokens 를 '스트리밍 필요' 로 거절한다 */
+const SDK_TIMEOUT_MS = 600_000;
+
+let cached: { key: string; client: Anthropic } | null = null;
+
+function clientFor(key: string, fetchImpl?: typeof fetch): Anthropic {
+  const options = { apiKey: key, maxRetries: 0, timeout: SDK_TIMEOUT_MS };
+  if (fetchImpl) return new Anthropic({ ...options, fetch: fetchImpl });
+  if (cached?.key !== key) cached = { key, client: new Anthropic(options) };
+  return cached.client;
+}
+
+/** 구조화 출력이 받지 않는 숫자·길이 제약 — 길이·개수는 화면의 파서가 그대로 본다 */
+const UNSUPPORTED_KEYS = new Set([
+  'minLength', 'maxLength', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf', 'minItems', 'maxItems',
+]);
+
+/**
+ * 보낼 스키마에서 클로드가 받지 않는 키워드만 뺀 사본.
+ * @param node - 스키마
+ * @returns 사본(뺀 상한은 description 으로 알린다)
+ */
+export function toClaudeSchema(node: unknown): Record<string, unknown> {
+  return strip(node) as Record<string, unknown>;
+}
+
+function strip(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(strip);
+  if (!isRecord(node)) return node;
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(node)) {
+    if (UNSUPPORTED_KEYS.has(key) && typeof value === 'number') continue;
+    out[key] = strip(value);
+  }
+  const hints: string[] = [];
+  if (typeof node.maxLength === 'number') hints.push(`${node.maxLength}자 이내`);
+  if (typeof node.maxItems === 'number') hints.push(`최대 ${node.maxItems}개`);
+  if (hints.length > 0) {
+    const hint = hints.join(', ');
+    out.description = typeof node.description === 'string' && node.description ? `${node.description} (${hint})` : hint;
+  }
+  return out;
+}
+
+const DATA_URL_RE = /^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/=]+)$/;
+
+type ImageMedia = 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
+type ImageBlock = { type: 'image'; source: { type: 'base64'; media_type: ImageMedia; data: string } };
+
+/**
+ * data URL → 이미지 블록.
+ * @param url - data URL(검증은 draft 라우트가 했다)
+ * @returns 블록, 모양이 다르면 null
+ */
+export function imageBlock(url: string): ImageBlock | null {
+  const hit = DATA_URL_RE.exec(url);
+  if (!hit) return null;
+  return { type: 'image', source: { type: 'base64', media_type: hit[1] as ImageMedia, data: hit[2] } };
+}
+
+/**
+ * Messages API 요청 본문.
+ * @param req - 호출 요청
+ * @returns SDK 에 넘길 본문
+ */
+export function claudeRequestBody(req: AiCallRequest) {
+  const images = (req.images ?? []).map(imageBlock).filter((b): b is ImageBlock => b !== null);
+  return {
+    model: req.model,
+    max_tokens: req.maxOutputTokens,
+    messages: [{ role: 'user' as const, content: [...images, { type: 'text' as const, text: req.prompt }] }],
+    output_config: { effort: req.effort, format: { type: 'json_schema' as const, schema: toClaudeSchema(req.schema) } },
+    betas: [FALLBACK_BETA],
+    fallbacks: 'default' as const,
+  };
+}
+
+/**
+ * Messages API 한 번. 키가 없으면 provider_unavailable.
+ * @param req - 호출 요청
+ * @returns 결과(실패해도 쓴 토큰이 있으면 usage)
+ */
+export async function callClaude(req: AiCallRequest): Promise<AiCallResult> {
+  const model = req.model;
+  const key = process.env.ANTHROPIC_API_KEY?.trim();
+  if (!key) {
+    console.error('[ai/claude] ANTHROPIC_API_KEY 가 없다');
+    return { ok: false, code: 'provider_unavailable', model, usage: null };
+  }
+  if (req.signal?.aborted) return { ok: false, code: 'cancelled', model, usage: null };
+  const timeout = AbortSignal.timeout(req.timeoutMs);
+  const startedAt = Date.now();
+  const signal = req.signal ? AbortSignal.any([req.signal, timeout]) : timeout;
+  try {
+    // 본문은 직접 읽는다 — 읽는 사이 끊기면 다 만든(청구된) 결과인지 가를 수 있게
+    const res = await clientFor(key, req.fetchImpl).beta.messages
+      .create(claudeRequestBody(req), { signal })
+      .asResponse();
+    const json: unknown = await res.json().catch(() => null);
+    const elapsed = Date.now() - startedAt;
+    if (req.signal?.aborted || timeout.aborted) {
+      const code = req.signal?.aborted ? 'cancelled' : 'timeout';
+      if (json === null) return abandoned(code, req, elapsed);
+      const done = readClaudeMessage(json, model);
+      // 다 받은 결과면 버리지 않는다. 실패 결과면 쓴 토큰은 남기고 까닭은 취소·시한으로(지피티 afterAbort 와 같다)
+      if (done.ok) return done;
+      return done.usage ? { ...done, code } : abandoned(code, req, elapsed);
+    }
+    if (json === null) return { ok: false, code: 'invalid_output', model, usage: estimateAbandonedUsage(req, elapsed) };
+    return readClaudeMessage(json, model);
+  } catch (error: unknown) {
+    if (req.signal?.aborted) {
+      const elapsed = Date.now() - startedAt;
+      if (elapsed < CANCEL_GRACE_MS) return { ok: false, code: 'cancelled', model, usage: null };
+      return abandoned('cancelled', req, elapsed);
+    }
+    if (timeout.aborted) return abandoned('timeout', req, Date.now() - startedAt);
+    if (error instanceof Anthropic.APIError && typeof error.status === 'number') {
+      return { ok: false, code: claudeErrorCode(error.status, error.type, error.message), model, usage: null };
+    }
+    console.error('[ai/claude] 요청 실패', error instanceof Error ? error.name : '');
+    return { ok: false, code: 'provider_unavailable', model, usage: null };
+  }
+}
+
+function abandoned(code: 'cancelled' | 'timeout', req: AiCallRequest, elapsedMs: number): AiCallResult {
+  return { ok: false, code, model: req.model, usage: estimateAbandonedUsage(req, elapsedMs) };
+}
+
+/** 크레딧이 모자라면 402 billing_error 말고도 400 'credit balance is too low' 로 알린다 */
+const LOW_CREDIT = /credit balance/i;
+/** 입력이 문맥 창을 넘으면 400 invalid_request_error 'prompt is too long' 으로 알린다 */
+const TOO_LONG = /prompt is too long|too many tokens|context window/i;
+
+/**
+ * HTTP 오류 → 우리 코드. 원문 메시지는 크레딧 부족·너무 긴 입력 판정에만 쓰고 어디에도 옮기지 않는다.
+ * @param status - HTTP 상태
+ * @param type - 오류 종류
+ * @param message - 원문(판정에만)
+ * @returns 오류 코드
+ */
+export function claudeErrorCode(status: number, type: string | null | undefined, message?: string): AiErrorCode {
+  const lowCredit = typeof message === 'string' && LOW_CREDIT.test(message);
+  console.error('[ai/claude] HTTP', status, type || '-', lowCredit ? 'low_credit' : '');
+  if (status === 401 || status === 403) return 'unauthorized';
+  if (status === 402 || type === 'billing_error' || lowCredit) return 'academy_credit_exhausted';
+  if (status === 413) return 'context_exceeded';
+  if (status === 400 && typeof message === 'string' && TOO_LONG.test(message)) return 'context_exceeded';
+  if (status === 400) return 'request_rejected';
+  return 'provider_unavailable';
+}
+
+/**
+ * 성공 응답 → 마지막 text 블록. 거절이면 request_rejected, 문맥 창·출력 상한을 넘쳤으면 context_exceeded,
+ * 그 밖의 미완성은 invalid_output — 그래도 쓴 토큰은 센다.
+ * @param json - 응답 본문
+ * @param requestedModel - 부른 모델
+ * @returns 결과(다른 모델이 답했으면 answeredModel)
+ */
+export function readClaudeMessage(json: unknown, requestedModel: string): AiCallResult {
+  const served = isRecord(json) && typeof json.model === 'string' && json.model ? json.model : requestedModel;
+  const answered = served !== requestedModel ? { answeredModel: served } : {};
+  const usage = readUsage(json);
+  const fail = (code: AiErrorCode): AiCallResult => ({ ok: false, code, model: requestedModel, ...answered, usage });
+  if (!isRecord(json)) return fail('invalid_output');
+  if (json.stop_reason === 'refusal') return fail('request_rejected');
+  if (json.stop_reason === 'model_context_window_exceeded' || json.stop_reason === 'max_tokens') return fail('context_exceeded');
+  if (json.stop_reason !== 'end_turn') return fail('invalid_output');
+  const blocks = Array.isArray(json.content) ? json.content : [];
+  let text = '';
+  for (const block of blocks) {
+    if (isRecord(block) && block.type === 'text' && typeof block.text === 'string') text = block.text;
+  }
+  if (!text.trim()) return fail('invalid_output');
+  return {
+    ok: true, text, model: requestedModel, ...answered,
+    usage: usage ?? { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 },
+  };
+}
+
+/** 클로드 usage 의 input_tokens 는 캐시를 뺀 값이다 — 지피티처럼 '캐시 포함 전체'로 맞춘다 */
+function readUsage(json: unknown): TokenUsage | null {
+  if (!isRecord(json) || !isRecord(json.usage)) return null;
+  const u = json.usage;
+  const cacheRead = nonNeg(u.cache_read_input_tokens);
+  return {
+    inputTokens: nonNeg(u.input_tokens) + nonNeg(u.cache_creation_input_tokens) + cacheRead,
+    cachedInputTokens: cacheRead,
+    outputTokens: nonNeg(u.output_tokens),
+  };
+}

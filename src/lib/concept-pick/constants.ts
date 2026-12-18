@@ -54,5 +54,3 @@ export const CONCEPT_PICK_CONTEXT_MAX = 60;
 /** 본문 길이 상한 — 넘으면 보내지 않고 사람에게 알린다 */
 export const CONCEPT_PICK_TEXT_LIMIT = 40_000;
 
-/** 묶음 하나는 짧아 기본 워치독으로 충분하다 */
-export const CONCEPT_PICK_TIMEOUT_MS = 120_000;

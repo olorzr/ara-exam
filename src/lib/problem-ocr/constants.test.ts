@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { MAX_TURN_IMAGES } from '@/lib/ai/codex/protocol';
+import { MAX_TURN_IMAGES } from '@/lib/ai/tasks';
 import {
   ANSWER_KEY_PAGES_PER_BATCH, OCR_BATCH_OVERLAP, OCR_PAGES_PER_BATCH,
 } from './constants';

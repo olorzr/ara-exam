@@ -1,8 +1,8 @@
 // AI 기능 활성화 여부 조회 — 화면이 AI UI 를 그릴지 판단하는 용도.
 //
 // 플래그는 서버 전용 env 라 클라이언트가 직접 못 읽는다.
-// **연결 상태·사용량은 여기서 다루지 않는다** — 그건 브라우저가 선생님 PC 의 codex 에
-// 직접 물어본다(서버는 AI 를 호출하지 않는다).
+// **사용량은 여기서 다루지 않는다** — AI 작업을 시작할 때마다 부르는 게이트라 가볍게 둔다.
+// 사용량은 `/api/ai/usage`(설정 화면), 한도 확인은 `/api/ai/draft` 가 호출마다 한다.
 
 import { NextRequest, NextResponse } from 'next/server';
 import { requireSession } from '@/lib/require-session';

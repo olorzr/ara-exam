@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { claudeErrorCode, readClaudeMessage, toClaudeSchema } from './anthropic';
+import { httpErrorCode, readResponse, requestBody } from './openai';
+
+describe('지피티 응답 읽기', () => {
+  it('완료면 마지막 output_text, 토큰은 캐시 포함', () => {
+    const json = {
+      status: 'completed',
+      output: [{ type: 'message', content: [{ type: 'output_text', text: '{"a":1}' }] }],
+      usage: { input_tokens: 10, output_tokens: 5, input_tokens_details: { cached_tokens: 3 } },
+    };
+    expect(readResponse(json, 'm')).toEqual({
+      ok: true, text: '{"a":1}', model: 'm', usage: { inputTokens: 10, cachedInputTokens: 3, outputTokens: 5 },
+    });
+  });
+
+  it('출력 상한에 잘리면 context_exceeded — 그래도 쓴 토큰은 센다', () => {
+    const r = readResponse({ status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, usage: { input_tokens: 1, output_tokens: 9 } }, 'm');
+    expect(r).toMatchObject({ ok: false, code: 'context_exceeded', usage: { outputTokens: 9 } });
+  });
+
+  it('크레딧 부족은 academy_credit_exhausted, 그 밖의 429 는 잠깐 안 됨', () => {
+    expect(httpErrorCode(429, { error: { code: 'insufficient_quota' } })).toBe('academy_credit_exhausted');
+    expect(httpErrorCode(429, { error: { code: 'rate_limit_exceeded' } })).toBe('provider_unavailable');
+    expect(httpErrorCode(401, {})).toBe('unauthorized');
+  });
+
+  it('요청은 store:false · strict 스키마 · 이미지 high', () => {
+    const body = requestBody({
+      model: 'm', prompt: 'p', schemaName: 'print_ocr', schema: { type: 'string', maxLength: 3 },
+      images: ['data:image/jpeg;base64,AA'], effort: 'high', maxOutputTokens: 10, timeoutMs: 1,
+    });
+    expect(body).toMatchObject({ store: false, reasoning: { effort: 'high' }, max_output_tokens: 10 });
+    expect(JSON.stringify(body)).toContain('"detail":"high"');
+    expect(JSON.stringify(body)).not.toContain('maxLength');
+  });
+});
+
+describe('클로드 응답 읽기', () => {
+  it('다른 모델이 답했으면 answeredModel 로 남긴다', () => {
+    const r = readClaudeMessage({
+      model: 'claude-other', stop_reason: 'end_turn', content: [{ type: 'text', text: '{}' }],
+      usage: { input_tokens: 4, cache_read_input_tokens: 2, cache_creation_input_tokens: 1, output_tokens: 3 },
+    }, 'claude-sonnet-5-5');
+    expect(r).toEqual({
+      ok: true, text: '{}', model: 'claude-sonnet-5-5', answeredModel: 'claude-other',
+      usage: { inputTokens: 7, cachedInputTokens: 2, outputTokens: 3 },
+    });
+  });
+
+  it('거절은 request_rejected, 잘림은 invalid_output', () => {
+    expect(readClaudeMessage({ stop_reason: 'refusal', content: [] }, 'm')).toMatchObject({ ok: false, code: 'request_rejected' });
+    expect(readClaudeMessage({ stop_reason: 'max_tokens', content: [] }, 'm')).toMatchObject({ ok: false, code: 'context_exceeded' });
+  });
+
+  it('크레딧 부족은 400 글로도 온다', () => {
+    expect(claudeErrorCode(400, 'invalid_request_error', 'Your credit balance is too low')).toBe('academy_credit_exhausted');
+    expect(claudeErrorCode(400, 'invalid_request_error', 'bad')).toBe('request_rejected');
+  });
+
+  it('입력이 문맥 창을 넘는 400 은 context_exceeded(프로그램 문제가 아니라 줄여서 다시)', () => {
+    expect(claudeErrorCode(400, 'invalid_request_error', 'prompt is too long: 1200000 tokens > 1000000 maximum'))
+      .toBe('context_exceeded');
+  });
+
+  it('스키마의 숫자 제약은 빼고 설명으로 알린다', () => {
+    expect(toClaudeSchema({ type: 'array', maxItems: 5, items: { type: 'string', maxLength: 9 } })).toEqual({
+      type: 'array', description: '최대 5개', items: { type: 'string', description: '9자 이내' },
+    });
+  });
+});

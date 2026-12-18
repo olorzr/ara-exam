@@ -79,14 +79,14 @@ src/
 
 ### lib/print-words (학교 프린트 단어 등록)
 - 역할: 읽어 둔 프린트 본문에서 **'단어 — 뜻' 으로 인쇄된 어휘**를 뽑아 그 프린트의 카테고리에 단어로 등록한다. 프린트 읽기와 **별개의 텍스트 한 턴**이다(목록의 '단어 등록' 버튼으로도 돌아야 하고, OCR 의 쪽 배치 병합을 건드리지 않는다)
-- 의존: `lib/ai/codex`, `lib/concept-pick`(`htmlToPlainText`), `lib/words-save`(`ensureCategoryId`·`insertWordsToCategory`), `lib/problem-ocr/batch-run`(`FATAL_CODES`)
+- 의존: `lib/ai`(`requestDraft`), `lib/concept-pick`(`htmlToPlainText`), `lib/words-save`(`ensureCategoryId`·`insertWordsToCategory`), `lib/problem-ocr/batch-run`(`FATAL_CODES`)
 - ⚠️ **`lib/print-scan` 을 값으로 import 하지 않는다.** 카테고리와 영수증 저장 함수를 호출자가 주입한다 — 안 그러면 `print-scan/index → run → print-words → print-scan/save` 순환이 되고 `__checks/import-cycles.test.ts` 가 잡는다(2026-09-11 장애와 같은 모양)
 - ⚠️ `registerBundleWords` 는 **절대 던지지 않는다.** 시험지는 이미 저장돼 있어, 던지면 `runBundle` 의 catch 가 멀쩡한 묶음을 '실패' 로 되돌린다. 무슨 일이 있었는지는 `words_meta` 영수증과 `onWarnings` 로만 말한다
 - 주요 파일: `src/lib/print-words/{constants,schema,prompt,parse,run,register,summary}.ts`, `src/hooks/usePrintWordsRegister.ts`
 
 ### lib/print-qa (학교 프린트 문답 시험지 + 모범답안)
 - 역할: 읽어 둔 프린트 본문(`ocr_html`)을 **물음·답으로 가르고**(AI 한 턴), 답이 없거나 학생 필기뿐인 문항에 **모범답안**을 만든다(AI 또 한 턴). 결과로 **문제지 · 교사용(문제 밑에 답) · 답지** 세 인쇄물을 뽑는다
-- 의존: `lib/ai/codex`, `lib/concept-pick`(`htmlToPlainText`·`fold`), `lib/passage-quiz`(`QuizReferenceText`·`splitPassageBlocks`), `lib/quiz-references`(화면이 자료를 찾아 넘긴다)
+- 의존: `lib/ai`(`requestDraft`), `lib/concept-pick`(`htmlToPlainText`·`fold`), `lib/passage-quiz`(`QuizReferenceText`·`splitPassageBlocks`), `lib/quiz-references`(화면이 자료를 찾아 넘긴다)
 - ⚠️ **`lib/print-scan` 을 값으로 import 하지 않는다**(타입만). 그 배럴이 `run.ts` 를 다시 내보내 순환이 된다 — 저장은 훅(`usePrintQa` → `usePrintQaPersist`)이 `print-scan/save` 의 `updateBundle` 로 한다(`print-words` 와 같은 규약)
 - ⚠️ 문답 저장은 **읽어 온 `updated_at` 이 그대로일 때만** 고친다(`updateBundle(…, { expectUpdatedAt })`). 충돌·지워짐이면 화면 값을 그대로 두고 `saveFailure` 로 알린다 — 어느 쪽을 버릴지는 사람이 확인창으로 고른다(2026-10-16)
 - ⚠️ 두 턴의 **성질이 다르다**: 나누기는 *옮겨 적기*라 프린트 읽기와 같은 모델·노력(`PRINT_OCR_*_PREFERENCE`)을 쓰고, 모범답안은 *글짓기*라 선생님이 고른 모델을 그대로 쓴다
@@ -195,20 +195,24 @@ src/
 
 ### 모듈
 
-## lib/ai (+ lib/ai/codex)
-- 역할: 선생님 PC 의 코덱스 브릿지와 통신. **서버는 AI 를 호출하지 않는다**
-- 의존: 없음(순수 프로토콜) — 원본은 ara-system `app/lib/ai/`
-- 주요 파일: codex/protocol.ts, codex/localClient.ts, codex/generateDraft.ts, errors.ts, flags.ts,
-  ocrPref.ts(읽기 턴의 모델·노력 고르기)
-- **읽기 턴은 모델·노력을 명시한다**(`resolveOcrPref`). 아무것도 안 보내면 선생님 PC 의
-  `config.toml` 기본값(대개 낮은 노력)으로 도는데, 시험지 전사는 한 글자만 틀려도 틀린 시험지다.
-  ⚠️ **모델 id 를 노력과 함께** 보내야 한다 — `sanitizeOverride` 가 모델의 지원 목록으로
-  노력을 검증하므로, 모델이 없으면 노력을 통째로 버린다. 선생님이 고른 값은 늘 이긴다
-- 환경 판정: setupOs.ts(윈도우/맥 · Safari 여부), winInstaller.ts·macInstaller.ts(설치 주소·명령 조립).
-  ⚠️ **Safari 는 https 문서에서 로컬 연결을 막아 쓸 수 없다** — 맥은 Chrome 필수
-- 설치 안내: components/ai/AiSetupGuide(탭) → AiSetupSteps{Windows,Mac}. 설치 파일·스크립트는
-  전부 ara-system 호스팅이고 이 앱은 링크·명령 문자열만 만든다
-  (윈도우 `ara-ai.cmd` 하나 / 맥 `install-mac.sh` 한 줄. 윈도우는 켤 때마다 스스로 갱신된다)
+## lib/ai (+ lib/ai/server)
+- 역할: AI 한 턴. **이 앱 서버가 학원 키로** OpenAI·Anthropic 을 부른다(2026-12-18 — 그 전엔 선생님 PC 의
+  코덱스 브릿지였다. 설치 프로그램·로컬 포트·모델 고르기는 전부 걷었다)
+- 흐름: 화면 → `draftClient.requestDraft({ task, prompt, images })` → `POST /api/ai/draft` →
+  `server/draftRequest`(입력 검사) → 기능 스위치 → `server/usageIntake.checkUsage`(관리자센터 한도 — 기능 이름·모델을 싣는다, 못 닿으면 거절) →
+  `server/openai` 또는 `server/anthropic` → `after()` 로 `recordUsage`
+- 주요 파일: tasks.ts(작업 이름·기능 스위치·시간 상한 — 브라우저도 쓴다), server/tasks.ts(작업마다 회사·모델·노력·
+  출력 상한·스키마 — 서버 전용), server/openai.ts·anthropic.ts(호출·오류 코드 좁히기), server/usageIntake.ts,
+  draftClient.ts, errors.ts(선생님 글), flags.ts
+- **모델은 서버 표가 정한다** — 전사·옮겨 적기(읽기·이어 읽기·방향·문답 가르기·단어)는 GPT, 해설·문항 쓰기
+  (모범답안·O,X·빈칸 추천)는 클로드. 관리자센터 `app/lib/ai/examFeatures.ts` 의 회사 표와 같아야 한다
+  (server/tasks.test 가 그 파일을 읽어 대조한다 — 한쪽만 바꾸면 한도가 엉뚱한 회사로 깎인다)
+- 한도·기록·단가·알림은 관리자센터가 맡는다(`/api/integrations/ai-usage`, 공유 비밀 `ARA_SYSTEM_INTAKE_SECRET`) —
+  선생님 한도(50%)는 두 시스템이 함께 쓴다
+- 사용량 화면: components/ai/AiUsageCard → `GET /api/ai/usage` (`/settings/ai` '학원 AI')
+- 시한: 라우트 `maxDuration` 800초(Vercel Pro + Fluid compute — 루트 `vercel.json` 의 `fluid: true`), 작업별 시한은
+  `tasks.ts` 의 `AI_TASK_TIMEOUT_MS`(프린트 3쪽 읽기 450초 — 예전 코덱스 예산과 같다). 브라우저는 `any-signal.ts` 로
+  취소·시한 신호를 잇는다(AbortSignal.any 가 없는 사파리 16)
 
 ## lib/pdf
 - 역할: PDF → 캔버스 → JPEG data URL. 썸네일. 글자 레이어 읽기
@@ -261,15 +265,15 @@ src/
 - 기출과 **다른 점**: 겹쳐 읽지 않는다(평문은 병합할 수 없다), 정답표·크롭이 없다,
   프롬프트가 `BODY_FORMAT_RULES` 를 쓰지 않는다(개념지 정화기가 figure·data-box 를 지운다),
   **1단 쪽을 위·아래로 가른다**(기출은 크롭 좌표 때문에 못 한다)
-- **본문 읽기 턴만 꼼꼼한 모델·노력으로 부른다**(`ocrPref` → `read-bundle`). 쪽 방향 판정과
-  단어 등록은 선생님 선택(`pref`) 그대로다 — 하나는 각도만 묻고 하나는 이미 읽은 글자만 다룬다
+- **본문 읽기 턴만 높은 노력으로 부른다**(서버 표 `print_ocr` high). 쪽 방향 판정(`page_orientation`)은
+  low, 단어 등록(`print_words`)은 medium — 하나는 각도만 묻고 하나는 이미 읽은 글자만 다룬다
 - **PDF 글자 레이어가 있으면 참고 텍스트로 함께 보낸다**(`ocr_meta.textSource`). 스캔본은
   'none' 이 정상이고, 아래아한글로 만든 프린트에서만 값이 붙는다. ⚠️ 규칙은 기출 것과 **따로**다 —
   프린트에는 "줄 나눔은 참고 텍스트를 믿지 않는다" 가 더 필요하다(산문 줄바꿈이 그대로 들어온다)
 
 ## lib/concept-pick (AI 추천 빈칸)
 - 역할: 개념지 본문에서 빈칸으로 낼 용어를 골라 온다. 개념지·프린트 시험지 **양쪽**의 편집기에서 쓴다
-- 의존: lib/ai(generateDraft)
+- 의존: lib/ai(requestDraft)
 - 주요 파일: plain-text.ts(HTML→평문 — 표·제목·목록의 구조를 기호로 남긴다),
   chunk.ts(평문을 묶음으로 — **줄 경계로만** 자른다), prompt.ts,
   schema.ts, parse.ts, run.ts, fold.ts(대조용 접기),
@@ -287,7 +291,7 @@ src/
 ## lib/passage-quiz (O,X·단답형)
 - 역할: 지문(문학·비문학)과 **참고자료**를 받아 O,X 문항과 단답형 문항을 만든다.
   만든 것은 **저장하지 않는다**
-- 의존: lib/ai(generateDraft·wrapUntrustedData), lib/concept-pick/fold(대조용 접기)
+- 의존: lib/ai(requestDraft·wrapUntrustedData), lib/concept-pick/fold(대조용 접기)
   ⚠️ `@/lib/concept-pick` **배럴을 쓰지 않는다** — 그쪽이 run.ts 를 재수출해 순환이 생긴다. 파일 경로로 가져온다
 - 주요 파일: constants.ts, schema.ts, prompt.ts, parse.ts(근거·답 대조), notice.ts,
   items.ts(화면용 목록·번호 매기기), draft.ts(입력값 검사), reference.ts(참고자료 자르기·이름 유일화),
@@ -347,7 +351,7 @@ src/
 
 ## lib/page-orientation (쪽 방향 판정)
 - 역할: 스캔한 쪽이 뒤집혔는지 AI 에게 먼저 묻고, 바로 세울 각도를 돌려준다
-- 의존: lib/ai(generateDraft), lib/pdf(renderPdfPage·encodeAt)
+- 의존: lib/ai(requestDraft), lib/pdf(renderPdfPage·encodeAt)
 - 주요 파일: chunk.ts(8쪽씩 나누기), prompt.ts, schema.ts, parse.ts(fail-open), run.ts
 - 쓰는 곳: lib/print-scan 뿐이다. 기출(problem-ocr)은 **아직 안 돌린다** — 모델이 준 좌표로
   그림·문항을 잘라내므로 이미지를 돌리면 크롭 좌표계까지 같이 돌려야 한다

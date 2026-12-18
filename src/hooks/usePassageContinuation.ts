@@ -4,8 +4,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { toast } from 'sonner';
 import { aiErrorMessage } from '@/lib/ai/errors';
 import { isAiError } from '@/lib/ai/types';
-import { getCodexModelPref } from '@/lib/ai/localModelPref';
-import { getCodexPort } from '@/lib/ai/localPort';
 import { signProblemFile } from '@/lib/problem-bank/storage';
 import { readPassageContinuation } from '@/lib/problem-ocr/continue-passage';
 import type { OcrSourceMeta } from '@/lib/problem-ocr/prompt';
@@ -16,7 +14,7 @@ import { ocrStillEnabled } from '@/lib/ai/still-enabled';
  * 검수 화면에서 지문의 **뒷부분만** 다음 쪽에서 다시 읽어 오는 훅.
  *
  * 이미 아카이브에 들어간 지문이 잘려 있을 때, 시험지를 통째로 다시 읽지 않고
- * 그 쪽 한 장만 보낸다(ChatGPT 1회).
+ * 그 쪽 한 장만 보낸다(AI 1회).
  *
  * ⚠️ 읽어 온 글을 **저장하지 않는다.** 편집기에 이어 붙여 보여 주고 저장은 사람이 누른다.
  *
@@ -124,8 +122,6 @@ export function usePassageContinuation(source: ProblemSource | null) {
         meta: toOcrMeta(source),
         page,
         soFarHtml,
-        port: getCodexPort(),
-        pref: getCodexModelPref(),
         signal,
       });
       // 끊은 뒤에 결과가 도착할 수 있다 — 끊었다고 해 놓고 글이 본문에 붙으면 안 된다

@@ -150,9 +150,9 @@ function PassageQuizWorkspace() {
           <CardContent className="py-8 text-center text-sm text-gray-500">
             아직 열리지 않은 기능이에요.{' '}
             <a href="/settings/ai" className="text-primary underline underline-offset-2">
-              AI 연결 설정
+              학원 AI
             </a>
-            에서 상태를 확인해 주세요.
+            화면에서 상태를 확인해 주세요.
           </CardContent>
         </Card>
       ) : view === 'edit' ? (

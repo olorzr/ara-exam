@@ -77,8 +77,28 @@
     (`AiFeature` 타입 · `isFeatureEnabled` · 이 라우트의 OFF·응답 · `useAiEnabled` 의 타입과 OFF ·
     `ocrStillEnabled` 호출부). 하나라도 빠지면 그 키가 undefined 가 되어 '꺼짐'과 '아직 모름'이 섞인다
 - 에러: 401 `{ ok: false, reason: 'unauthorized' }`
-- 비고: **연결 상태·사용량은 여기서 다루지 않는다.** 그건 브라우저가 선생님 PC 의
-  코덱스 브릿지에 직접 물어본다(서버는 AI 를 호출하지 않는다).
+- 비고: AI 를 시작할 때마다 불리므로 가볍게 둔다 — 사용량은 `GET /api/ai/usage`.
+
+## POST /api/ai/draft
+- 설명: AI 한 턴. 서버가 학원 키로 OpenAI·Anthropic 을 부르고 JSON 글을 돌려준다(2026-12-18 — 예전엔 선생님 PC 의 코덱스 브릿지)
+- 인증: `Authorization: Bearer <supabase access_token>` (도메인 검사 포함)
+- Body: `{ task: AiTask, prompt: string, images?: string[] }`
+  - `task`: `print_ocr` · `passage_continue` · `page_orientation` · `print_qa_split` · `print_words` ·
+    `print_qa_answers` · `passage_quiz` · `concept_pick` — 모델·노력·출력 스키마·시간 상한은 서버 표(`src/lib/ai/server/tasks.ts`)가 정한다(브라우저는 고르지 못한다)
+  - `images`: 그림 작업만. `data:image/(jpeg|png|webp);base64,…` 최대 8장, 장당 170만 자, 본문 전체 440만 자(Vercel 4.5MB)
+- 흐름: 기능 스위치(`AI_TASK_GATE`) → 관리자센터 한도 확인(`check` — 기능 이름·모델을 싣는다, 비상 스위치면 `feature_disabled`) → 호출 → 응답 뒤(`after`) 사용량 기록(`record` — 멱등이 아니라 503 `provider_unavailable` 일 때만 한 번 다시 보낸다)
+- Response: `{ raw: string, model: string }` (`model` 은 실제로 답한 모델)
+- 에러: `{ error: AiErrorCode, message?: string }` — 401 로그인 · 403 `feature_disabled`/`access_denied` · 400 `invalid_request` ·
+  413 `context_exceeded` · 429 `usage_limit_exceeded`(message = 다음 충전 안내) · 402 `academy_credit_exhausted` · 504 `timeout` ·
+  499 `cancelled` · 502 `unauthorized`(학원 키 문제)·`request_rejected` · 503 `provider_unavailable`(관리자센터 못 닿음 포함)
+- 비고: 키·제공사 원문 오류는 브라우저에 안 나간다(코드로 좁힌다). 함수 상한 `maxDuration` 800초(Vercel Pro + Fluid, `vercel.json`) — 프린트 읽기·문답 나누기는 450초까지 기다린다. 출력 상한(생각 몫 포함)에 잘리면 413 `context_exceeded`
+
+## GET /api/ai/usage
+- 설명: 이 선생님의 이번 달 AI 사용량(관리자센터 `status` 를 그대로 옮김) — '학원 AI' 화면용
+- 인증: 위와 같다
+- Response: `{ counted: boolean, providers: { provider: 'openai' | 'claude', percent: number, blocked: boolean, resetsOn: string | null }[] }`
+  (관리자센터 `status` 를 좁힌 것 — 원장은 `counted: false`)
+- 에러: 404 기능 꺼짐 · 503 관리자센터 못 닿음
 
 ## POST /api/sync-to-grades
 - 설명: 만들어진 단어 시험지를 ara-system(학원 관리 시스템) 성적에 **회차로 자동 등록**한다.

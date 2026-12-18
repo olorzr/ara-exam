@@ -79,7 +79,7 @@ export default function BundleForm({
           <span className="font-medium text-gray-900">단어 목록도 등록</span>
           <span className="mt-0.5 block text-xs text-gray-500">
             프린트에 &apos;단어 — 뜻&apos; 으로 적힌 어휘를 이 프린트의 단어로 등록해요.
-            뜻이 안 적힌 단어는 등록하지 않고 따로 알려 드려요. 읽기가 끝난 뒤 ChatGPT 를 한 번 더 씁니다.
+            뜻이 안 적힌 단어는 등록하지 않고 따로 알려 드려요. 읽기가 끝난 뒤 AI 를 한 번 더 씁니다.
           </span>
         </span>
       </label>

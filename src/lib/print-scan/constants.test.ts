@@ -1,9 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { MAX_TURN_IMAGES } from '@/lib/ai/codex/protocol';
+import { MAX_TURN_IMAGES } from '@/lib/ai/tasks';
 import { OCR_SPLIT_COLUMNS } from '@/lib/problem-ocr/constants';
 import {
-  PRINT_BATCH_OVERLAP, PRINT_IMAGES_PER_PAGE_MAX, PRINT_OCR_EFFORT_PREFERENCE,
-  PRINT_OCR_MODEL_PREFERENCE, PRINT_PAGES_PER_BATCH, PRINT_SPLIT_COLUMN_ROWS, PRINT_SPLIT_ROWS,
+  PRINT_BATCH_OVERLAP, PRINT_IMAGES_PER_PAGE_MAX, PRINT_PAGES_PER_BATCH, PRINT_SPLIT_COLUMN_ROWS, PRINT_SPLIT_ROWS,
 } from './constants';
 
 /**
@@ -21,13 +20,6 @@ describe('학교 프린트 읽기 정책값', () => {
   it('쪽당 장수는 가르기 설정과 맞물린다 — 단까지 가르면 한 쪽이 넷이다', () => {
     expect(PRINT_IMAGES_PER_PAGE_MAX).toBe(PRINT_SPLIT_COLUMN_ROWS ? 4 : 2);
     expect(PRINT_SPLIT_ROWS || PRINT_SPLIT_COLUMN_ROWS).toBe(true);
-  });
-
-  it('본문 읽기는 계정 기본 모델·낮은 노력으로 두지 않는다 — 그게 전사가 엉망이던 원인이다', () => {
-    expect(PRINT_OCR_MODEL_PREFERENCE.length).toBeGreaterThan(0);
-    expect(PRINT_OCR_EFFORT_PREFERENCE[0]).not.toBe('low');
-    expect(PRINT_OCR_EFFORT_PREFERENCE[0]).not.toBe('minimal');
-    expect(PRINT_OCR_EFFORT_PREFERENCE[0]).not.toBe('none');
   });
 
   it('겹치지 않는다 — 평문은 지문처럼 합칠 수 없어 겹치면 같은 글이 두 번 들어간다', () => {

@@ -1,17 +1,14 @@
 'use client';
 
-import { generateDraft } from '@/lib/ai/codex/generateDraft';
+import { requestDraft } from '@/lib/ai/draftClient';
 import { AiError, isAiError } from '@/lib/ai/types';
 import { encodeAt } from '@/lib/pdf/pdfBudget';
 import type { OpenPdf } from '@/lib/pdf/pdfPages';
 import { renderPdfPage, type PageRotation } from '@/lib/pdf/pdfRenderer';
-import {
-  ORIENTATION_JPEG_QUALITY, ORIENTATION_MAX_SIDE, ORIENTATION_TIMEOUT_MS,
-} from './constants';
+import { ORIENTATION_JPEG_QUALITY, ORIENTATION_MAX_SIDE } from './constants';
 import { chunkPages } from './chunk';
 import { parseOrientation } from './parse';
 import { buildOrientationPrompt } from './prompt';
-import { ORIENTATION_SCHEMA } from './schema';
 
 /**
  * 스캔한 쪽들의 방향을 미리 확인한다 (브라우저 전용).
@@ -32,8 +29,6 @@ export interface PageOrientation {
 }
 
 export interface OrientationEnv {
-  port: number;
-  pref: { model: string | null; effort: string | null };
   signal?: AbortSignal;
   /** 진행률 (done, total) — 쪽 단위 */
   onProgress?: (done: number, total: number) => void;
@@ -91,15 +86,11 @@ export async function probePageOrientation(
 
     try {
       if (env.signal?.aborted) throw new AiError('cancelled');
-      const raw = await generateDraft({
-        port: env.port,
+      const raw = await requestDraft({
+        task: 'page_orientation',
         prompt: buildOrientationPrompt(asked.length),
-        outputSchema: ORIENTATION_SCHEMA,
-        model: env.pref.model,
-        effort: env.pref.effort,
         images,
         signal: env.signal,
-        timeoutMs: ORIENTATION_TIMEOUT_MS,
       });
 
       const judged = parseOrientation(raw, asked.length);

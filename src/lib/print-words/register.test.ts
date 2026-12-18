@@ -26,8 +26,6 @@ describe('registerBundleWords — 영수증 저장 실패', () => {
       html: '<p>본문</p>',
       category: {} as never,
       persist: async () => { throw new Error('이 프린트를 찾지 못했어요.'); },
-      port: 8899,
-      pref: { model: null, effort: null },
       onWarnings,
     });
 

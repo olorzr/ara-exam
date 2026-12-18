@@ -15,9 +15,6 @@ export const PRINT_MEANING_MAX = 300;
  */
 export const PRINT_WORDS_TEXT_LIMIT = 40_000;
 
-/** 이미지가 없고 출력도 짧아 기본 워치독으로 충분하다 */
-export const PRINT_WORDS_TIMEOUT_MS = 120_000;
-
 /** 영수증에 남길 경고 수 상한 — 안 걸면 words_meta 가 끝없이 커진다 */
 export const PRINT_WORDS_MAX_WARNINGS = 20;
 

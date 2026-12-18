@@ -67,7 +67,7 @@ export default function AiPickSection(props: AiPickSectionProps) {
       <p className="mt-1.5 text-xs text-gray-400">
         선생님이 개념지에 뚫어 둔 기준(설명 100자에 5개, 표의 내용 칸과 &apos;답:&apos; 문장)으로 골라요.
         긴 본문은 나눠서 차례로 마킹하니 멈추면 거기까지는 남아요.{' '}
-        <Link href="/settings/ai" className="underline underline-offset-2">AI 연결</Link>
+        <Link href="/settings/ai" className="underline underline-offset-2">학원 AI 사용량</Link>
       </p>
 
       {pick.applied.length > 0 && (

@@ -30,12 +30,6 @@ export const PASSAGE_QUIZ_EVIDENCE_MAX = 200;
 /** 지문 길이 상한 — 넘으면 보내지 않고 먼저 사람에게 알린다 */
 export const PASSAGE_QUIZ_TEXT_LIMIT = 40_000;
 
-/**
- * 이미지가 없어 왕복이 한 번이지만, 참고자료를 함께 실으면 읽을 글이 몇 배가 된다.
- * 기본 워치독(120초)으로는 긴 참고자료에서 아깝게 끊긴다.
- */
-export const PASSAGE_QUIZ_TIMEOUT_MS = 180_000;
-
 /** 인쇄 블록 하나에 담을 지문 줄 수 상한 — 한 문단이 길면 여기서 쪼갠다 */
 export const PASSAGE_BLOCK_MAX_LINES = 12;
 

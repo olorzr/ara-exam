@@ -1,0 +1,51 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const authFetch = vi.fn();
+vi.mock('@/lib/auth-fetch', () => ({ authFetch: (...args: unknown[]) => authFetch(...args) }));
+
+const { requestDraft, requestDraftWithModel } = await import('./draftClient');
+const { AiError } = await import('./types');
+
+const json = (status: number, body: unknown) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
+
+describe('requestDraft', () => {
+  beforeEach(() => authFetch.mockReset());
+
+  it('작업·프롬프트·이미지만 보내고 원문과 모델을 받는다', async () => {
+    authFetch.mockResolvedValue(json(200, { raw: '{"a":1}', model: 'gpt-6.1-terra' }));
+    expect(await requestDraftWithModel({ task: 'print_ocr', prompt: 'p', images: ['data:image/jpeg;base64,AA'] }))
+      .toEqual({ raw: '{"a":1}', model: 'gpt-6.1-terra' });
+    const [url, init] = authFetch.mock.calls[0];
+    expect(url).toBe('/api/ai/draft');
+    expect(JSON.parse(init.body)).toEqual({ task: 'print_ocr', prompt: 'p', images: ['data:image/jpeg;base64,AA'] });
+  });
+
+  it('서버의 오류 코드·한도 안내를 그대로 올린다', async () => {
+    authFetch.mockResolvedValue(json(429, { error: 'usage_limit_exceeded', message: '1월 1일에 다시 열려요' }));
+    const err = await requestDraft({ task: 'passage_quiz', prompt: 'p' }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AiError);
+    expect(err).toMatchObject({ code: 'usage_limit_exceeded', message: '1월 1일에 다시 열려요' });
+  });
+
+  it('모르는 코드는 provider_unavailable, 로그인 만료는 login_expired', async () => {
+    authFetch.mockResolvedValue(json(500, { error: 'boom' }));
+    await expect(requestDraft({ task: 'concept_pick', prompt: 'p' })).rejects.toMatchObject({ code: 'provider_unavailable' });
+    authFetch.mockResolvedValue(json(401, {}));
+    await expect(requestDraft({ task: 'concept_pick', prompt: 'p' })).rejects.toMatchObject({ code: 'login_expired' });
+  });
+
+  it('Vercel 이 직접 답한 413·504(우리 코드 없음)는 너무 큼·시간 초과로 읽는다', async () => {
+    const text = (status: number) => ({ ok: false, status, json: async () => { throw new SyntaxError('not json'); } });
+    authFetch.mockResolvedValue(text(413));
+    await expect(requestDraft({ task: 'print_ocr', prompt: 'p' })).rejects.toMatchObject({ code: 'context_exceeded' });
+    authFetch.mockResolvedValue(text(504));
+    await expect(requestDraft({ task: 'print_ocr', prompt: 'p' })).rejects.toMatchObject({ code: 'timeout' });
+  });
+
+  it('이미 취소됐으면 보내지 않는다', async () => {
+    const c = new AbortController();
+    c.abort();
+    await expect(requestDraft({ task: 'concept_pick', prompt: 'p', signal: c.signal })).rejects.toMatchObject({ code: 'cancelled' });
+    expect(authFetch).not.toHaveBeenCalled();
+  });
+});

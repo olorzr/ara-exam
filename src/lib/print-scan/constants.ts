@@ -9,23 +9,6 @@
 export const PRINT_PAGES_PER_BATCH = 3;
 
 /**
- * 본문 읽기 턴이 **선호하는 모델** — 목록(`model/list`)에 있는 첫 id 를 쓴다.
- *
- * 선생님이 설정에서 고른 모델이 있으면 그것이 이긴다. 목록에 하나도 없으면 계정 기본 모델로
- * 물러선다(`resolveOcrPref`). ⚠️ 모델 id 를 코드에 박지 않는다는 규약의 **의도된 예외**다 —
- * 요구가 아니라 선호이고, 매번 실재를 확인한다.
- */
-export const PRINT_OCR_MODEL_PREFERENCE: readonly string[] = ['gpt-5.6-terra'];
-
-/**
- * 본문 읽기 턴의 **추론 노력** 선호 순서. 그 모델이 지원하는 첫 값을 쓴다.
- *
- * 낮은 노력으로 읽으면 낱말이 바뀌거나 행이 빠진 채 그럴듯한 결과가 돌아온다 —
- * 시험지는 한 글자만 틀려도 틀린 시험지다. 대가는 turn 이 길어지는 것뿐이다.
- */
-export const PRINT_OCR_EFFORT_PREFERENCE: readonly string[] = ['high', 'medium'];
-
-/**
  * 앞 묶음과 겹칠 쪽 수 — **0 이다. 1 로 올리지 말 것.**
  *
  * 기출은 쪽 경계를 넘는 '지문' 을 온전히 보려고 한 쪽을 겹쳐 읽고, 겹쳐 읽은 결과를

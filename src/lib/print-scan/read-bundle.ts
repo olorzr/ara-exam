@@ -1,25 +1,22 @@
 'use client';
 
-import { generateDraft } from '@/lib/ai/codex/generateDraft';
+import { requestDraftWithModel } from '@/lib/ai/draftClient';
 import { AiError } from '@/lib/ai/types';
 import type { PageOrientation } from '@/lib/page-orientation';
 import { DEGRADED_WARN_STEP } from '@/lib/pdf/pdfBudget';
 import { renderPagesToImages, type OpenPdf } from '@/lib/pdf/pdfPages';
 import { planPageBatches } from '@/lib/problem-ocr/batch-plan';
 import { representativeFailure, runOcrBatches } from '@/lib/problem-ocr/batch-run';
-import { OCR_SPLIT_COLUMNS, ocrTurnBudgetMs } from '@/lib/problem-ocr/constants';
+import { OCR_SPLIT_COLUMNS } from '@/lib/problem-ocr/constants';
 import { collectPageTexts, textSourceOf, type PageText } from '@/lib/problem-ocr/page-text';
 import { warningText } from '@/lib/problem-ocr/warnings';
 import type { PrintBundle, PrintOcrMeta } from '@/types/print-scan';
-import {
-  PRINT_BATCH_OVERLAP, PRINT_MAX_MERGED_WARNINGS, PRINT_PAGES_PER_BATCH,
-  PRINT_SPLIT_COLUMN_ROWS, PRINT_SPLIT_ROWS,
-} from './constants';
+import { PRINT_BATCH_OVERLAP, PRINT_MAX_MERGED_WARNINGS, PRINT_PAGES_PER_BATCH, PRINT_SPLIT_COLUMN_ROWS, PRINT_SPLIT_ROWS } from './constants';
 import { finalizePrintHtml, joinPageHtml, parsePrintOcrDraft } from './parse';
 import { buildPrintOcrPrompt } from './prompt';
 import { degradedPagesWarning } from './quality';
 import type { PrintRunEnv } from './run-env';
-import { PRINT_OCR_SCHEMA, type PrintOcrDraft } from './schema';
+import { type PrintOcrDraft } from './schema';
 
 /**
  * 묶음(= 프린트 한 장)의 쪽을 읽어 본문 HTML 을 만든다 (브라우저 전용, 저장은 하지 않는다).
@@ -47,9 +44,8 @@ export async function readBundle(
     size: PRINT_PAGES_PER_BATCH,
     overlap: PRINT_BATCH_OVERLAP,
   });
-  // 본문 읽기는 **해석이 끝난 모델·노력**으로 부른다(없으면 선생님 선택 그대로).
-  // ⚠️ 방향 판정은 이 값을 쓰지 않는다 — 작은 이미지로 각도만 묻는 싼 단계다
-  const turnPref = env.ocrPref ?? env.pref;
+  // 실제로 답한 모델 — 모델·노력은 서버 작업표가 정한다(기록에는 마지막으로 답한 모델을 남긴다)
+  let answeredModel: string | null = null;
   // 화질을 낮춰 보낸 쪽(과 그 정도)·글자 레이어를 쓴 쪽. **Map/Set 인 까닭**: 실패한 묶음은
   // 쪽을 쪼개 다시 렌더하므로 같은 쪽이 두 번 온다 — 그때 **더 나쁜 쪽**을 남긴다
   const degraded = new Map<number, number>();
@@ -80,18 +76,15 @@ export async function readBundle(
       // 스캔본에는 없는 게 정상이라, 없다고 읽기를 멈추지 않는다
       const pageTexts: PageText[] = await collectPageTexts(doc, pages);
       for (const t of pageTexts) withText.add(t.page);
-      const raw = await generateDraft({
-        port: env.port,
+      const { raw, model } = await requestDraftWithModel({
+        task: 'print_ocr',
         prompt: buildPrintOcrPrompt({
           bundle, pages, rendered, pageTexts, batch: { index, total },
         }),
-        outputSchema: PRINT_OCR_SCHEMA,
-        model: turnPref.model,
-        effort: turnPref.effort,
         images,
         signal: env.signal,
-        timeoutMs: ocrTurnBudgetMs(pages.length),
       });
+      if (model) answeredModel = model;
       const draft = parsePrintOcrDraft(raw, { pages });
       if (!draft) throw new AiError('invalid_output');
       return { draft, rawLength: raw.length };
@@ -126,8 +119,8 @@ export async function readBundle(
   return {
     html: finalizePrintHtml(joinPageHtml(drafts)),
     meta: {
-      model: turnPref.model,
-      effort: turnPref.effort,
+      model: answeredModel,
+      effort: null,
       pages: [...bundle.pages],
       batches: batches.length,
       retries: run.retries,
