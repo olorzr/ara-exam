@@ -2,6 +2,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
+import { failedBeforeSend } from './callTypes';
 import { longFetch } from './longFetch';
 
 let server: Server | null = null;
@@ -50,7 +51,10 @@ describe('longFetch', () => {
     const ctrl = new AbortController();
     const p = longFetch(url, { method: 'POST', body: '{}', signal: ctrl.signal });
     setTimeout(() => ctrl.abort(), 50);
-    await expect(p).rejects.toMatchObject({ name: 'AbortError' });
+    const error = await p.catch((e: unknown) => e);
+    expect(error).toMatchObject({ name: 'AbortError' });
+    // 연결을 맺은 뒤의 취소는 보냈을 수 있다
+    expect(failedBeforeSend(error)).toBe(false);
   });
 
   it('이미 끊긴 signal 이면 보내지 않는다', async () => {
@@ -58,7 +62,10 @@ describe('longFetch', () => {
     const url = await serve((_req, res) => { hits += 1; res.end('{}'); });
     const ctrl = new AbortController();
     ctrl.abort();
-    await expect(longFetch(url, { method: 'POST', body: '{}', signal: ctrl.signal })).rejects.toMatchObject({ name: 'AbortError' });
+    const error = await longFetch(url, { method: 'POST', body: '{}', signal: ctrl.signal }).catch((e: unknown) => e);
+    expect(error).toMatchObject({ name: 'AbortError' });
+    // 보내지 않았다는 표시가 원인에 실린다 — 사용량에서 뺀다(코덱스 11R)
+    expect(failedBeforeSend(error)).toBe(true);
     expect(hits).toBe(0);
   });
 

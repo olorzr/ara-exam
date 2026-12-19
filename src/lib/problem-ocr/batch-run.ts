@@ -4,7 +4,7 @@ import { OCR_MAX_WARNINGS } from './constants';
 import type { PageBatch } from './batch-plan';
 import { attemptBatch, type AttemptDeps, type AttemptResult } from './batch-attempt';
 import {
-  capWarnings, listSome, pageTarget, type OcrWarning, type OcrWarningTarget,
+  capWarnings, listRanges, listSome, pageTarget, type OcrWarning, type OcrWarningTarget,
 } from './warnings';
 
 /**
@@ -103,6 +103,7 @@ function worthRetrying<T>(attempt: AttemptResult<T>, pageCount: number): boolean
 /**
  * 한도·권한 따위로 멈춰 **아예 보내지 않은** 묶음의 쪽을 경고로 — 실패 목록에는 보낸 묶음만 들어
  * 그 뒤 쪽이 빈 채 저장된 줄 모른다(코덱스 7R). 앞 묶음과 겹친 쪽은 이미 보냈으니 뺀다.
+ * 쪽 번호는 범위로 **모두** 적는다 — 프린트 읽기는 글만 저장해 '외 N개' 로 접으면 빠진 쪽을 못 찾는다(코덱스 11R).
  * @param batches - 전체 묶음
  * @param from - 보내지 않은 첫 묶음의 차례
  * @param code - 멈춘 까닭
@@ -113,7 +114,7 @@ export function unsentWarning(batches: PageBatch[], from: number, code: AiErrorC
   const pages = [...new Set(batches.slice(from).flat())].filter((page) => !sent.has(page));
   if (pages.length === 0) return null;
   return {
-    message: `멈춰서 읽지 않은 쪽이 있어요(${listSome(pages)}쪽). 그 쪽 내용은 비어 있어요 — ${aiErrorMessage(code)}`,
+    message: `멈춰서 읽지 않은 쪽이 있어요(${listRanges(pages)}쪽). 그 쪽 내용은 비어 있어요 — ${aiErrorMessage(code)}`,
     targets: pages.map(pageTarget),
   };
 }

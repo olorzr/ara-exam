@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { claudeErrorCode, readClaudeMessage, toClaudeSchema } from './anthropic';
-import { BodyInterruptedError } from './longFetch';
+import { BodyInterruptedError, RequestNotSentError } from './longFetch';
 import { callOpenAi, httpErrorCode, readResponse, requestBody } from './openai';
 
 const REQ = { model: 'm', prompt: 'p', schemaName: 's', schema: {}, effort: 'low' as const, maxOutputTokens: 100, timeoutMs: 5_000 };
@@ -56,6 +56,14 @@ describe('지피티 응답 읽기', () => {
       // 연결도 못 맺은 것이 확실하면(DNS 등) 오래 걸렸어도 세지 않는다(코덱스 10R)
       const dns = (async () => { vi.setSystemTime(Date.now() + 30_000); throw new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } }); }) as unknown as typeof fetch;
       expect(await callOpenAi({ ...REQ, fetchImpl: dns })).toMatchObject({ code: 'provider_unavailable', usage: null });
+      // 연결 중 취소·시한(longFetch 가 원인에 RequestNotSentError 를 싣는다)도 오래 걸렸어도 세지 않는다(코덱스 11R)
+      const ctrl = new AbortController();
+      const cutWhileConnecting = (async () => {
+        vi.setSystemTime(Date.now() + 30_000);
+        ctrl.abort();
+        throw Object.assign(new Error('aborted', { cause: new RequestNotSentError() }), { name: 'AbortError' });
+      }) as unknown as typeof fetch;
+      expect(await callOpenAi({ ...REQ, signal: ctrl.signal, fetchImpl: cutWhileConnecting })).toMatchObject({ code: 'cancelled', usage: null });
     } finally {
       vi.useRealTimers();
     }

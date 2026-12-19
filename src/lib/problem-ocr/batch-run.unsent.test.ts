@@ -23,7 +23,7 @@ describe('보내지 않은 쪽 경고 — 코덱스 7R', () => {
     });
     expect(res.fatal).toBe('academy_credit_exhausted');
     const unsent = res.warnings.map(toWarningObject).find((w) => w.message.includes('멈춰서 읽지 않은 쪽'));
-    expect(unsent?.message).toContain('4, 5쪽');
+    expect(unsent?.message).toContain('4~5쪽');
     expect(unsent?.targets?.map((t) => t.page)).toEqual([4, 5]);
   });
 

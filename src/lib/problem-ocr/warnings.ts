@@ -334,6 +334,23 @@ export function listSome(numbers: readonly number[], limit = 8): string {
 }
 
 /**
+ * 번호를 **빠짐없이** 범위로 묶는다 — 몇 개만 보이고 '외 N개' 로 접으면 어느 번호인지 잃는 자리에 쓴다.
+ * @param numbers - 번호들(겹쳐도·흩어져도 된다)
+ * @returns '1~3, 7, 9~12'
+ */
+export function listRanges(numbers: readonly number[]): string {
+  const uniq = [...new Set(numbers)].sort((a, b) => a - b);
+  const parts: string[] = [];
+  for (let i = 0; i < uniq.length; i += 1) {
+    let end = i;
+    while (end + 1 < uniq.length && uniq[end + 1] === uniq[end] + 1) end += 1;
+    parts.push(end > i ? `${uniq[i]}~${uniq[end]}` : `${uniq[i]}`);
+    i = end;
+  }
+  return parts.join(', ');
+}
+
+/**
  * 대상 이름을 몇 개만 보여 준다 (문자열 판).
  * @param labels - 이름들
  * @param limit - 보여 줄 개수

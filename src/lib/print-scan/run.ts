@@ -39,6 +39,8 @@ export interface PrintBundleRunResult {
    * 호출자가 이어 읽기를 멈추는 데 쓴다. 이 값이 있어도 이 묶음의 시험지는 멀쩡하다.
    */
   wordsFatal: AiError | null;
+  /** 읽기 경고(빠진 쪽 등)가 붙었는가 — 단어·분류 경고와 가르려고(다음에 할 일이 다르다, 코덱스 11R) */
+  readWarned: boolean;
   /**
    * 읽기가 **멈춰야 하는 오류**(취소·한도·크레딧 소진·권한)로 남은 쪽을 못 보낸 채 끝났는가.
    * 읽힌 쪽으로 시험지는 만들어졌고 '확인 필요' 경고가 붙는다 — 호출자는 이어 읽기를 멈춘다.
@@ -138,6 +140,7 @@ export async function runBundle(
     sheetId,
     wordsRegistered: words?.meta.registered ?? 0,
     wordsFatal: words?.fatal ?? null,
+    readWarned: readWarnings.length > 0,
     readFatal,
   };
 }

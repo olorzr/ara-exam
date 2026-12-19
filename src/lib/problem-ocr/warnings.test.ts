@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   capWarnings, dedupeWarnings, type DraftWarning, issuesByTargetId, itemTargetLabel,
-  listSome, listSomeLabels, pageTarget, pushDraftWarning, resolveDraftWarning,
+  listRanges, listSome, listSomeLabels, pageTarget, pushDraftWarning, resolveDraftWarning,
   dropStaleWarnings, toWarningObject, warningKey, warningText,
   type OcrWarning, type OcrWarningObject,
 } from './warnings';
@@ -200,6 +200,14 @@ describe('resolveDraftWarning', () => {
     const res = toWarningObject(resolveDraftWarning({ message: '정답표가 안 보여요' }, refToId));
     expect(res.targets).toBeUndefined();
     expect(res.message).toBe('정답표가 안 보여요');
+  });
+});
+
+describe('listRanges', () => {
+  it('번호를 빠짐없이 범위로 묶는다(코덱스 11R)', () => {
+    expect(listRanges([12, 1, 2, 3, 7, 9, 10, 11, 2])).toBe('1~3, 7, 9~12');
+    expect(listRanges([5])).toBe('5');
+    expect(listRanges([])).toBe('');
   });
 });
 

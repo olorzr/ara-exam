@@ -117,20 +117,22 @@ export async function callOpenAi(req: AiCallRequest): Promise<AiCallResult> {
       const code = httpErrorCode(status, null);
       if (code !== 'provider_unavailable') return { ok: false, code, model, usage: null };
     }
+    // 연결도 못 맺고 끝났으면(DNS·연결 거절·연결 중 취소·시한) 요청이 닿지 않았다 — 오래 걸렸어도 세지 않는다(코덱스 10·11R)
+    const notSent = status === null && failedBeforeSend(error);
     if (req.signal?.aborted) {
       // 보내자마자 취소했으면(연결 중) OpenAI 가 받지도 않았을 가능성이 크다 — 세지 않는다
-      if (unpaid || (!paid && elapsed < CANCEL_GRACE_MS)) return { ok: false, code: 'cancelled', model, usage: null };
+      if (unpaid || notSent || (!paid && elapsed < CANCEL_GRACE_MS)) return { ok: false, code: 'cancelled', model, usage: null };
       return abandoned('cancelled', req, elapsed);
     }
     if (timeout.aborted) {
-      return unpaid ? { ok: false, code: 'timeout', model, usage: null } : abandoned('timeout', req, elapsed);
+      return unpaid || notSent ? { ok: false, code: 'timeout', model, usage: null } : abandoned('timeout', req, elapsed);
     }
     if (paid) return { ok: false, code: 'invalid_output', model, usage: estimateAbandonedUsage(req, elapsed) };
     console.error('[ai/openai] 요청 실패', error instanceof Error ? error.name : '');
     // 머리 없이 끊겼는데 보낸 지 오래면 OpenAI 가 받아 만들고 청구했을 수 있다 — 시한과 같게 어림으로 센다.
     // 금방 실패했으면(연결·DNS) 받지도 않았다(취소 유예와 같은 기준, 코덱스 9R)
     // 연결도 못 맺은 것이 확실하면(DNS·연결 거절·연결 시한) 오래 걸렸어도 세지 않는다(코덱스 10R)
-    if (status === null && !failedBeforeSend(error) && elapsed >= CANCEL_GRACE_MS) return abandoned('provider_unavailable', req, elapsed);
+    if (status === null && !notSent && elapsed >= CANCEL_GRACE_MS) return abandoned('provider_unavailable', req, elapsed);
     return { ok: false, code: 'provider_unavailable', model, usage: null };
   }
 }

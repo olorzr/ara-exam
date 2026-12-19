@@ -25,7 +25,24 @@ const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 /** SDK 시한 — 우리 signal 이 정하므로 그보다 길게. ⚠️ 빼면 SDK 가 큰 max_tokens 를 '스트리밍 필요' 로 거절한다 */
 const SDK_TIMEOUT_MS = 600_000;
 
-let cached: { key: string; client: Anthropic } | null = null;
+/**
+ * 이번 호출의 요청이 회사에 닿았을 수 있는가 — SDK 는 연결 시한 같은 오류를 원인 코드 없이 다시 감싸므로
+ * 감싸기 전에 fetch 계층에서 본다(코덱스 관리자센터 20R). 응답을 받았거나 보내기 전 실패가 아니면 true.
+ */
+type SendProbe = { maybeSent: boolean };
+
+function probingFetch(base: typeof fetch, probe: SendProbe): typeof fetch {
+  return (async (...args: Parameters<typeof fetch>) => {
+    try {
+      const res = await base(...args);
+      probe.maybeSent = true;
+      return res;
+    } catch (error: unknown) {
+      if (!failedBeforeSend(error)) probe.maybeSent = true;
+      throw error;
+    }
+  }) as typeof fetch;
+}
 
 /**
  * SDK 자체 로그는 끈다 — ANTHROPIC_LOG=debug 가 켜지면 요청 본문(선생님 프롬프트·참고 글)과 제공사 원문 오류를
@@ -33,11 +50,10 @@ let cached: { key: string; client: Anthropic } | null = null;
  */
 const SDK_LOG_LEVEL = 'off';
 
-function clientFor(key: string, fetchImpl?: typeof fetch): Anthropic {
-  const options = { apiKey: key, maxRetries: 0, timeout: SDK_TIMEOUT_MS, logLevel: SDK_LOG_LEVEL } as const;
-  if (fetchImpl) return new Anthropic({ ...options, fetch: fetchImpl });
-  if (cached?.key !== key) cached = { key, client: new Anthropic(options) };
-  return cached.client;
+/** 호출마다 새로 만든다(가볍다) — fetch 를 감싸 요청이 닿았는지 본다 */
+function clientFor(key: string, probe: SendProbe, fetchImpl?: typeof fetch): Anthropic {
+  const fetch = probingFetch(fetchImpl ?? globalThis.fetch, probe);
+  return new Anthropic({ apiKey: key, maxRetries: 0, timeout: SDK_TIMEOUT_MS, logLevel: SDK_LOG_LEVEL, fetch });
 }
 
 /** 구조화 출력이 받지 않는 숫자·길이 제약 — 길이·개수는 화면의 파서가 그대로 본다 */
@@ -120,10 +136,11 @@ export async function callClaude(req: AiCallRequest): Promise<AiCallResult> {
   if (req.signal?.aborted) return { ok: false, code: 'cancelled', model, usage: null };
   const timeout = AbortSignal.timeout(req.timeoutMs);
   const startedAt = Date.now();
+  const probe: SendProbe = { maybeSent: false };
   const signal = req.signal ? AbortSignal.any([req.signal, timeout]) : timeout;
   try {
     // 본문은 직접 읽는다 — 읽는 사이 끊기면 다 만든(청구된) 결과인지 가를 수 있게
-    const res = await clientFor(key, req.fetchImpl).beta.messages
+    const res = await clientFor(key, probe, req.fetchImpl).beta.messages
       .create(claudeRequestBody(req), { signal })
       .asResponse();
     const json: unknown = await res.json().catch(() => null);
@@ -149,17 +166,18 @@ export async function callClaude(req: AiCallRequest): Promise<AiCallResult> {
       if (byStatus !== 'provider_unavailable') return { ok: false, code: byStatus, model, usage: null };
       return { ok: false, code: req.signal?.aborted ? 'cancelled' : 'timeout', model, usage: null };
     }
+    // 요청이 회사에 닿지 않은 것이 확실하면(연결 전 실패) 취소·시한이어도 세지 않는다
     if (req.signal?.aborted) {
       const elapsed = Date.now() - startedAt;
-      if (elapsed < CANCEL_GRACE_MS) return { ok: false, code: 'cancelled', model, usage: null };
+      if (!probe.maybeSent || elapsed < CANCEL_GRACE_MS) return { ok: false, code: 'cancelled', model, usage: null };
       return abandoned('cancelled', req, elapsed);
     }
-    if (timeout.aborted) return abandoned('timeout', req, Date.now() - startedAt);
+    if (timeout.aborted) return probe.maybeSent ? abandoned('timeout', req, Date.now() - startedAt) : { ok: false, code: 'timeout', model, usage: null };
     if (byStatus !== null) return { ok: false, code: byStatus, model, usage: null };
     console.error('[ai/claude] 요청 실패', error instanceof Error ? error.name : '');
     // 머리 없이 끊겼는데 보낸 지 오래면 클로드가 받아 만들고 청구했을 수 있다 — 시한과 같게 어림(지피티와 같다, 코덱스 9R)
     const elapsed = Date.now() - startedAt;
-    if (!failedBeforeSend(error) && elapsed >= CANCEL_GRACE_MS) return abandoned('provider_unavailable', req, elapsed);
+    if (probe.maybeSent && elapsed >= CANCEL_GRACE_MS) return abandoned('provider_unavailable', req, elapsed);
     return { ok: false, code: 'provider_unavailable', model, usage: null };
   }
 }

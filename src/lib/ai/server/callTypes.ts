@@ -162,8 +162,10 @@ export function fillUsage(t: ReportedTokens | null, estimate: TokenUsage): Token
 /** 연결도 못 맺었다고 확실한 오류 코드 — 요청이 회사에 닿지 않았다(DNS·연결 거절·연결 시한·인증서) */
 const PRE_SEND_CODES = new Set([
   'ENOTFOUND', 'EAI_AGAIN', 'EAI_FAIL', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'EHOSTDOWN', 'ENETDOWN',
-  'UND_ERR_CONNECT_TIMEOUT', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'SELF_SIGNED_CERT_IN_CHAIN',
+  'UND_ERR_CONNECT_TIMEOUT', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'SELF_SIGNED_CERT_IN_CHAIN', 'HOSTNAME_MISMATCH',
 ]);
+/** 인증서·TLS 검증 오류 묶음(OpenSSL UNABLE_TO_…·CERT_… , Node ERR_TLS_…·ERR_SSL_…) — 요청 전에 끝난다 */
+const PRE_SEND_PREFIXES = ['UNABLE_TO_', 'CERT_', 'ERR_TLS_', 'ERR_SSL_'];
 
 /**
  * 요청을 보내기 전에 실패했다고 확실한가 — 오류와 그 원인 사슬(`cause`)의 코드로 본다. 확실하면 세지 않고,
@@ -176,7 +178,7 @@ export function failedBeforeSend(error: unknown): boolean {
   for (let depth = 0; depth < 5 && isRecord(at); depth++) {
     if (at.name === 'RequestNotSentError') return true;
     const code = typeof at.code === 'string' ? at.code : '';
-    if (PRE_SEND_CODES.has(code) || code.startsWith('ERR_TLS_') || code.startsWith('CERT_')) return true;
+    if (PRE_SEND_CODES.has(code) || PRE_SEND_PREFIXES.some(prefix => code.startsWith(prefix))) return true;
     at = at.cause;
   }
   return false;

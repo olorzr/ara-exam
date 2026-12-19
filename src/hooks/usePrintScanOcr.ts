@@ -179,15 +179,17 @@ function announce(result: PrintScanRunResult): void {
 }
 
 /**
- * 다음에 할 일. '확인 필요'(시험지는 만들어졌고 빠진 쪽이 있다)는 목록에 '시험지 열기' 만 있어
- * 다시 읽을 수 없다 — 시험지를 열어 확인하라고 한다(코덱스 10R).
+ * 다음에 할 일. 빠진 쪽이 있는 프린트는 목록에서 다시 읽을 수 없어(시험지 열기만 있다) 시험지를 열어
+ * 확인하라고 하고(코덱스 10R), 단어·분류 경고만 붙은 프린트는 목록의 '단어 등록' 으로 다시 하게 한다(11R).
  */
 function nextStep(result: PrintScanRunResult): string {
-  const retry = result.failed > 0 || result.pending > 0;
-  const check = result.warned > 0;
-  if (retry && check) return '실패·시작 전 프린트는 목록에서 다시 읽고, 확인 필요 프린트는 시험지를 열어 빠진 쪽을 확인해 주세요.';
-  if (check) return '확인 필요 프린트는 시험지를 열어 빠진 쪽을 확인해 주세요.';
-  return '목록에서 다시 읽을 수 있어요.';
+  const steps: string[] = [];
+  if (result.failed > 0 || result.pending > 0) steps.push('실패·시작 전 프린트는 목록에서 다시 읽어 주세요.');
+  if (result.readWarned > 0) steps.push('빠진 쪽이 있는 프린트는 시험지를 열어 확인해 주세요.');
+  if (result.warned > result.readWarned) {
+    steps.push('나머지 확인 필요 프린트는 알림을 보고, 단어 등록이 덜 됐으면 한도가 풀린 뒤 목록에서 단어 등록을 다시 눌러 주세요.');
+  }
+  return steps.length > 0 ? steps.join(' ') : '목록에서 다시 읽을 수 있어요.';
 }
 
 /** 멈춘 까닭 한 줄(취소는 사람이 한 일이라 덧붙이지 않는다) */

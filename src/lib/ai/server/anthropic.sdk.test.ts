@@ -114,4 +114,59 @@ describe('클로드 SDK 호출', () => {
       else process.env.ANTHROPIC_API_KEY = prev;
     }
   });
+  it.each([
+    ['연결 시한(SDK 가 원인 없이 감싼다)', { code: 'UND_ERR_CONNECT_TIMEOUT' }, null],
+    ['인증서 발급자 확인 실패', { code: 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY' }, null],
+    ['머리 없는 끊김(원인 모름)', undefined, 'counted'],
+  ])('오래 걸린 실패: %s — 연결 전 실패면 세지 않는다(코덱스 관리자센터 20R)', async (_name, cause, expected) => {
+    const prev = process.env.ANTHROPIC_API_KEY;
+    process.env.ANTHROPIC_API_KEY = 'test-key';
+    const realNow = Date.now.bind(Date);
+    let offset = 0;
+    const now = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + offset);
+    const fetchImpl = (async () => {
+      offset = 30_000;
+      throw new TypeError('fetch failed', cause ? { cause } : undefined);
+    }) as typeof fetch;
+    try {
+      const r = await callClaude({
+        model: 'claude-sonnet-5-5', prompt: 'p', schemaName: 'passage_quiz', schema: { type: 'object' },
+        effort: 'medium', maxOutputTokens: 1_000, timeoutMs: 900_000, fetchImpl,
+      });
+      expect(r).toMatchObject({ ok: false, code: 'provider_unavailable' });
+      if (expected === null) expect(r.usage).toBeNull();
+      else expect(r.usage?.outputTokens).toBeGreaterThan(0);
+    } finally {
+      now.mockRestore();
+      if (prev === undefined) delete process.env.ANTHROPIC_API_KEY;
+      else process.env.ANTHROPIC_API_KEY = prev;
+    }
+  });
+
+  it('연결 중 취소는 오래 걸렸어도 세지 않는다 — 연결 뒤 취소는 센다(코덱스 11R)', async () => {
+    const prev = process.env.ANTHROPIC_API_KEY;
+    process.env.ANTHROPIC_API_KEY = 'test-key';
+    const realNow = Date.now.bind(Date);
+    let offset = 0;
+    const now = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + offset);
+    const call = (controller: AbortController, cause?: object) => callClaude({
+      model: 'claude-sonnet-5-5', prompt: 'p', schemaName: 'passage_quiz', schema: { type: 'object' },
+      effort: 'medium', maxOutputTokens: 1_000, timeoutMs: 900_000, signal: controller.signal,
+      fetchImpl: (async () => {
+        offset += 30_000;
+        controller.abort();
+        throw cause ? new TypeError('fetch failed', { cause }) : Object.assign(new Error('aborted'), { name: 'AbortError' });
+      }) as typeof fetch,
+    });
+    try {
+      expect(await call(new AbortController(), { code: 'ECONNREFUSED' })).toMatchObject({ code: 'cancelled', usage: null });
+      const sent = await call(new AbortController());
+      expect(sent).toMatchObject({ code: 'cancelled' });
+      expect(sent.usage?.outputTokens).toBeGreaterThan(0);
+    } finally {
+      now.mockRestore();
+      if (prev === undefined) delete process.env.ANTHROPIC_API_KEY;
+      else process.env.ANTHROPIC_API_KEY = prev;
+    }
+  });
 });

@@ -12,8 +12,9 @@ const MAX_BODY_BYTES = 20 * 1024 * 1024;
 
 type LongInit = { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal | null };
 
-function abortError(): Error {
-  const error = new Error('This operation was aborted');
+/** 취소 오류. 연결 전에 끊겼으면 `cause` 에 `RequestNotSentError` — 요청이 닿지 않았다(코덱스 11R) */
+function abortError(cause?: Error): Error {
+  const error = new Error('This operation was aborted', cause ? { cause } : undefined);
   error.name = 'AbortError';
   return error;
 }
@@ -65,7 +66,7 @@ export function longFetch(input: string | URL | Request, init: LongInit = {}): P
   const signal = init.signal ?? undefined;
   return new Promise<Response>((resolve, reject) => {
     if (signal?.aborted) {
-      reject(abortError());
+      reject(abortError(new RequestNotSentError()));
       return;
     }
     // 머리를 받았으면 그 상태 — 그 뒤의 끊김은 무엇이든 상태를 실어 거절한다
@@ -75,7 +76,7 @@ export function longFetch(input: string | URL | Request, init: LongInit = {}): P
     const cut = (error?: Error): Error => {
       const aborted = Boolean(signal?.aborted);
       if (headerStatus !== null) return new BodyInterruptedError(headerStatus, aborted);
-      if (aborted) return abortError();
+      if (aborted) return connected ? abortError() : abortError(new RequestNotSentError(error));
       return connected ? error ?? new Error('요청이 끊겼다') : new RequestNotSentError(error);
     };
     const req = send(url, { method: init.method ?? 'GET', headers: init.headers }, res => {
