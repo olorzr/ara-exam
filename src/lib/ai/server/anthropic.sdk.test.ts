@@ -209,6 +209,9 @@ describe('클로드 SDK 호출', () => {
       expect((await call({ input_tokens: 100, output_tokens: 50,
         iterations: [{ type: 'message', input_tokens: 100, output_tokens: 50 }, { type: 'compaction', input_tokens: 3_000, cache_read_input_tokens: 1_000, output_tokens: 400 }] })).usage)
         .toEqual({ inputTokens: 4_100, cachedInputTokens: 1_000, outputTokens: 450 });
+      // 압축 출력을 더한 출력 합도 창구 상한 안(관리자센터 31R)
+      expect((await call({ input_tokens: 10, output_tokens: 4_900_000, iterations: [{ type: 'compaction', output_tokens: 200_000 }] })).usage?.outputTokens)
+        .toBe(5_000_000);
       // 출력 합계가 빠지면 맨 위 생각 몫 + 압축 출력이 하한(관리자센터 30R)
       const think = (await call({ input_tokens: 10, output_tokens_details: { thinking_tokens: 8_000 },
         iterations: [{ type: 'compaction', output_tokens: 2_000 }] })).usage;

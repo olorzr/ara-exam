@@ -97,7 +97,7 @@ export function isRecord(v: unknown): v is Record<string, unknown> {
  */
 export function fromTotal(part: number | null, other: number | null, total: unknown): number | null {
   if (part !== null || other === null) return part;
-  const sum = tokenCount(total);
+  const sum = totalCount(total);
   return sum === null || sum < other ? null : tokenCount(sum - other);
 }
 
@@ -163,6 +163,11 @@ export function tokenCount(v: unknown): number | null {
   return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= MAX_CALL_TOKENS ? v : null;
 }
 
+/** 전체 합계 칸(입력 + 출력) — 두 칸 상한의 합까지 받는다(관리자센터 31R). 되살린 각 칸은 다시 칸 상한을 지킨다 */
+export function totalCount(v: unknown): number | null {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= MAX_CALL_TOKENS * 2 ? v : null;
+}
+
 /**
  * 입력·출력이 다 적혔으면 그 사용량.
  * @param t - 응답이 적은 토큰 수
@@ -172,12 +177,15 @@ export function fullUsage(t: ReportedTokens | null): TokenUsage | null {
   const input = inputOf(t);
   const output = outputOf(t);
   if (!t || input === null || output === null) return null;
+  // 두 칸이 다 있어도 전체 합계(지피티 total_tokens)보다 작으면 모순 — 어림 경로가 합계 하한을 지킨다(시험관리 20R)
+  if (input + output < (t.knownTotal ?? 0)) return null;
   return { inputTokens: input, cachedInputTokens: t.cached, outputTokens: output };
 }
 
 /** 출력 합계 — 이미 적힌 추론·생각 몫보다 작으면 모순이라 빠진 것으로 본다(관리자센터 21R) */
 function outputOf(t: ReportedTokens | null): number | null {
-  return t && t.output !== null && t.output >= t.knownOutput ? t.output : null;
+  // 압축 출력을 더한 합도 창구 상한 안이어야 한다(관리자센터 31R)
+  return t && t.output !== null && t.output >= t.knownOutput && t.output <= MAX_CALL_TOKENS ? t.output : null;
 }
 
 /** 입력 합계 — 이미 적힌 캐시 몫보다 작으면 모순이라 빠진 것으로 본다(창구가 400 으로 통째 버리지 않게, 관리자센터 19R) */
@@ -194,7 +202,7 @@ function inputOf(t: ReportedTokens | null): number | null {
 export function fillUsage(t: ReportedTokens | null, estimate: TokenUsage): TokenUsage {
   const filled = fillParts(t, estimate);
   // 지피티 전체 합계보다 적게 적지 않는다 — 모자란 몫은 빠진 쪽에(둘 다 빠졌으면 입력에) 더한다(관리자센터 30R)
-  const short = Math.min(t?.knownTotal ?? 0, MAX_CALL_TOKENS * 2) - filled.inputTokens - filled.outputTokens;
+  const short = (t?.knownTotal ?? 0) - filled.inputTokens - filled.outputTokens;
   if (short <= 0) return filled;
   if (inputOf(t) !== null && outputOf(t) === null) {
     return { ...filled, outputTokens: Math.min(MAX_CALL_TOKENS, filled.outputTokens + short) };

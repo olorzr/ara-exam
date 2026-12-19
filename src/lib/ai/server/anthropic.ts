@@ -16,7 +16,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import type { AiErrorCode } from '../types';
 import {
   answeredModelOf, CANCEL_GRACE_MS, estimateAbandonedUsage, failedBeforeSend, fillUsage, fullUsage, isRecord, detailCount, tokenCount,
-  UNRECOGNIZED_MODEL,
+  UNRECOGNIZED_MODEL, MAX_CALL_TOKENS,
   type ReportedTokens,
   type AiCallRequest, type AiCallResult, type TokenUsage,
 } from './callTypes';
@@ -296,7 +296,8 @@ function readTokens(json: unknown): ReportedTokens | null {
     input: input === null ? null : input + compact.plain + knownInput,
     cached: cacheRead + compact.cached,
     knownInput,
-    output: output === null ? null : output + compact.output,
+    // 더한 출력이 창구 상한을 넘으면 상한으로 — 넘긴 채 보내면 기록 전체가 400 으로 버려진다(관리자센터 31R·시험관리 20R)
+    output: output === null ? null : Math.min(MAX_CALL_TOKENS, output + compact.output),
     knownOutput: detailCount(isRecord(u.output_tokens_details) ? u.output_tokens_details.thinking_tokens : null) + compact.output,
     floor: iterationFloor(u.iterations),
   };

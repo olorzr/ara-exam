@@ -12,7 +12,7 @@
 import type { AiErrorCode } from '../types';
 import { BodyInterruptedError, longFetch } from './longFetch';
 import {
-  answeredModelOf, failedBeforeSend, fillUsage, fullUsage, tokenCount, type ReportedTokens,
+  answeredModelOf, failedBeforeSend, fillUsage, fullUsage, tokenCount, totalCount, type ReportedTokens,
   CANCEL_GRACE_MS, estimateAbandonedUsage, isRecord, detailCount, fromTotal,
   type AiCallRequest, type AiCallResult, type TokenUsage,
 } from './callTypes';
@@ -241,6 +241,6 @@ function readTokens(json: unknown): ReportedTokens | null {
     // 모순인 쪽도 전체 합계와 확실한 반대쪽으로 되살린다(시험관리 17R)
     input: fromTotal(sureInput, sureOutput, u.total_tokens), cached, knownInput: cached,
     output: fromTotal(sureOutput, sureInput, u.total_tokens), knownOutput: reasoning,
-    knownTotal: tokenCount(u.total_tokens) ?? 0,
+    knownTotal: totalCount(u.total_tokens) ?? 0,
   };
 }

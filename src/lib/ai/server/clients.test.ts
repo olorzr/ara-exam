@@ -75,6 +75,12 @@ describe('지피티 응답 읽기', () => {
     // 둘 다 빠져도 전체 합계보다 적게 적지 않는다(관리자센터 30R)
     const totalOnly = (await callOpenAi({ ...REQ, fetchImpl: res({ total_tokens: 100_000 }) })).usage;
     expect((totalOnly?.inputTokens ?? 0) + (totalOnly?.outputTokens ?? 0)).toBeGreaterThanOrEqual(100_000);
+    // 전체 합계는 두 칸 상한의 합까지 받아 되살린다(관리자센터 31R)
+    expect((await callOpenAi({ ...REQ, fetchImpl: res({ input_tokens: 4_990_000, total_tokens: 5_010_000 }) })).usage)
+      .toMatchObject({ inputTokens: 4_990_000, outputTokens: 20_000 });
+    // 두 칸이 다 있어도 전체 합계보다 작으면 합계를 하한으로(코덱스 20R)
+    const short = (await callOpenAi({ ...REQ, fetchImpl: res({ input_tokens: 100, output_tokens: 50, total_tokens: 1_000 }) })).usage;
+    expect((short?.inputTokens ?? 0) + (short?.outputTokens ?? 0)).toBeGreaterThanOrEqual(1_000);
   });
 
   it('머리 없이 끊겨도 보낸 지 오래면 어림으로 센다 — 금방 실패면 세지 않는다(코덱스 9R)', async () => {
