@@ -52,14 +52,15 @@ export async function requestDraftWithModel(opts: DraftOptions): Promise<DraftRe
   }
   const json: unknown = await res.json().catch(() => null);
   if (opts.signal?.aborted) throw new AiError('cancelled');
-  // 본문을 읽다 시한이 지났으면 json 이 null 이다 — 서버 오류(provider_unavailable)로 읽지 않는다
-  if (json === null && timeout.aborted) throw new AiError('timeout');
   const body = json && typeof json === 'object' && !Array.isArray(json) ? json as Record<string, unknown> : {};
   if (res.ok && typeof body.raw === 'string') {
     return { raw: body.raw, model: typeof body.model === 'string' ? body.model : '' };
   }
   if (res.status === 401) throw new AiError('login_expired');
-  const code = isAiErrorCode(body.error) ? body.error : codeWithoutBody(res);
+  // 본문을 읽다 시한이 지났으면 json 이 null 이다 — 서버 오류(provider_unavailable)로 읽지 않는다.
+  // 단 멈춰야 하는 상태(한도·크레딧·권한)의 머리를 받았으면 그 까닭이 먼저다(코덱스 29R — 시간 초과로 읽으면 일괄 읽기가 다시 보냈다)
+  const lostBody = json === null && timeout.aborted && !STOP_STATUSES.has(res.status);
+  const code = isAiErrorCode(body.error) ? body.error : lostBody ? 'timeout' : codeWithoutBody(res);
   const message = typeof body.message === 'string' && body.message ? body.message : undefined;
   throw new AiError(code, message);
 }
@@ -93,12 +94,28 @@ export async function requestDraft(opts: DraftOptions): Promise<string> {
 }
 
 /**
- * 우리 코드가 없는 응답(Vercel 이 직접 답한 글·HTML)의 코드 — 본문이 너무 크면 413, 함수 상한을 넘으면 504.
+ * 우리 라우트가 멈춰야 하는 까닭에 붙이는 상태 → 코드(`api/ai/draft/route.ts` 의 STATUS 와 같다).
+ * 403 은 기능 꺼짐·권한 둘이라 권한으로 읽는다(둘 다 멈춘다).
+ */
+const STOP_STATUS_CODES: ReadonlyMap<number, AiErrorCode> = new Map<number, AiErrorCode>([
+  [402, 'academy_credit_exhausted'],
+  [403, 'access_denied'],
+  [422, 'sensitive_input_rejected'],
+  [424, 'unauthorized'],
+  [429, 'usage_limit_exceeded'],
+]);
+const STOP_STATUSES: ReadonlySet<number> = new Set(STOP_STATUS_CODES.keys());
+
+/**
+ * 우리 코드를 못 읽은 응답(본문이 끊김 · Vercel 이 직접 답한 글·HTML)의 코드 — 멈춰야 하는 상태는 그 까닭,
+ * 본문이 너무 크면 413, 함수 상한을 넘으면 504.
  * @param res - 응답
  * @returns 오류 코드
  */
 function codeWithoutBody(res: Response): AiErrorCode {
   if (res.ok) return 'invalid_output';
+  const stop = STOP_STATUS_CODES.get(res.status);
+  if (stop) return stop;
   if (res.status === 413) return 'context_exceeded';
   if (res.status === 504) return 'timeout';
   return 'provider_unavailable';

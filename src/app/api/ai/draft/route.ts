@@ -30,6 +30,9 @@ const STATUS: Partial<Record<AiErrorCode, number>> = {
   context_exceeded: 413,
   usage_limit_exceeded: 429,
   academy_credit_exhausted: 402,
+  // 멈춰야 하는 까닭은 저마다 상태를 둔다 — 본문을 잃어도 화면이 상태로 되살린다(draftClient, 코덱스 29R)
+  unauthorized: 424,
+  sensitive_input_rejected: 422,
   timeout: 504,
   cancelled: 499,
   invalid_output: 502,

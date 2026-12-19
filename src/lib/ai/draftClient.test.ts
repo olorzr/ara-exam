@@ -60,6 +60,21 @@ describe('requestDraft', () => {
     spy.mockRestore();
   });
 
+  it('멈춰야 하는 상태의 머리를 받은 뒤 본문을 잃어도 그 까닭으로 읽는다(코덱스 29R)', async () => {
+    const cut = (status: number) => ({ ok: false, status, json: async () => { throw new TypeError('network'); } });
+    for (const [status, code] of [[402, 'academy_credit_exhausted'], [403, 'access_denied'], [422, 'sensitive_input_rejected'],
+      [424, 'unauthorized'], [429, 'usage_limit_exceeded']] as const) {
+      authFetch.mockResolvedValue(cut(status));
+      await expect(requestDraft({ task: 'print_ocr', prompt: 'p' })).rejects.toMatchObject({ code });
+    }
+    // 본문을 읽다 시한이 지나도
+    const clock = new AbortController();
+    const spy = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(clock.signal);
+    authFetch.mockResolvedValue({ ok: false, status: 429, json: async () => { clock.abort(); throw new DOMException('aborted', 'AbortError'); } });
+    await expect(requestDraft({ task: 'print_ocr', prompt: 'p' })).rejects.toMatchObject({ code: 'usage_limit_exceeded' });
+    spy.mockRestore();
+  });
+
   it('이미 취소됐으면 보내지 않는다', async () => {
     const c = new AbortController();
     c.abort();
