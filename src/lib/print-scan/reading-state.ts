@@ -41,3 +41,17 @@ export function isStalledReading(
 export function bundleWarnings(bundle: Pick<PrintBundle, 'ocr_meta'>): string[] {
   return bundle.ocr_meta?.warnings ?? [];
 }
+
+/**
+ * 목록의 '단어 등록' 을 누를 때 물을 글 — 읽기 경고(빠진 쪽 등)가 남은 프린트면 단어는 읽어 둔 원문(`ocr_html`)으로만
+ * 들어간다고 알린다. 경고는 `ocr_meta` 에 저장돼 업로드 진행 카드가 사라진 뒤에도 남는다(코덱스 15R).
+ * @param bundle - 등록할 프린트
+ * @returns 물을 글, 경고가 없으면 null
+ */
+export function partialWordsConfirm(bundle: Pick<PrintBundle, 'ocr_meta' | 'name'>): string | null {
+  const count = bundleWarnings(bundle).length;
+  if (count === 0) return null;
+  return `"${bundle.name}" 은(는) 읽기 확인이 필요한 곳이 ${count}개 있어요(빠진 쪽일 수 있어요).\n`
+    + '단어는 처음 읽어 둔 내용으로만 등록돼요 — 시험지에서 고친 내용은 들어가지 않아요. 빠진 쪽까지 넣으려면 프린트를 다시 올려 읽어 주세요.\n'
+    + '그래도 지금 등록할까요?';
+}

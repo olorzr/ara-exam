@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { aiErrorMessage } from '@/lib/ai/errors';
 import { isAiError } from '@/lib/ai/types';
 import { bundleWordsCategory } from '@/lib/print-scan/bundle-plan';
+import { partialWordsConfirm } from '@/lib/print-scan/reading-state';
 import { updateBundle } from '@/lib/print-scan/save';
 import { registerBundleWords, registeredWordCount } from '@/lib/print-words';
 import type { PrintBundle } from '@/types/print-scan';
@@ -37,6 +38,9 @@ export function usePrintWordsRegister() {
       toast.error('읽어 둔 내용이 없어요. 먼저 읽기를 해 주세요.');
       return false;
     }
+    // 빠진 쪽이 남은 프린트는 읽힌 쪽 단어만 들어간다고 **묻고 시작한다** — 업로드 때 경고는 진행 카드와 함께 사라진다(코덱스 15R)
+    const partial = partialWordsConfirm(bundle);
+    if (partial && !window.confirm(partial)) return false;
     // 이미 한 번 등록한 프린트는 **묻고 시작한다** — 누를 때마다 AI 를 한 번 더 쓴다
     if (bundle.words_meta?.status === 'done' && !window.confirm(
       `"${bundle.name}" 은(는) 이미 단어를 등록했어요.\n`

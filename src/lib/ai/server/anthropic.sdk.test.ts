@@ -199,6 +199,10 @@ describe('클로드 SDK 호출', () => {
         iterations: [{ type: 'compaction', cache_read_input_tokens: 9_000 }] })).usage;
       expect(mixed).toMatchObject({ cachedInputTokens: 9_000 });
       expect(mixed?.inputTokens).toBeGreaterThanOrEqual(17_000);
+      // 캐시 만들기 합계가 빠지면 TTL별 내역으로 채운다(코덱스 15R)
+      expect((await call({ input_tokens: 100, output_tokens: 5,
+        cache_creation: { ephemeral_5m_input_tokens: 6_000, ephemeral_1h_input_tokens: 4_000 } })).usage)
+        .toMatchObject({ inputTokens: 10_100, cachedInputTokens: 0, outputTokens: 5 });
       // 입력 + 캐시 합이 창구 상한을 넘으면 상한으로(시험관리 13R)
       expect((await call({ input_tokens: 3_000_000, cache_read_input_tokens: 3_000_000, output_tokens: 5 })).usage)
         .toMatchObject({ inputTokens: 5_000_000, cachedInputTokens: 3_000_000 });

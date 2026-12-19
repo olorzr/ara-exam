@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { PRINT_READ_STALE_MS } from './constants';
-import { bundleWarnings, isStalledReading } from './reading-state';
+import { bundleWarnings, isStalledReading, partialWordsConfirm } from './reading-state';
 
 const NOW = Date.parse('2026-09-14T10:00:00.000Z');
 const at = (ms: number) => new Date(NOW - ms).toISOString();
@@ -40,5 +40,14 @@ describe('bundleWarnings', () => {
 
   it('저장된 경고를 그대로 돌려준다', () => {
     expect(bundleWarnings({ ocr_meta: { warnings: ['3쪽이 흐려요'] } })).toEqual(['3쪽이 흐려요']);
+  });
+});
+
+describe('partialWordsConfirm(코덱스 15R)', () => {
+  it('읽기 경고가 남았으면 읽힌 쪽 단어만 들어간다고 묻고, 없으면 묻지 않는다', () => {
+    const asked = partialWordsConfirm({ name: '1과', ocr_meta: { warnings: ['4~5쪽은 보내지 않았어요'] } });
+    expect(asked).toContain('1개');
+    expect(asked).toContain('처음 읽어 둔 내용으로만');
+    expect(partialWordsConfirm({ name: '1과', ocr_meta: {} })).toBeNull();
   });
 });

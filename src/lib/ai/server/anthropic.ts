@@ -270,7 +270,10 @@ function readTokens(json: unknown): ReportedTokens | null {
   const input = tokenCount(u.input_tokens);
   // 맨 위 캐시 칸이 빠졌으면 시도별 기록(압축 빼고)에서 — 빠진 채 입력 합계를 확정하면 캐시 몫이 통째로 빠진다(관리자센터 24R)
   const cacheRead = tokenCount(u.cache_read_input_tokens) ?? iterationDetail(u.iterations, 'cache_read_input_tokens');
-  const knownInput = (tokenCount(u.cache_creation_input_tokens) ?? iterationDetail(u.iterations, 'cache_creation_input_tokens')) + cacheRead;
+  // 캐시 만들기 합계가 빠졌으면 TTL별 내역(usage.cache_creation)·시도별 기록 중 큰 쪽(시험관리 15R)
+  const cacheCreate = tokenCount(u.cache_creation_input_tokens)
+    ?? Math.max(ttlCreation(u.cache_creation), iterationDetail(u.iterations, 'cache_creation_input_tokens'));
+  const knownInput = cacheCreate + cacheRead;
   return {
     input: input === null ? null : input + knownInput,
     cached: cacheRead,
@@ -279,6 +282,12 @@ function readTokens(json: unknown): ReportedTokens | null {
     knownOutput: detailCount(isRecord(u.output_tokens_details) ? u.output_tokens_details.thinking_tokens : null),
     floor: iterationFloor(u.iterations),
   };
+}
+
+/** 캐시 만들기 TTL별 내역(5분·1시간) 합 — 칸이 없으면 0 */
+function ttlCreation(detail: unknown): number {
+  if (!isRecord(detail)) return 0;
+  return detailCount(detail.ephemeral_5m_input_tokens) + detailCount(detail.ephemeral_1h_input_tokens);
 }
 
 /** 압축이 아닌 시도의 세부 칸 합 — 맨 위 캐시 칸이 빠졌을 때만 쓴다(관리자센터 24R) */
