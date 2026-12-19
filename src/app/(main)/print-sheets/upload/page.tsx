@@ -18,7 +18,7 @@ import { getSelectableSchools } from '@/lib/category-master';
 import { kstYear } from '@/lib/kst-year';
 import { assignedPages } from '@/lib/print-scan/bundles';
 import {
-  printRunConfirmMessage, toBundleInsert, totalBatchCount, validateBundles,
+  printRunConfirmMessage, toBundleInsert, totalAiCallCount, validateBundles,
 } from '@/lib/print-scan/bundle-plan';
 import { pageRange } from '@/lib/print-scan/page-preview';
 import {
@@ -66,7 +66,7 @@ export default function PrintScanUploadPage() {
   const active = scan.bundles.find((b) => b.localId === scan.activeId) ?? null;
   const errors = validateBundles(scan.bundles, scan.assignments, meta.values.title);
   const metaErrors = validateScanMeta(meta.values);
-  const batchCount = totalBatchCount(scan.bundles, scan.assignments);
+  const callCount = totalAiCallCount(scan.bundles, scan.assignments);
   const pageCount = assignedPages(scan.assignments).length;
   const busy = ocr.running;
   // 학교를 고르기 전에는 프린트를 설정할 수 없다 — 이름도 카테고리도 그 값에서 나온다
@@ -90,9 +90,9 @@ export default function PrintScanUploadPage() {
     }
 
     // 읽기 한 번이 AI 한 번이다 — 무심코 20쪽을 고르면 7번이 나간다
-    if (batchCount >= OCR_CONFIRM_BATCH_THRESHOLD) {
+    if (callCount >= OCR_CONFIRM_BATCH_THRESHOLD) {
       const ok = window.confirm(printRunConfirmMessage({
-        pageCount, bundleCount: scan.bundles.length, batchCount,
+        pageCount, bundleCount: scan.bundles.length, callCount,
       }));
       if (!ok) return;
     }
@@ -218,7 +218,7 @@ export default function PrintScanUploadPage() {
           <CardContent className="space-y-4">
             <p className="text-sm text-gray-600">
               프린트 {scan.bundles.length}장 · 고른 쪽 {pageCount}쪽 ·
-              {' '}AI 약 {batchCount}번
+              {' '}AI 약 {callCount}번
             </p>
 
             <OcrProgress progress={ocr.progress} label={ocr.progressLabel} warnings={ocr.warnings} />

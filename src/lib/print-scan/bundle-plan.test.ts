@@ -6,7 +6,7 @@ import type { BundleDraft, PageAssignment } from './bundles';
 import type { ScanMetaValues } from './scan-meta';
 import {
   bundleBatches, bundleSheetCategory, bundleWordsCategory, printRunConfirmMessage,
-  toBundleInsert, totalBatchCount, validateBundles,
+  toBundleInsert, totalAiCallCount, totalBatchCount, validateBundles,
 } from './bundle-plan';
 
 const draft = (over: Partial<BundleDraft> = {}): BundleDraft => ({
@@ -69,8 +69,17 @@ describe('읽기 횟수', () => {
     expect(totalBatchCount(bundles, map)).toBe(2);
   });
 
+  it('예정 호출은 읽기 + 쪽 방향 확인 + 단어 등록을 다 센다(코덱스 6R)', () => {
+    const one: PageAssignment = new Map([[1, 'b1']]);
+    // 단어 등록을 켠 1쪽 프린트 = 읽기 1 + 방향 1 + 단어 1
+    expect(totalAiCallCount([draft({ registerWords: true })], one)).toBe(3);
+    expect(totalAiCallCount([draft()], one)).toBe(2);
+    // 쪽이 없는 묶음은 아무것도 부르지 않는다
+    expect(totalAiCallCount([draft(), draft({ localId: 'b2', registerWords: true })], one)).toBe(2);
+  });
+
   it('확인 문구에 프린트 장수와 AI 호출 횟수를 함께 적는다', () => {
-    const message = printRunConfirmMessage({ pageCount: 7, bundleCount: 2, batchCount: 3 });
+    const message = printRunConfirmMessage({ pageCount: 7, bundleCount: 2, callCount: 3 });
     expect(message).toContain('7쪽');
     expect(message).toContain('프린트 2장');
     expect(message).toContain('약 3번');

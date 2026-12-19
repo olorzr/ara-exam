@@ -65,6 +65,19 @@ describe('지피티 응답 읽기', () => {
     vi.unstubAllEnvs();
   });
 
+  it('취소 뒤 토큰 없는 미완성 본문이어도 응답 모델을 실어 어림으로 센다', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'k');
+    const req = { model: 'gpt-6.1-terra', prompt: 'p', schemaName: 's', schema: {}, effort: 'low' as const, maxOutputTokens: 100, timeoutMs: 5_000 };
+    const ctrl = new AbortController();
+    const fetchImpl = (async () => {
+      ctrl.abort();
+      return new Response(JSON.stringify({ status: 'in_progress', model: 'gpt-6.2-astra' }), { status: 200 });
+    }) as unknown as typeof fetch;
+    expect(await callOpenAi({ ...req, signal: ctrl.signal, fetchImpl }))
+      .toMatchObject({ ok: false, code: 'cancelled', answeredModel: 'gpt-6.2-astra', usage: expect.any(Object) });
+    vi.unstubAllEnvs();
+  });
+
   it('토큰이 남은 실패에도 응답 모델을 남긴다', () => {
     const r = readResponse({
       status: 'incomplete', model: 'gpt-6.1-terra-2026-11-01', incomplete_details: { reason: 'max_output_tokens' },

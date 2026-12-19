@@ -134,12 +134,16 @@ function afterAbort(code: 'cancelled' | 'timeout', json: unknown, req: AiCallReq
   // 본문을 다 받은 뒤(읽는 끝자락)에 시한·취소가 걸렸으면 다 만든 결과다 — 버리지 않는다
   const done = readResponse(json, req.model);
   if (done.ok) return done;
-  // 실패여도 응답에 적힌 모델(answeredModel)·토큰은 지킨다 — 까닭만 취소·시한으로
-  return done.usage ? { ...done, code } : abandoned(code, req, elapsedMs);
+  // 실패여도 응답에 적힌 모델(answeredModel)·토큰은 지킨다 — 까닭만 취소·시한으로.
+  // 토큰이 없어 어림으로 셀 때도 답한 모델을 실어 관리자센터가 비싼 쪽 단가로 세게(관리자센터 코덱스 10R)
+  return done.usage ? { ...done, code } : abandoned(code, req, elapsedMs, done.answeredModel);
 }
 
-function abandoned(code: 'cancelled' | 'timeout', req: AiCallRequest, elapsedMs: number): AiCallResult {
-  return { ok: false, code, model: req.model, usage: estimateAbandonedUsage(req, elapsedMs) };
+function abandoned(
+  code: 'cancelled' | 'timeout', req: AiCallRequest, elapsedMs: number, answeredModel?: string,
+): AiCallResult {
+  const answered = answeredModel ? { answeredModel } : {};
+  return { ok: false, code, model: req.model, ...answered, usage: estimateAbandonedUsage(req, elapsedMs) };
 }
 
 /**

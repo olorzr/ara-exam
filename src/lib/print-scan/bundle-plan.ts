@@ -3,6 +3,7 @@ import type { CategoryMatchInput } from '@/lib/words-save';
 import { normalizeCategoryName } from '@/lib/category-name';
 import { EXTERNAL_LEVEL } from '@/lib/constants';
 import { toStoredValue } from '@/lib/external-category';
+import { chunkPages } from '@/lib/page-orientation/chunk';
 import { planPageBatches, type PageBatch } from '@/lib/problem-ocr/batch-plan';
 import { PRINT_BATCH_OVERLAP, PRINT_PAGES_PER_BATCH } from './constants';
 import { pagesOfBundle, type BundleDraft, type PageAssignment } from './bundles';
@@ -99,19 +100,37 @@ export function totalBatchCount(
 }
 
 /**
+ * 다시 시도를 빼고 학원 AI 를 **모두** 몇 번 부르는가 — 확인창·안내의 숫자이자 확인창을 띄울 기준이다.
+ * 읽기(`totalBatchCount`) + 쪽 방향 확인(스캔 전체를 `chunkPages` 묶음마다 한 번) + 단어 등록을 켠 프린트마다 한 번.
+ * 읽기만 세면 단어 등록을 켠 1쪽 프린트가 1번으로 보였다(실제 3번, 코덱스 6R).
+ * @param bundles - 묶음 초안들
+ * @param map - 쪽 배정
+ * @returns 예정 호출 수
+ */
+export function totalAiCallCount(
+  bundles: readonly BundleDraft[],
+  map: PageAssignment,
+): number {
+  const withPages = bundles.filter((b) => pagesOfBundle(map, b.localId).length > 0);
+  const pages = withPages.flatMap((b) => pagesOfBundle(map, b.localId));
+  const words = withPages.filter((b) => b.registerWords).length;
+  return totalBatchCount(bundles, map) + chunkPages(pages).length + words;
+}
+
+/**
  * 읽기 시작 전 확인 문구.
  *
- * 묶음 하나가 아니라 **읽기 한 번**이 학원 AI 호출 한 번이다 — 5쪽짜리 프린트는 두 번 쓴다.
- * @param input - 쪽 수·묶음 수·읽기 횟수
+ * 묶음 하나가 아니라 **호출 한 번**이 학원 AI 한 번이다 — 읽기·쪽 방향 확인·단어 등록을 다 센 값(`totalAiCallCount`).
+ * @param input - 쪽 수·묶음 수·예정 호출 수
  * @returns 확인창에 띄울 글
  */
 export function printRunConfirmMessage(input: {
   pageCount: number;
   bundleCount: number;
-  batchCount: number;
+  callCount: number;
 }): string {
   return `${input.pageCount}쪽을 프린트 ${input.bundleCount}장으로 읽어요.\n`
-    + `학원 AI 를 약 ${input.batchCount}번 써서(선생님 AI 한도에서 깎여요) 몇 분 걸립니다.\n\n계속할까요?`;
+    + `학원 AI 를 약 ${input.callCount}번 써서(선생님 AI 한도에서 깎여요) 몇 분 걸립니다.\n\n계속할까요?`;
 }
 
 /**
