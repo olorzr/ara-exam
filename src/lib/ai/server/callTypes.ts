@@ -117,6 +117,8 @@ export interface ReportedTokens {
   /** 입력 합계가 빠져도 이미 적힌 입력 몫(캐시 읽기 + 클로드 캐시 만들기) — 입력 어림의 하한(관리자센터 18R) */
   knownInput: number;
   output: number | null;
+  /** 출력 합계가 빠져도 이미 적힌 출력 몫(지피티 추론·클로드 생각 토큰) — 출력 어림의 하한(관리자센터 21R) */
+  knownOutput: number;
 }
 
 /**
@@ -125,7 +127,8 @@ export interface ReportedTokens {
  * @returns 음이 아닌 정수, 숫자가 아니면 null
  */
 export function tokenCount(v: unknown): number | null {
-  return typeof v === 'number' && Number.isFinite(v) ? nonNeg(v) : null;
+  // 음수·소수는 0 으로 다듬어 확정하지 않고 빠진 것으로 본다 — 그 칸만 어림한다(관리자센터 21R)
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null;
 }
 
 /**
@@ -135,8 +138,14 @@ export function tokenCount(v: unknown): number | null {
  */
 export function fullUsage(t: ReportedTokens | null): TokenUsage | null {
   const input = inputOf(t);
-  if (!t || input === null || t.output === null) return null;
-  return { inputTokens: input, cachedInputTokens: t.cached, outputTokens: t.output };
+  const output = outputOf(t);
+  if (!t || input === null || output === null) return null;
+  return { inputTokens: input, cachedInputTokens: t.cached, outputTokens: output };
+}
+
+/** 출력 합계 — 이미 적힌 추론·생각 몫보다 작으면 모순이라 빠진 것으로 본다(관리자센터 21R) */
+function outputOf(t: ReportedTokens | null): number | null {
+  return t && t.output !== null && t.output >= t.knownOutput ? t.output : null;
 }
 
 /** 입력 합계 — 이미 적힌 캐시 몫보다 작으면 모순이라 빠진 것으로 본다(창구가 400 으로 통째 버리지 않게, 관리자센터 19R) */
@@ -155,7 +164,7 @@ export function fillUsage(t: ReportedTokens | null, estimate: TokenUsage): Token
     // 입력 합계만 빠졌어도 적힌 캐시 수는 지키고, 어림한 입력이 그보다 작지 않게(코덱스 관리자센터 17R)
     inputTokens: inputOf(t) ?? Math.max(estimate.inputTokens, t?.knownInput ?? 0),
     cachedInputTokens: t?.cached ?? 0,
-    outputTokens: t?.output ?? estimate.outputTokens,
+    outputTokens: outputOf(t) ?? Math.max(estimate.outputTokens, t?.knownOutput ?? 0),
   };
 }
 
@@ -164,8 +173,11 @@ const PRE_SEND_CODES = new Set([
   'ENOTFOUND', 'EAI_AGAIN', 'EAI_FAIL', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'EHOSTDOWN', 'ENETDOWN',
   'UND_ERR_CONNECT_TIMEOUT', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'SELF_SIGNED_CERT_IN_CHAIN', 'HOSTNAME_MISMATCH',
 ]);
-/** 인증서·TLS 검증 오류 묶음(OpenSSL UNABLE_TO_…·CERT_… , Node ERR_TLS_…·ERR_SSL_…) — 요청 전에 끝난다 */
-const PRE_SEND_PREFIXES = ['UNABLE_TO_', 'CERT_', 'ERR_TLS_', 'ERR_SSL_'];
+/**
+ * 인증서 검증 오류 묶음(OpenSSL UNABLE_TO_…·CERT_…, Node ERR_TLS_CERT_…) — 요청 전에 끝난다.
+ * ⚠️ ERR_SSL_·ERR_TLS_ 전체는 넣지 않는다 — 보낸 뒤 응답을 기다리다 나는 TLS 레코드 오류도 있다(관리자센터 21R)
+ */
+const PRE_SEND_PREFIXES = ['UNABLE_TO_', 'CERT_', 'ERR_TLS_CERT_'];
 
 /**
  * 요청을 보내기 전에 실패했다고 확실한가 — 오류와 그 원인 사슬(`cause`)의 코드로 본다. 확실하면 세지 않고,

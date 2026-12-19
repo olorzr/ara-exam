@@ -117,7 +117,10 @@ describe('클로드 SDK 호출', () => {
   it.each([
     ['연결 시한(SDK 가 원인 없이 감싼다)', { code: 'UND_ERR_CONNECT_TIMEOUT' }, null],
     ['인증서 발급자 확인 실패', { code: 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY' }, null],
+    ['인증서 만료', { code: 'CERT_HAS_EXPIRED' }, null],
     ['머리 없는 끊김(원인 모름)', undefined, 'counted'],
+    // 보낸 뒤에도 날 수 있는 TLS 레코드 오류는 연결 전 실패가 아니다(관리자센터 21R)
+    ['TLS 레코드 오류', { code: 'ERR_SSL_SSLV3_ALERT_BAD_RECORD_MAC' }, 'counted'],
   ])('오래 걸린 실패: %s — 연결 전 실패면 세지 않는다(코덱스 관리자센터 20R)', async (_name, cause, expected) => {
     const prev = process.env.ANTHROPIC_API_KEY;
     process.env.ANTHROPIC_API_KEY = 'test-key';

@@ -222,5 +222,9 @@ function readTokens(json: unknown): ReportedTokens | null {
   const u = json.usage;
   const details = isRecord(u.input_tokens_details) ? u.input_tokens_details : {};
   const cached = nonNeg(details.cached_tokens);
-  return { input: tokenCount(u.input_tokens), cached, knownInput: cached, output: tokenCount(u.output_tokens) };
+  const out = isRecord(u.output_tokens_details) ? u.output_tokens_details : {};
+  return {
+    input: tokenCount(u.input_tokens), cached, knownInput: cached,
+    output: tokenCount(u.output_tokens), knownOutput: nonNeg(out.reasoning_tokens),
+  };
 }

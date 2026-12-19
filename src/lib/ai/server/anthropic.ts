@@ -275,5 +275,6 @@ function readTokens(json: unknown): ReportedTokens | null {
     cached: cacheRead,
     knownInput,
     output: tokenCount(u.output_tokens),
+    knownOutput: nonNeg(isRecord(u.output_tokens_details) ? u.output_tokens_details.thinking_tokens : null),
   };
 }

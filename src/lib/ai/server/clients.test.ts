@@ -44,6 +44,18 @@ describe('지피티 응답 읽기', () => {
     expect(r2.usage).toEqual({ inputTokens: 500, cachedInputTokens: 500, outputTokens: 7 });
   });
 
+  it('출력 합계가 빠지거나 음수·소수면 그 칸만 어림 — 적힌 추론 토큰이 하한(관리자센터 21R)', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'k');
+    const res = (usage: object) => (async () => new Response(JSON.stringify({
+      status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: '{}' }] }], usage,
+    }), { status: 200 })) as unknown as typeof fetch;
+    const floor = await callOpenAi({ ...REQ, fetchImpl: res({ input_tokens: 40, output_tokens_details: { reasoning_tokens: 90_000 } }) });
+    expect(floor.usage).toMatchObject({ inputTokens: 40, outputTokens: 90_000 });
+    const neg = await callOpenAi({ ...REQ, fetchImpl: res({ input_tokens: 40, output_tokens: -1 }) });
+    expect(neg.usage?.inputTokens).toBe(40);
+    expect(neg.usage?.outputTokens).toBeGreaterThan(0);
+  });
+
   it('머리 없이 끊겨도 보낸 지 오래면 어림으로 센다 — 금방 실패면 세지 않는다(코덱스 9R)', async () => {
     vi.stubEnv('OPENAI_API_KEY', 'k');
     vi.useFakeTimers({ toFake: ['Date'] });
