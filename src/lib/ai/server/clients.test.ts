@@ -209,6 +209,14 @@ describe('클로드 응답 읽기', () => {
     });
   });
 
+  it('시도별 기록이 없으면 마지막 fallback 블록의 to.model 이 답한 모델(관리자센터 28R)', () => {
+    const r = readClaudeMessage({
+      model: 'claude-sonnet-5-5', stop_reason: 'end_turn', usage: { input_tokens: 4, output_tokens: 3 },
+      content: [{ type: 'fallback', from: { model: 'claude-sonnet-5-5' }, to: { model: 'claude-sonnet-5' } }, { type: 'text', text: '{}' }],
+    }, 'claude-sonnet-5-5');
+    expect(r).toMatchObject({ ok: true, answeredModel: 'claude-sonnet-5' });
+  });
+
   it('거절은 request_rejected, 잘림은 invalid_output', () => {
     expect(readClaudeMessage({ stop_reason: 'refusal', content: [] }, 'm')).toMatchObject({ ok: false, code: 'request_rejected' });
     expect(readClaudeMessage({ stop_reason: 'max_tokens', content: [] }, 'm')).toMatchObject({ ok: false, code: 'context_exceeded' });

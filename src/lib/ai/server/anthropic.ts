@@ -256,7 +256,12 @@ function servedModelOf(json: unknown): unknown {
   if (!isRecord(json)) return undefined;
   const iterations = isRecord(json.usage) && Array.isArray(json.usage.iterations) ? json.usage.iterations : [];
   const fallback = iterations.filter((it): it is Record<string, unknown> => isRecord(it) && it.type === 'fallback_message').at(-1);
-  return fallback && fallback.model != null ? fallback.model : json.model;
+  if (fallback && fallback.model != null) return fallback.model;
+  // 시도별 기록이 빠졌으면 본문의 마지막 fallback 블록이 넘겨받은 모델(to.model)을 적는다(관리자센터 28R)
+  const blocks = Array.isArray(json.content) ? json.content : [];
+  const hop = blocks.filter((b): b is Record<string, unknown> => isRecord(b) && b.type === 'fallback' && isRecord(b.to)).at(-1);
+  const to = hop && isRecord(hop.to) ? hop.to : null;
+  return to && to.model != null ? to.model : json.model;
 }
 
 /** 클로드 usage 의 input_tokens 는 캐시를 뺀 값이다 — 지피티처럼 '캐시 포함 전체'로 맞춘다 */
@@ -269,10 +274,10 @@ function readTokens(json: unknown): ReportedTokens | null {
   const u = json.usage;
   const input = tokenCount(u.input_tokens);
   // 맨 위 캐시 칸이 빠졌으면 시도별 기록(압축 빼고)에서 — 빠진 채 입력 합계를 확정하면 캐시 몫이 통째로 빠진다(관리자센터 24R)
-  const cacheRead = tokenCount(u.cache_read_input_tokens) ?? iterationDetail(u.iterations, 'cache_read_input_tokens');
+  const cacheRead = tokenCount(u.cache_read_input_tokens) ?? iterationDetail(u.iterations, it => detailCount(it.cache_read_input_tokens));
   // 캐시 만들기 합계가 빠졌으면 TTL별 내역(usage.cache_creation)·시도별 기록 중 큰 쪽(시험관리 15R)
   const cacheCreate = tokenCount(u.cache_creation_input_tokens)
-    ?? Math.max(ttlCreation(u.cache_creation), iterationDetail(u.iterations, 'cache_creation_input_tokens'));
+    ?? Math.max(ttlCreation(u.cache_creation), iterationDetail(u.iterations, iterationCreated));
   const knownInput = cacheCreate + cacheRead;
   return {
     input: input === null ? null : input + knownInput,
@@ -290,10 +295,15 @@ function ttlCreation(detail: unknown): number {
   return detailCount(detail.ephemeral_5m_input_tokens) + detailCount(detail.ephemeral_1h_input_tokens);
 }
 
+/** 시도 하나의 캐시 만들기 — 합계 칸이 없으면 그 시도의 TTL별 내역(관리자센터 28R) */
+function iterationCreated(it: Record<string, unknown>): number {
+  return tokenCount(it.cache_creation_input_tokens) ?? ttlCreation(it.cache_creation);
+}
+
 /** 압축이 아닌 시도의 세부 칸 합 — 맨 위 캐시 칸이 빠졌을 때만 쓴다(관리자센터 24R) */
-function iterationDetail(iterations: unknown, key: string): number {
+function iterationDetail(iterations: unknown, read: (it: Record<string, unknown>) => number): number {
   if (!Array.isArray(iterations)) return 0;
-  return iterations.reduce((sum: number, it: unknown) => isRecord(it) && it.type !== 'compaction' ? sum + detailCount(it[key]) : sum, 0);
+  return iterations.reduce((sum: number, it: unknown) => isRecord(it) && it.type !== 'compaction' ? sum + read(it) : sum, 0);
 }
 
 /** 시도별(대체·압축) 토큰 합 — 맨 위 합계가 빠졌을 때 어림의 하한(관리자센터 22R) */
@@ -302,9 +312,10 @@ function iterationFloor(iterations: unknown): { input: number; cached: number; c
   if (!Array.isArray(iterations)) return floor;
   for (const it of iterations) {
     if (!isRecord(it)) continue;
-    floor.input += detailCount(it.input_tokens) + detailCount(it.cache_creation_input_tokens) + detailCount(it.cache_read_input_tokens);
+    const created = iterationCreated(it);
+    floor.input += detailCount(it.input_tokens) + created + detailCount(it.cache_read_input_tokens);
     floor.cached += detailCount(it.cache_read_input_tokens);
-    floor.created += detailCount(it.cache_creation_input_tokens);
+    floor.created += created;
     floor.output += detailCount(it.output_tokens);
   }
   return floor;

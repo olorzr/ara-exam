@@ -211,6 +211,13 @@ describe('클로드 SDK 호출', () => {
       expect((await call({ input_tokens: 100, output_tokens: 5,
         cache_creation: { ephemeral_5m_input_tokens: 6_000, ephemeral_1h_input_tokens: 4_000 } })).usage)
         .toMatchObject({ inputTokens: 10_100, cachedInputTokens: 0, outputTokens: 5 });
+      // 맨 위·시도별 캐시 만들기 칸이 다 없으면 시도의 TTL별 내역으로 — 입력 하한에도(관리자센터 28R)
+      expect((await call({ output_tokens: 5, iterations: [{ type: 'message', input_tokens: 100, output_tokens: 5,
+        cache_creation: { ephemeral_5m_input_tokens: 6_000, ephemeral_1h_input_tokens: 4_000 } }] })).usage?.inputTokens)
+        .toBeGreaterThanOrEqual(10_100);
+      expect((await call({ input_tokens: 100, output_tokens: 5,
+        iterations: [{ type: 'message', cache_creation: { ephemeral_5m_input_tokens: 6_000 } }] })).usage)
+        .toMatchObject({ inputTokens: 6_100, cachedInputTokens: 0 });
       // 입력 + 캐시 합이 창구 상한을 넘으면 상한으로(시험관리 13R)
       expect((await call({ input_tokens: 3_000_000, cache_read_input_tokens: 3_000_000, output_tokens: 5 })).usage)
         .toMatchObject({ inputTokens: 5_000_000, cachedInputTokens: 3_000_000 });
