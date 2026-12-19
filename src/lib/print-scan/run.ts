@@ -10,7 +10,7 @@ import type { PrintBundle } from '@/types/print-scan';
 import { bundleWordsCategory } from './bundle-plan';
 import { readBundle } from './read-bundle';
 import type { PrintRunEnv } from './run-env';
-import { createSheetForBundle, ensureSchoolMaterial, updateBundle } from './save';
+import { createSheetForBundle, ensureSchoolMaterial, fetchBundleWordsState, updateBundle } from './save';
 
 /** 읽기가 멈춰 단어 등록을 건너뛴 프린트의 경고 — 다시 등록해도 읽힌 쪽 단어만 들어간다(목록 등록은 읽어 둔 원문을 쓴다) */
 export const STOPPED_WORDS_WARNING = '읽기가 멈춰 단어 등록은 하지 않았어요 — 목록에서 단어 등록을 누르면 읽힌 쪽의 단어만 들어가요. 빠진 쪽 단어까지 넣으려면 프린트를 다시 올려 읽어 주세요.';
@@ -83,6 +83,8 @@ export async function runBundle(
   let readWarnings: string[] = [];
   // 단어·분류 경고 — 다음 할 일이 읽기 경고와 달라 따로 든다(코덱스 12R)
   let otherWarned = false;
+  // '읽기완료' 를 쓴 판 — 건너뛴 단어 영수증을 그 판일 때만 남긴다(코덱스 24R)
+  let readDoneAt = '';
   const noteOther = (warnings: string[]): void => {
     otherWarned = true;
     env.onWarnings?.(warnings);
@@ -108,18 +110,13 @@ export async function runBundle(
     // 못 올렸으면 **말한다** — 시험지는 멀쩡한데 트리에서만 안 보이는 것이 가장 찾기 어렵다
     await ensureSchoolMaterial(bundle, (warning) => noteOther([warning]));
 
-    // 단어 등록을 켰는데 읽기가 멈춰 건너뛰면 그 영수증도 **같은 쓰기**로 — '읽기완료' 가 목록의 단어 등록을 여는
-    // 순간과 따로 쓰면 그사이 다른 탭이 끝낸 등록을 덮는다(코덱스 24R). 이미 올린 단어 수·카테고리는 그대로
-    const skippedWords = bundle.register_words && readFatal
-      ? { words_meta: skippedWordsReceipt(bundle.words_meta, STOPPED_WORDS_WARNING) }
-      : {};
-    await updateBundle(bundle.id, {
+    const saved = await updateBundle(bundle.id, {
       status: '읽기완료',
       ocr_html: html,
       ocr_meta: meta,
       page_paths: bundle.page_paths,
-      ...skippedWords,
     });
+    readDoneAt = saved.updated_at;
     env.onProgress?.({ phase: 'save', done: 1, total: 1 });
   } catch (e) {
     // 읽기가 멈춰야 하는 까닭으로 끝난 뒤 저장이 실패했으면, 호출자에게는 그 까닭을 던진다 —
@@ -155,7 +152,8 @@ export async function runBundle(
   // 단어 등록을 켰는데 읽기가 멈춰 건너뛰었으면 말한다 — 안 그러면 알림이 빠진 쪽만 안내한다(코덱스 13R)
   if (bundle.register_words && readFatal) {
     // 목록의 단어 등록은 읽어 둔 원문(ocr_html)만 쓴다 — 시험지를 고쳐도 빠진 쪽 단어는 안 들어간다(코덱스 14R)
-    // 영수증은 위 '읽기완료' 쓰기에 실렸다 — 목록의 단어 칩이 '단어 등록 실패' 와 그 까닭을 보인다(코덱스 23·24R)
+    // 영수증에도 남겨 목록의 단어 칩이 '단어 등록 실패' 와 그 까닭을 보인다(코덱스 23R) — 다른 탭의 기록은 덮지 않는다
+    await saveSkippedWords(bundle, readDoneAt);
     noteOther([STOPPED_WORDS_WARNING]);
   }
 
@@ -167,6 +165,27 @@ export async function runBundle(
     otherWarned,
     readFatal,
   };
+}
+
+/**
+ * 건너뛴 단어 등록 영수증을 남긴다(이미 올린 단어 수·카테고리는 그대로) — 다른 탭의 등록 기록은 덮지 않는다.
+ * 읽는 동안 다른 탭이 등록을 끝냈으면(영수증 `ranAt` 이 읽기 시작 때와 다름, 코덱스 25R) 남기지 않고,
+ * '읽기완료' 뒤 누가 먼저 썼으면 판 대조(`expectUpdatedAt`)로 멈춘다(코덱스 24R).
+ * 실패는 삼킨다 — 시험지는 이미 저장됐고 진행 알림의 경고는 그대로 간다.
+ * @param bundle - 읽기 시작 때의 묶음
+ * @param readDoneAt - '읽기완료' 를 쓴 판
+ */
+async function saveSkippedWords(bundle: PrintBundle, readDoneAt: string): Promise<void> {
+  try {
+    const latest = await fetchBundleWordsState(bundle.id);
+    if (!latest || latest.updated_at !== readDoneAt) return;
+    if ((latest.words_meta?.ranAt ?? null) !== (bundle.words_meta?.ranAt ?? null)) return;
+    await updateBundle(bundle.id, {
+      words_meta: skippedWordsReceipt(latest.words_meta, STOPPED_WORDS_WARNING),
+    }, { expectUpdatedAt: readDoneAt });
+  } catch {
+    // 먼저 쓴 탭이 있어 멈췄거나(BundleConflictError) 저장 실패 — 덮지 않는 쪽이 낫다
+  }
 }
 
 /**

@@ -170,6 +170,20 @@ export async function createSheetForBundle(bundle: PrintBundle, html: string): P
 }
 
 /**
+ * 묶음의 단어 등록 영수증과 판을 다시 읽는다 — 건너뛴 영수증이 다른 탭의 기록을 덮지 않게(코덱스 25R).
+ * @param bundleId - 묶음 id
+ * @returns 영수증·판. 못 읽으면 null
+ */
+export async function fetchBundleWordsState(
+  bundleId: string,
+): Promise<{ words_meta: PrintWordsMeta | null; updated_at: string } | null> {
+  const { data, error } = await supabase
+    .from('print_bundles').select('words_meta, updated_at').eq('id', bundleId).maybeSingle();
+  if (error || !data) return null;
+  return { words_meta: (data.words_meta as PrintWordsMeta | null) ?? null, updated_at: data.updated_at as string };
+}
+
+/**
  * 묶음의 시험지 id 를 찾는다.
  * @param bundleId - 묶음 id
  * @returns 개념지 id. 없으면 null
