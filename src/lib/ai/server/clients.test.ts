@@ -198,6 +198,8 @@ describe('지피티 응답 읽기', () => {
     expect(httpErrorCode(429, { error: { code: 'insufficient_quota' } })).toBe('academy_credit_exhausted');
     expect(httpErrorCode(429, { error: { code: 'rate_limit_exceeded' } })).toBe('provider_unavailable');
     expect(httpErrorCode(401, {})).toBe('unauthorized');
+    // 학원 키에 모델 권한이 없으면(404 model_not_found) 멈추는 코드(코덱스 22R)
+    expect(httpErrorCode(404, { error: { code: 'model_not_found' } })).toBe('unauthorized');
   });
 
   it('오류 로그에는 상태와 우리 코드만 — 제공사 code·type 글자는 옮기지 않는다(18R)', () => {
@@ -265,6 +267,7 @@ describe('클로드 응답 읽기', () => {
   it('크레딧 부족은 400 글로도 온다', () => {
     expect(claudeErrorCode(400, 'invalid_request_error', 'Your credit balance is too low')).toBe('academy_credit_exhausted');
     expect(claudeErrorCode(400, 'invalid_request_error', 'bad')).toBe('request_rejected');
+    expect(claudeErrorCode(404, 'not_found_error', 'model: x')).toBe('unauthorized');
   });
 
   it('입력이 문맥 창을 넘는 400 은 context_exceeded(프로그램 문제가 아니라 줄여서 다시)', () => {

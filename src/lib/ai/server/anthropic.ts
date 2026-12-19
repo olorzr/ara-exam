@@ -218,7 +218,8 @@ export function claudeErrorCode(status: number, type: string | null | undefined,
 /** claudeErrorCode 의 판정 본체 — 로그 없이 */
 function classifyClaude(status: number, type: string | null | undefined, message?: string): AiErrorCode {
   const lowCredit = typeof message === 'string' && LOW_CREDIT.test(message);
-  if (status === 401 || status === 403) return 'unauthorized';
+  // 404 는 학원 키로 그 모델을 못 쓸 때(not_found_error) — 멈추는 코드로(코덱스 22R)
+  if (status === 401 || status === 403 || status === 404) return 'unauthorized';
   if (status === 402 || type === 'billing_error' || lowCredit) return 'academy_credit_exhausted';
   if (status === 413) return 'context_exceeded';
   if (status === 400 && typeof message === 'string' && TOO_LONG.test(message)) return 'context_exceeded';

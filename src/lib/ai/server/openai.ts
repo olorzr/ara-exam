@@ -178,7 +178,8 @@ function classifyHttp(status: number, body: unknown): AiErrorCode {
   const err = isRecord(body) && isRecord(body.error) ? body.error : {};
   const code = typeof err.code === 'string' ? err.code : '';
   const type = typeof err.type === 'string' ? err.type : '';
-  if (status === 401 || status === 403) return 'unauthorized';
+  // 404 는 학원 키에 작업표 모델 권한이 없을 때(model_not_found) — 잠깐 안 됨으로 보면 일괄 읽기가 끝까지 보낸다(코덱스 22R)
+  if (status === 401 || status === 403 || status === 404) return 'unauthorized';
   if (status === 429) {
     return /insufficient_quota|credit_balance|billing/.test(`${code} ${type}`) ? 'academy_credit_exhausted' : 'provider_unavailable';
   }
