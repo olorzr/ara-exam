@@ -194,6 +194,11 @@ describe('클로드 SDK 호출', () => {
       const its = [{ type: 'message', input_tokens: 10, cache_read_input_tokens: 9_000, output_tokens: 5 }, { type: 'compaction', cache_read_input_tokens: 500 }];
       expect((await call({ input_tokens: 10, output_tokens: 5, iterations: its })).usage)
         .toMatchObject({ inputTokens: 9_010, cachedInputTokens: 9_000, outputTokens: 5 });
+      // 입력 합계가 빠지고 시도별 캐시 읽기가 더 크면 맨 위 캐시 만들기 몫을 더해 하한으로(관리자센터 25R)
+      const mixed = (await call({ cache_creation_input_tokens: 8_000, cache_read_input_tokens: 1_000, output_tokens: 5,
+        iterations: [{ type: 'compaction', cache_read_input_tokens: 9_000 }] })).usage;
+      expect(mixed).toMatchObject({ cachedInputTokens: 9_000 });
+      expect(mixed?.inputTokens).toBeGreaterThanOrEqual(17_000);
       // 입력 + 캐시 합이 창구 상한을 넘으면 상한으로(시험관리 13R)
       expect((await call({ input_tokens: 3_000_000, cache_read_input_tokens: 3_000_000, output_tokens: 5 })).usage)
         .toMatchObject({ inputTokens: 5_000_000, cachedInputTokens: 3_000_000 });

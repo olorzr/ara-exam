@@ -180,9 +180,13 @@ export function fillUsage(t: ReportedTokens | null, estimate: TokenUsage): Token
   const outputTokens = outputOf(t) ?? Math.min(MAX_CALL_TOKENS, Math.max(estimate.outputTokens, t?.knownOutput ?? 0, t?.floor?.output ?? 0));
   if (input !== null) return { inputTokens: input, cachedInputTokens: t?.cached ?? 0, outputTokens };
   // 입력 합계가 빠졌으면 적힌 캐시 몫·시도별 합이 하한(코덱스 관리자센터 17·22R), 상한을 넘은 합계는 상한으로(시험관리 13R)
-  const inputTokens = Math.min(MAX_CALL_TOKENS, Math.max(estimate.inputTokens, t?.knownInput ?? 0, t?.floor?.input ?? 0, t?.input ?? 0));
   // 시도별 합으로 복원할 때는 시도별 캐시 읽기도 캐시로 — 일반 입력으로 세면 한도가 더 빨리 찬다(관리자센터 23R)
-  const cached = Math.min(inputTokens, Math.max(t?.cached ?? 0, t?.floor?.cached ?? 0));
+  const restoredCache = Math.max(t?.cached ?? 0, t?.floor?.cached ?? 0);
+  // 늘린 캐시 읽기에 확인된 캐시 만들기·그 밖의 적힌 몫(knownInput − 적힌 캐시)을 더한 것도 하한 — 안 그러면 만들기 몫이
+  // 싼 캐시 읽기에 묻힌다(관리자센터 25R)
+  const knownTotal = (t?.knownInput ?? 0) - (t?.cached ?? 0) + restoredCache;
+  const inputTokens = Math.min(MAX_CALL_TOKENS, Math.max(estimate.inputTokens, t?.knownInput ?? 0, t?.floor?.input ?? 0, t?.input ?? 0, knownTotal));
+  const cached = Math.min(inputTokens, restoredCache);
   return { inputTokens, cachedInputTokens: cached, outputTokens };
 }
 
