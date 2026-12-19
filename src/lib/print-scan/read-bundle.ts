@@ -30,7 +30,8 @@ import { type PrintOcrDraft } from './schema';
  * @param doc - 열어 둔 PDF
  * @param env - 포트·모델·취소·진행률
  * @param orientation - 미리 확인해 둔 쪽 방향
- * @returns 정화까지 끝난 본문과 읽기 기록
+ * @returns 정화까지 끝난 본문과 읽기 기록, 그리고 읽다가 멈춘 까닭(`fatal` — 한도·크레딧 소진·
+ *    권한·취소로 남은 묶음을 못 보냈으면 그 오류. 읽힌 쪽으로 시험지는 만들되 부른 쪽이 이어 읽기를 멈춘다)
  * @throws AiError - 한 번도 못 읽었을 때
  */
 export async function readBundle(
@@ -38,7 +39,7 @@ export async function readBundle(
   doc: OpenPdf,
   env: PrintRunEnv,
   orientation?: PageOrientation,
-): Promise<{ html: string; meta: PrintOcrMeta }> {
+): Promise<{ html: string; meta: PrintOcrMeta; fatal: AiError | null }> {
   const startedAt = Date.now();
   const batches = planPageBatches(bundle.pages, {
     size: PRINT_PAGES_PER_BATCH,
@@ -117,6 +118,7 @@ export async function readBundle(
   ].slice(0, PRINT_MAX_MERGED_WARNINGS);
 
   return {
+    fatal: run.fatal ? new AiError(run.fatal) : null,
     html: finalizePrintHtml(joinPageHtml(drafts)),
     meta: {
       model: answeredModel,

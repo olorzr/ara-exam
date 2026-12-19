@@ -126,6 +126,11 @@ export function usePrintScanOcr() {
         onWarnings: warn.onWarnings,
       });
       const words = result.wordsRegistered > 0 ? ` · 단어 ${result.wordsRegistered}개 등록` : '';
+      // 한도·권한 등으로 읽다가 멈췄으면 그 까닭을 함께 알린다 — 남은 쪽은 비어 있다
+      if (result.readFatal) {
+        toast.warning(`"${bundle.name}" 시험지를 읽힌 쪽까지만 만들었어요 — ${aiErrorMessage(result.readFatal.code)}`);
+        return true;
+      }
       // 다 읽은 것과 '읽히긴 했는데 모자란 것' 을 같은 말로 알리지 않는다
       if (warn.collected.length > 0) {
         toast.warning(`"${bundle.name}" 시험지를 만들었어요${words} — 확인이 필요한 곳이 ${warn.collected.length}군데 있어요.`);

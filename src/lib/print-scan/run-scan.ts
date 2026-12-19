@@ -173,9 +173,9 @@ async function readBundlesInOrder(
       ok += 1;
       words += result.wordsRegistered;
       if (sawWarnings) warned += 1;
-      // 단어 등록이 한도·권한·취소로 끝났으면 **다음 묶음도 같은 이유로 죽는다.**
+      // 읽기 도중이나 단어 등록이 한도·권한·취소로 끝났으면 **다음 묶음도 같은 이유로 죽는다.**
       // 시험지는 이미 만들어졌으니 실패로 세지 않고, 남은 묶음만 '대기' 로 남긴다
-      if (result.wordsFatal) break;
+      if (result.readFatal || result.wordsFatal) break;
     } catch (e) {
       failed += 1;
       // 한도·권한·취소는 다음 묶음도 같은 이유로 죽는다 — 남은 것은 **손대지 않고** 멈춘다

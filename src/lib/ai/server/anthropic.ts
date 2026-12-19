@@ -138,6 +138,11 @@ export async function callClaude(req: AiCallRequest): Promise<AiCallResult> {
     if (json === null) return { ok: false, code: 'invalid_output', model, usage: estimateAbandonedUsage(req, elapsed) };
     return readClaudeMessage(json, model);
   } catch (error: unknown) {
+    // 오류 머리(상태)를 받았으면 클로드는 만든 것이 없다 — 취소·시한이어도 세지 않는다(까닭만 취소·시한)
+    const status = error instanceof Anthropic.APIError && typeof error.status === 'number' ? error.status : null;
+    if (status !== null && (req.signal?.aborted || timeout.aborted)) {
+      return { ok: false, code: req.signal?.aborted ? 'cancelled' : 'timeout', model, usage: null };
+    }
     if (req.signal?.aborted) {
       const elapsed = Date.now() - startedAt;
       if (elapsed < CANCEL_GRACE_MS) return { ok: false, code: 'cancelled', model, usage: null };

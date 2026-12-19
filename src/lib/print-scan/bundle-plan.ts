@@ -10,7 +10,7 @@ import { composePrintName, type ScanMetaValues } from './scan-meta';
 
 /**
  * 묶음 초안으로 **무엇을 할 수 있는지** 판단하는 순수 함수들 —
- * 읽기를 시작해도 되는가(검증), ChatGPT 를 몇 번 쓰는가, 저장하면 어떤 모양인가.
+ * 읽기를 시작해도 되는가(검증), 학원 AI 를 몇 번 부르는가, 저장하면 어떤 모양인가.
  */
 
 /** 묶음별 오류 문구 */
@@ -25,7 +25,7 @@ export interface BundleErrors {
  * 읽기를 시작해도 되는지 검사한다.
  *
  * 프린트명을 요구하는 것은 개념지 저장 규칙(`isCategoryIncomplete`)과 같다 —
- * 읽고 나서 저장이 막히면 ChatGPT 를 이미 쓴 뒤라 되돌릴 수 없다. 학교는 여기서 안 본다:
+ * 읽고 나서 저장이 막히면 학원 AI 를 이미 부른 뒤라(한도가 깎인 뒤라) 되돌릴 수 없다. 학교는 여기서 안 본다:
  * 스캔 단위 값이라 `validateScanMeta` 가 맡고, 화면도 학교를 고르기 전에는 이 단계를 안 연다.
  *
  * ⚠️ 검사하는 것은 프린트별 이름이 아니라 **저장될 이름**(스캔 제목 + 프린트별 이름)이다.
@@ -86,7 +86,7 @@ export function bundleBatches(map: PageAssignment, localId: string): PageBatch[]
 }
 
 /**
- * 전체가 ChatGPT 를 몇 번 쓰는가 — 시작 전에 알려야 하는 값이다.
+ * 전체가 학원 AI 를 몇 번 부르는가 — 시작 전에 알려야 하는 값이다.
  * @param bundles - 묶음 초안들
  * @param map - 쪽 배정
  * @returns 읽기 횟수
@@ -101,7 +101,7 @@ export function totalBatchCount(
 /**
  * 읽기 시작 전 확인 문구.
  *
- * 묶음 하나가 아니라 **읽기 한 번**이 ChatGPT 한 번이다 — 5쪽짜리 프린트는 두 번 쓴다.
+ * 묶음 하나가 아니라 **읽기 한 번**이 학원 AI 호출 한 번이다 — 5쪽짜리 프린트는 두 번 쓴다.
  * @param input - 쪽 수·묶음 수·읽기 횟수
  * @returns 확인창에 띄울 글
  */
@@ -111,7 +111,7 @@ export function printRunConfirmMessage(input: {
   batchCount: number;
 }): string {
   return `${input.pageCount}쪽을 프린트 ${input.bundleCount}장으로 읽어요.\n`
-    + `선생님 ChatGPT 를 약 ${input.batchCount}번 쓰고 몇 분 걸립니다.\n\n계속할까요?`;
+    + `학원 AI 를 약 ${input.batchCount}번 써서(선생님 AI 한도에서 깎여요) 몇 분 걸립니다.\n\n계속할까요?`;
 }
 
 /**

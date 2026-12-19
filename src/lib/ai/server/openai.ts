@@ -113,6 +113,8 @@ export async function callOpenAi(req: AiCallRequest): Promise<AiCallResult> {
       return unpaid ? { ok: false, code: 'timeout', model, usage: null } : abandoned('timeout', req, elapsed);
     }
     if (paid) return { ok: false, code: 'invalid_output', model, usage: estimateAbandonedUsage(req, elapsed) };
+    // 오류 머리를 받은 뒤 본문이 끊겼으면 상태로 까닭을 고른다(한도·크레딧 소진을 '일시 장애' 로 뭉개지 않게)
+    if (unpaid && status !== null) return { ok: false, code: httpErrorCode(status, null), model, usage: null };
     console.error('[ai/openai] 요청 실패', error instanceof Error ? error.name : '');
     return { ok: false, code: 'provider_unavailable', model, usage: null };
   }

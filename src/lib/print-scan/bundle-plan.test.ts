@@ -31,7 +31,7 @@ describe('validateBundles', () => {
     expect(validateBundles([draft({ name: '  ' })], map, title)).toEqual({ byId: {} });
   });
 
-  it('스캔 제목까지 비면 막는다 — 읽고 나서 저장이 막히면 ChatGPT 를 이미 쓴 뒤다', () => {
+  it('스캔 제목까지 비면 막는다 — 읽고 나서 저장이 막히면 학원 AI 를 이미 부른 뒤다', () => {
     const errors = validateBundles([draft({ name: '  ' })], map, '');
     expect(errors.byId.b1.name).toBeTruthy();
   });
@@ -69,11 +69,13 @@ describe('읽기 횟수', () => {
     expect(totalBatchCount(bundles, map)).toBe(2);
   });
 
-  it('확인 문구에 프린트 장수와 ChatGPT 횟수를 함께 적는다', () => {
+  it('확인 문구에 프린트 장수와 AI 호출 횟수를 함께 적는다', () => {
     const message = printRunConfirmMessage({ pageCount: 7, bundleCount: 2, batchCount: 3 });
     expect(message).toContain('7쪽');
     expect(message).toContain('프린트 2장');
     expect(message).toContain('약 3번');
+    expect(message).toContain('학원 AI');
+    expect(message).not.toContain('ChatGPT');
   });
 });
 

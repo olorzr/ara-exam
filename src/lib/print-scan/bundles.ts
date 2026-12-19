@@ -48,7 +48,7 @@ export type PageAssignment = ReadonlyMap<number, string>;
  * 새 묶음 초안 — 빈 이름에 두 스위치 모두 꺼짐.
  *
  * 물려받을 것이 없다: 학교·학년도·학년은 스캔 단위로 올라갔고(`scan-meta.ts`), 프린트별
- * 이름은 프린트마다 다르다. 손글씨·단어 등록은 켜면 ChatGPT 를 더 쓰는 쪽이라 기본이 꺼짐이다.
+ * 이름은 프린트마다 다르다. 손글씨·단어 등록은 켜면 학원 AI 를 더 부르는 쪽이라 기본이 꺼짐이다.
  * @param localId - 화면용 임시 id
  * @returns 새 초안
  */

@@ -31,7 +31,7 @@ export const PRINT_SPLIT_ROWS = true;
  * 2단 쪽의 **단까지** 위·아래로 가를 것인가 — **기본 false.**
  *
  * 단은 이미 가로가 절반이라 더 가르는 이득이 작은데, 쪽 하나가 **4장**이 되어
- * `PRINT_PAGES_PER_BATCH` 를 2 로 내려야 하고(한 turn 의 이미지 상한) 그만큼 ChatGPT 호출이
+ * `PRINT_PAGES_PER_BATCH` 를 2 로 내려야 하고(한 turn 의 이미지 상한) 그만큼 AI 호출이
  * 는다. 켤 때는 묶음 크기를 **함께** 내릴 것 — constants.test 가 그 짝을 강제한다.
  */
 export const PRINT_SPLIT_COLUMN_ROWS = false;

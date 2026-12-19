@@ -5,7 +5,7 @@ import {
 } from './bundles';
 
 describe('newBundleDraft', () => {
-  it('빈 이름에 두 스위치 모두 꺼짐으로 시작한다 — 켜면 ChatGPT 를 더 쓴다', () => {
+  it('빈 이름에 두 스위치 모두 꺼짐으로 시작한다 — 켜면 학원 AI 를 더 부른다', () => {
     const first = newBundleDraft('b1');
     expect(first.localId).toBe('b1');
     expect(first.name).toBe('');

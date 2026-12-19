@@ -1,6 +1,6 @@
 // @vitest-environment node
 // 실제 SDK 를 가짜 fetch 로 부른다 — jsdom 에서는 SDK 가 브라우저로 알고 막아 node 환경에서 돈다.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { callClaude } from './anthropic';
 
 describe('클로드 SDK 호출', () => {
@@ -47,6 +47,34 @@ describe('클로드 SDK 호출', () => {
       });
       expect(r).toMatchObject({ ok: false, code: 'cancelled', usage: { outputTokens: 7 } });
     } finally {
+      if (prev === undefined) delete process.env.ANTHROPIC_API_KEY;
+      else process.env.ANTHROPIC_API_KEY = prev;
+    }
+  });
+
+  it('오류 머리(429)를 받은 뒤 취소가 걸리면 세지 않는다 — 클로드는 만든 것이 없다(코덱스 4R)', async () => {
+    const prev = process.env.ANTHROPIC_API_KEY;
+    process.env.ANTHROPIC_API_KEY = 'test-key';
+    const controller = new AbortController();
+    const realNow = Date.now.bind(Date);
+    let offset = 0;
+    const now = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + offset);
+    const fetchImpl = (async () => {
+      // 오래 기다린 뒤(취소 유예를 넘겨) 오류 머리를 받고 그 순간 취소된 경우
+      offset = 600_000;
+      controller.abort();
+      return new Response(JSON.stringify({ type: 'error', error: { type: 'rate_limit_error', message: 'x' } }), {
+        status: 429, headers: { 'content-type': 'application/json' },
+      });
+    }) as typeof fetch;
+    try {
+      const r = await callClaude({
+        model: 'claude-sonnet-5-5', prompt: 'p', schemaName: 'passage_quiz', schema: { type: 'object' },
+        effort: 'medium', maxOutputTokens: 32_000, timeoutMs: 900_000, fetchImpl, signal: controller.signal,
+      });
+      expect(r).toMatchObject({ ok: false, code: 'cancelled', usage: null });
+    } finally {
+      now.mockRestore();
       if (prev === undefined) delete process.env.ANTHROPIC_API_KEY;
       else process.env.ANTHROPIC_API_KEY = prev;
     }

@@ -3,6 +3,7 @@
 import { requestDraft } from '@/lib/ai/draftClient';
 import { AiError, isAiError } from '@/lib/ai/types';
 import { encodeAt } from '@/lib/pdf/pdfBudget';
+import { FATAL_CODES } from '@/lib/problem-ocr/batch-run';
 import type { OpenPdf } from '@/lib/pdf/pdfPages';
 import { renderPdfPage, type PageRotation } from '@/lib/pdf/pdfRenderer';
 import { ORIENTATION_JPEG_QUALITY, ORIENTATION_MAX_SIDE } from './constants';
@@ -16,8 +17,9 @@ import { buildOrientationPrompt } from './prompt';
  * 읽기 **전에** 한 번 돌고, 결과를 렌더 단계가 그대로 쓴다. 작은 이미지로 방향만 묻기 때문에
  * 본문 읽기에 견주면 아주 싸다.
  *
- * ⚠️ 이 단계의 실패가 읽기를 막으면 안 된다. 취소만 던지고 나머지 오류는 그 묶음을
- *    '돌리지 않음' 으로 두고 넘어간다 — 예전처럼 원본 그대로 읽는 것일 뿐이다.
+ * ⚠️ 이 단계의 실패가 읽기를 막으면 안 된다. 멈춰야 하는 오류(`FATAL_CODES` — 취소·한도·
+ *    크레딧 소진·권한)만 던지고 나머지 오류는 그 묶음을 '돌리지 않음' 으로 두고 넘어간다 —
+ *    예전처럼 원본 그대로 읽는 것일 뿐이다.
  */
 
 /** 쪽 → 방향 판정 결과 */
@@ -40,7 +42,7 @@ export interface OrientationEnv {
  * @param pages - 확인할 쪽 번호들
  * @param env - 포트·모델·취소·진행률
  * @returns 돌릴 각도와 빈 쪽 목록
- * @throws AiError - 사람이 취소했을 때만
+ * @throws AiError - 멈춰야 하는 오류(취소·한도·크레딧 소진·권한)일 때
  */
 export async function probePageOrientation(
   doc: OpenPdf,
@@ -100,8 +102,10 @@ export async function probePageOrientation(
         if (!hasText) blankPages.add(page);
       });
     } catch (e) {
-      // 취소는 사람이 한 일이라 그대로 올린다. 나머지는 원본 그대로 읽으면 된다
-      if (isAiError(e) && e.code === 'cancelled') throw e;
+      // 취소·한도·크레딧 소진·권한처럼 다음 묶음도 같은 이유로 죽는 오류는 그대로 올린다 —
+      // 삼키면 남은 묶음과 이어지는 읽기가 한도를 넘긴 채 계속 요청을 보낸다(코덱스 4R).
+      // 나머지(시간 초과·형식·일시 장애)는 원본 그대로 읽으면 된다
+      if (isAiError(e) && FATAL_CODES.has(e.code)) throw e;
     }
 
     env.onProgress?.(done, total);

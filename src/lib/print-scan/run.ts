@@ -37,6 +37,11 @@ export interface PrintBundleRunResult {
    * 호출자가 이어 읽기를 멈추는 데 쓴다. 이 값이 있어도 이 묶음의 시험지는 멀쩡하다.
    */
   wordsFatal: AiError | null;
+  /**
+   * 읽기가 **멈춰야 하는 오류**(취소·한도·크레딧 소진·권한)로 남은 쪽을 못 보낸 채 끝났는가.
+   * 읽힌 쪽으로 시험지는 만들어졌고 '확인 필요' 경고가 붙는다 — 호출자는 이어 읽기를 멈춘다.
+   */
+  readFatal: AiError | null;
 }
 
 /**
@@ -63,6 +68,7 @@ export async function runBundle(
   await updateBundle(bundle.id, { status: '읽는중' });
   let sheetId: string;
   let html: string;
+  let readFatal: AiError | null = null;
   try {
     // 읽기 전에 종이를 바로 세운다. 스캔 전체를 한 번에 확인한 값이 있으면 그것을 쓴다.
     const orientation = env.orientation ?? await probePageOrientation(doc, bundle.pages, {
@@ -70,6 +76,7 @@ export async function runBundle(
       onProgress: (done, total) => env.onProgress?.({ phase: 'orient', done, total }),
     });
     const read = await readBundle(bundle, doc, env, orientation);
+    readFatal = read.fatal;
     html = read.html;
     const meta = read.meta;
 
@@ -111,7 +118,8 @@ export async function runBundle(
   // ⚠️ 단어 등록은 **위 try/catch 바깥**이다. 시험지는 이미 저장됐고 상태도 '읽기완료' 라,
   //    여기서 무슨 일이 나도 묶음을 '실패' 로 되돌리면 안 된다 — 멀쩡한 시험지가 실패로 보인다.
   //    (`registerBundleWords` 는 던지지 않고 영수증·경고로만 말한다.)
-  const words = bundle.register_words
+  //    읽기가 한도·권한·취소로 멈췄으면 단어 등록도 같은 이유로 죽는다 — 부르지 않는다
+  const words = bundle.register_words && !readFatal
     ? await registerWordsForBundle(bundle, html, env)
     : null;
 
@@ -119,6 +127,7 @@ export async function runBundle(
     sheetId,
     wordsRegistered: words?.meta.registered ?? 0,
     wordsFatal: words?.fatal ?? null,
+    readFatal,
   };
 }
 

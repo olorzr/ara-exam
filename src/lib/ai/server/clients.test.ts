@@ -32,6 +32,8 @@ describe('지피티 응답 읽기', () => {
     const req = { model: 'm', prompt: 'p', schemaName: 's', schema: {}, effort: 'low' as const, maxOutputTokens: 100, timeoutMs: 5_000 };
     expect(await callOpenAi({ ...req, fetchImpl: fail(200) })).toMatchObject({ ok: false, code: 'invalid_output', usage: expect.any(Object) });
     expect(await callOpenAi({ ...req, fetchImpl: fail(500) })).toMatchObject({ ok: false, code: 'provider_unavailable', usage: null });
+    // 오류 머리면 상태로 까닭을 고른다 — 권한 오류를 '잠깐 안 됨' 으로 뭉개지 않는다(코덱스 4R)
+    expect(await callOpenAi({ ...req, fetchImpl: fail(401) })).toMatchObject({ ok: false, code: 'unauthorized', usage: null });
     vi.unstubAllEnvs();
   });
 
