@@ -81,6 +81,11 @@ describe('지피티 응답 읽기', () => {
     // 두 칸이 다 있어도 전체 합계보다 작으면 합계를 하한으로(코덱스 20R)
     const short = (await callOpenAi({ ...REQ, fetchImpl: res({ input_tokens: 100, output_tokens: 50, total_tokens: 1_000 }) })).usage;
     expect((short?.inputTokens ?? 0) + (short?.outputTokens ?? 0)).toBeGreaterThanOrEqual(1_000);
+    // 한 칸이 상한에 닿으면 남은 몫은 다른 칸에(관리자센터 32R)
+    expect((await callOpenAi({ ...REQ, fetchImpl: res({ total_tokens: 6_000_000 }) })).usage)
+      .toMatchObject({ inputTokens: 5_000_000 });
+    const big = (await callOpenAi({ ...REQ, fetchImpl: res({ total_tokens: 6_000_000 }) })).usage;
+    expect((big?.inputTokens ?? 0) + (big?.outputTokens ?? 0)).toBe(6_000_000);
   });
 
   it('머리 없이 끊겨도 보낸 지 오래면 어림으로 센다 — 금방 실패면 세지 않는다(코덱스 9R)', async () => {

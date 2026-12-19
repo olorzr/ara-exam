@@ -204,10 +204,15 @@ export function fillUsage(t: ReportedTokens | null, estimate: TokenUsage): Token
   // 지피티 전체 합계보다 적게 적지 않는다 — 모자란 몫은 빠진 쪽에(둘 다 빠졌으면 입력에) 더한다(관리자센터 30R)
   const short = (t?.knownTotal ?? 0) - filled.inputTokens - filled.outputTokens;
   if (short <= 0) return filled;
-  if (inputOf(t) !== null && outputOf(t) === null) {
-    return { ...filled, outputTokens: Math.min(MAX_CALL_TOKENS, filled.outputTokens + short) };
-  }
-  return { ...filled, inputTokens: Math.min(MAX_CALL_TOKENS, filled.inputTokens + short) };
+  // 빠진 쪽(둘 다면 입력)을 먼저 채우고, 칸 상한에 걸려 남은 몫은 다른 쪽에(관리자센터 32R)
+  const toOutput = inputOf(t) !== null && outputOf(t) === null;
+  const first = toOutput ? filled.outputTokens : filled.inputTokens;
+  const second = toOutput ? filled.inputTokens : filled.outputTokens;
+  const firstAdd = Math.min(short, MAX_CALL_TOKENS - first);
+  const grown = { first: first + firstAdd, second: Math.min(MAX_CALL_TOKENS, second + short - firstAdd) };
+  return toOutput
+    ? { ...filled, outputTokens: grown.first, inputTokens: grown.second }
+    : { ...filled, inputTokens: grown.first, outputTokens: grown.second };
 }
 
 /** 출력 하한 — 적힌 생각 몫(압축 출력 포함)과 시도별 출력 합 중 큰 쪽(관리자센터 30R) */
