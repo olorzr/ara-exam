@@ -15,7 +15,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { AiErrorCode } from '../types';
 import {
-  CANCEL_GRACE_MS, estimateAbandonedUsage, isRecord, nonNeg,
+  answeredModelOf, CANCEL_GRACE_MS, estimateAbandonedUsage, hasTokenCounts, isRecord, nonNeg,
   type AiCallRequest, type AiCallResult, type TokenUsage,
 } from './callTypes';
 
@@ -132,14 +132,13 @@ export async function callClaude(req: AiCallRequest): Promise<AiCallResult> {
       if (json === null) return abandoned(code, req, elapsed);
       const done = readClaudeMessage(json, model);
       // 다 받은 결과면 버리지 않는다. 실패 결과면 쓴 토큰은 남기고 까닭은 취소·시한으로(지피티 afterAbort 와 같다)
-      if (done.ok) return done;
+      if (done.ok) return countedOrEstimated(done, json, req, elapsed);
       // 토큰이 없어 어림으로 셀 때도 답한 모델(대체 모델)을 실어 관리자센터가 비싼 쪽 단가로 세게(코덱스 7R)
       return done.usage ? { ...done, code } : abandoned(code, req, elapsed, done.answeredModel);
     }
     if (json === null) return { ok: false, code: 'invalid_output', model, usage: estimateAbandonedUsage(req, elapsed) };
-    const done = readClaudeMessage(json, model);
-    // 2xx 인데 토큰이 안 적힌 실패도 만든 만큼 청구됐다 — 응답 모델은 지키고 어림으로 센다(지피티와 같다)
-    return done.ok || done.usage ? done : { ...done, usage: estimateAbandonedUsage(req, elapsed) };
+    // 2xx 인데 토큰이 안 적혔으면(실패도, 성공도) 만든 만큼 청구됐다 — 결과·응답 모델은 지키고 어림으로 센다(지피티와 같다)
+    return countedOrEstimated(readClaudeMessage(json, model), json, req, elapsed);
   } catch (error: unknown) {
     // 오류 머리(상태)를 받았으면 클로드는 만든 것이 없다 — 취소·시한이어도 세지 않는다(까닭만 취소·시한)
     const byStatus = error instanceof Anthropic.APIError && typeof error.status === 'number'
@@ -159,6 +158,11 @@ export async function callClaude(req: AiCallRequest): Promise<AiCallResult> {
     console.error('[ai/claude] 요청 실패', error instanceof Error ? error.name : '');
     return { ok: false, code: 'provider_unavailable', model, usage: null };
   }
+}
+
+/** 응답에 토큰 수가 없으면 결과는 그대로 두고 사용량만 어림으로 바꾼다 */
+function countedOrEstimated(done: AiCallResult, json: unknown, req: AiCallRequest, elapsedMs: number): AiCallResult {
+  return readUsage(json) ? done : { ...done, usage: estimateAbandonedUsage(req, elapsedMs) };
 }
 
 function abandoned(
@@ -199,8 +203,8 @@ export function claudeErrorCode(status: number, type: string | null | undefined,
  * @returns 결과(다른 모델이 답했으면 answeredModel)
  */
 export function readClaudeMessage(json: unknown, requestedModel: string): AiCallResult {
-  const served = isRecord(json) && typeof json.model === 'string' && json.model ? json.model : requestedModel;
-  const answered = served !== requestedModel ? { answeredModel: served } : {};
+  const answeredModel = answeredModelOf(servedModelOf(json), requestedModel);
+  const answered = answeredModel ? { answeredModel } : {};
   const usage = readUsage(json);
   const fail = (code: AiErrorCode): AiCallResult => ({ ok: false, code, model: requestedModel, ...answered, usage });
   if (!isRecord(json)) return fail('invalid_output');
@@ -219,9 +223,22 @@ export function readClaudeMessage(json: unknown, requestedModel: string): AiCall
   };
 }
 
+/**
+ * 실제로 답한 모델. 서버 쪽 대체(fallbacks)로 다른 모델이 답했으면 `usage.iterations` 의 `fallback_message`
+ * 항목이 그 모델을 적는다 — 맨 위 `model` 은 부른 모델일 수 있다(SDK `BetaFallbackMessageIterationUsage`, 코덱스 8R).
+ * @param json - 응답 본문
+ * @returns 답한 모델(모르면 맨 위 model)
+ */
+function servedModelOf(json: unknown): unknown {
+  if (!isRecord(json)) return undefined;
+  const iterations = isRecord(json.usage) && Array.isArray(json.usage.iterations) ? json.usage.iterations : [];
+  const fallback = iterations.filter((it): it is Record<string, unknown> => isRecord(it) && it.type === 'fallback_message').at(-1);
+  return typeof fallback?.model === 'string' && fallback.model.trim() ? fallback.model : json.model;
+}
+
 /** 클로드 usage 의 input_tokens 는 캐시를 뺀 값이다 — 지피티처럼 '캐시 포함 전체'로 맞춘다 */
 function readUsage(json: unknown): TokenUsage | null {
-  if (!isRecord(json) || !isRecord(json.usage)) return null;
+  if (!isRecord(json) || !isRecord(json.usage) || !hasTokenCounts(json.usage)) return null;
   const u = json.usage;
   const cacheRead = nonNeg(u.cache_read_input_tokens);
   return {

@@ -1,6 +1,6 @@
 'use client';
 
-import { isAiError } from '@/lib/ai/types';
+import { AiError, isAiError } from '@/lib/ai/types';
 import { probePageOrientation } from '@/lib/page-orientation';
 import { openPdfSource, type OpenPdf, type PdfSource } from '@/lib/pdf/pdfPages';
 import { FATAL_CODES } from '@/lib/problem-ocr/batch-run';
@@ -178,7 +178,11 @@ async function readBundlesInOrder(
   let words = 0;
 
   for (const [index, row] of rows.entries()) {
-    if (env.signal?.aborted) break;
+    // 쪽 이미지 올리기 도중·묶음 사이에 취소했으면 남은 묶음은 대기 — 까닭도 싣는다(끝까지 돈 것과 가르게, 코덱스 8R)
+    if (env.signal?.aborted) {
+      stopped = new AiError('cancelled');
+      break;
+    }
     const bundle = toBundle(row, pagePaths);
     const onProgress = (p: PrintRunProgress) => env.onProgress?.({
       ...p,

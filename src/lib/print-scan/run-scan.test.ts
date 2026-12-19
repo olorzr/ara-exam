@@ -45,4 +45,13 @@ describe('runPrintScan — 행을 만든 뒤 멈춤(코덱스 5R)', () => {
     insertScan.mockRejectedValue(new Error('행 실패'));
     await expect(runPrintScan(input)).rejects.toThrow('행 실패');
   });
+
+  it('쪽 이미지를 올리는 사이 취소했으면 남은 묶음은 대기, 까닭은 취소(코덱스 8R)', async () => {
+    probePageOrientation.mockResolvedValue({ rotations: new Map() });
+    const controller = new AbortController();
+    controller.abort();
+    const result = await runPrintScan(input, { signal: controller.signal });
+    expect(result).toMatchObject({ ok: 0, failed: 0, pending: 2 });
+    expect(result.stopped).toMatchObject({ code: 'cancelled' });
+  });
 });

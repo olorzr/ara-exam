@@ -12,6 +12,7 @@
 import type { AiErrorCode } from '../types';
 import { BodyInterruptedError, longFetch } from './longFetch';
 import {
+  answeredModelOf, hasTokenCounts,
   CANCEL_GRACE_MS, estimateAbandonedUsage, isRecord, nonNeg,
   type AiCallRequest, type AiCallResult, type TokenUsage,
 } from './callTypes';
@@ -103,9 +104,8 @@ export async function callOpenAi(req: AiCallRequest): Promise<AiCallResult> {
     if (json === null) {
       return { ok: false, code: 'invalid_output', model, usage: estimateAbandonedUsage(req, Date.now() - startedAt) };
     }
-    const done = readResponse(json, model);
-    // 2xx 인데 토큰이 안 적힌 실패(미완성·거절)도 OpenAI 는 만든 만큼 청구했다 — 응답 모델은 지키고 어림으로 센다(코덱스 7R)
-    return done.ok || done.usage ? done : { ...done, usage: estimateAbandonedUsage(req, Date.now() - startedAt) };
+    // 2xx 인데 토큰이 안 적혔으면(실패도, 성공도) OpenAI 는 만든 만큼 청구했다 — 결과·응답 모델은 지키고 어림으로 센다(코덱스 7·8R)
+    return countedOrEstimated(readResponse(json, model), json, req, Date.now() - startedAt);
   } catch (error: unknown) {
     const elapsed = Date.now() - startedAt;
     // 머리를 받은 뒤 끊겼으면 상태가 셀지를 정한다 — 2xx 면 OpenAI 는 다 만들고 청구했고, 아니면 만든 것이 없다
@@ -135,10 +135,15 @@ function afterAbort(code: 'cancelled' | 'timeout', json: unknown, req: AiCallReq
   if (json === null) return abandoned(code, req, elapsedMs);
   // 본문을 다 받은 뒤(읽는 끝자락)에 시한·취소가 걸렸으면 다 만든 결과다 — 버리지 않는다
   const done = readResponse(json, req.model);
-  if (done.ok) return done;
+  if (done.ok) return countedOrEstimated(done, json, req, elapsedMs);
   // 실패여도 응답에 적힌 모델(answeredModel)·토큰은 지킨다 — 까닭만 취소·시한으로.
   // 토큰이 없어 어림으로 셀 때도 답한 모델을 실어 관리자센터가 비싼 쪽 단가로 세게(관리자센터 코덱스 10R)
   return done.usage ? { ...done, code } : abandoned(code, req, elapsedMs, done.answeredModel);
+}
+
+/** 응답에 토큰 수가 없으면 결과는 그대로 두고 사용량만 어림으로 바꾼다 */
+function countedOrEstimated(done: AiCallResult, json: unknown, req: AiCallRequest, elapsedMs: number): AiCallResult {
+  return readUsage(json) ? done : { ...done, usage: estimateAbandonedUsage(req, elapsedMs) };
 }
 
 function abandoned(
@@ -201,23 +206,8 @@ export function readResponse(json: unknown, model: string): AiCallResult {
   };
 }
 
-/** 관리자센터 창구의 모델 이름 규칙(MODEL_RE) — 어긋나면 기록이 400 으로 거절된다 */
-const MODEL_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
-
-/**
- * 응답의 모델이 부른 모델과 다르면 그 이름. 관리자센터는 원가를 **부른 모델·답한 모델 중 비싼 쪽**으로 센다
- * (스냅샷 이름 gpt-…-YYYY-MM-DD 는 바탕 모델 값, 단가표에 없는 모델은 가장 비싸게) — 덜 세는 일은 없다.
- * @param value - 응답 json.model
- * @param requested - 부른 모델
- * @returns 다른 모델 이름 또는 undefined
- */
-function answeredModelOf(value: unknown, requested: string): string | undefined {
-  if (typeof value !== 'string' || value === requested || !MODEL_NAME_RE.test(value)) return undefined;
-  return value;
-}
-
 function readUsage(json: unknown): TokenUsage | null {
-  if (!isRecord(json) || !isRecord(json.usage)) return null;
+  if (!isRecord(json) || !isRecord(json.usage) || !hasTokenCounts(json.usage)) return null;
   const u = json.usage;
   const details = isRecord(u.input_tokens_details) ? u.input_tokens_details : {};
   return {

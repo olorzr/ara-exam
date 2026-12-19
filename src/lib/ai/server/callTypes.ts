@@ -90,3 +90,33 @@ export function isRecord(v: unknown): v is Record<string, unknown> {
 export function nonNeg(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : 0;
 }
+
+/** 관리자센터 창구의 모델 이름 규칙(MODEL_RE) — 어긋나면 기록이 400 으로 거절된다 */
+const MODEL_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
+/** 응답의 모델 이름이 규칙에 안 맞을 때 대신 보내는 이름 — 관리자센터 단가표에 없어 가장 비싸게 센다 */
+export const UNRECOGNIZED_MODEL = 'unrecognized-model';
+
+/**
+ * 응답의 모델이 부른 모델과 다르면 그 이름. 관리자센터는 원가를 **부른 모델·답한 모델 중 비싼 쪽**으로 센다
+ * (스냅샷 이름 gpt-…-YYYY-MM-DD 는 바탕 모델 값, 단가표에 없는 모델은 가장 비싸게) — 덜 세는 일은 없다.
+ * 규칙에 안 맞는 이름(공백·제어 문자·100자 초과)은 버리지 않고 UNRECOGNIZED_MODEL 로 — 버리면 부른 모델 값으로 싸게 센다(코덱스 8R).
+ * @param value - 응답이 적은 모델
+ * @param requested - 부른 모델
+ * @returns 다른 모델 이름 또는 undefined
+ */
+export function answeredModelOf(value: unknown, requested: string): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const name = value.trim();
+  if (!name || name === requested) return undefined;
+  return MODEL_NAME_RE.test(name) ? name : UNRECOGNIZED_MODEL;
+}
+
+/**
+ * 응답 usage 에 입력·출력 토큰 수가 숫자로 있는가 — 빠진 usage(`{}`)를 0 토큰으로 세면 어림을 건너뛰어
+ * 청구된 호출이 공짜로 적힌다(코덱스 8R).
+ * @param usage - 응답의 usage
+ * @returns 둘 다 숫자면 true
+ */
+export function hasTokenCounts(usage: Record<string, unknown>): boolean {
+  return [usage.input_tokens, usage.output_tokens].every((v) => typeof v === 'number' && Number.isFinite(v));
+}

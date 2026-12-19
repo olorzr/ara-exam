@@ -15,14 +15,15 @@ describe('지피티 응답 읽기', () => {
     });
   });
 
-  it('응답 모델이 부른 모델과 다르면 answeredModel(관리자센터 이름 규칙을 지킬 때만)', () => {
+  it('응답 모델이 부른 모델과 다르면 answeredModel(관리자센터 이름 규칙에 안 맞으면 대신 이름)', () => {
     const done = (model: unknown) => readResponse({
       status: 'completed', model,
       output: [{ type: 'message', content: [{ type: 'output_text', text: 'x' }] }],
     }, 'gpt-6.1-terra');
     expect(done('gpt-6.1-terra-2026-11-01')).toMatchObject({ ok: true, answeredModel: 'gpt-6.1-terra-2026-11-01' });
     expect(done('gpt-6.1-terra')).not.toHaveProperty('answeredModel');
-    expect(done('bad model!')).not.toHaveProperty('answeredModel');
+    // 규칙에 안 맞는 이름은 버리지 않고 대신 이름으로 — 버리면 부른 모델 값으로 싸게 센다(코덱스 8R)
+    expect(done('bad model!')).toMatchObject({ answeredModel: 'unrecognized-model' });
     expect(done(42)).not.toHaveProperty('answeredModel');
   });
 
