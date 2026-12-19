@@ -1,0 +1,80 @@
+/**
+ * 오래 걸리는 AI 호출용 POST — Node 기본 fetch(undici)는 응답 머리를 300초까지만 기다린다.
+ * OpenAI Responses 는 다 만든 뒤에야 머리를 보내므로 450초짜리 시험지 읽기가 300초에 끊긴다.
+ * node:http(s) 는 그런 기본 시한이 없어, 시한은 부르는 쪽 signal 하나가 정한다.
+ * (새 패키지 없이 — undici Agent 를 쓰려면 의존성을 하나 더 들여야 한다)
+ */
+import { request as httpRequest, type IncomingMessage } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+
+/** 본문 상한 — 정상 응답은 수백 KB 다. 넘으면 끊는다(메모리 보호) */
+const MAX_BODY_BYTES = 20 * 1024 * 1024;
+
+type LongInit = { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal | null };
+
+function abortError(): Error {
+  const error = new Error('This operation was aborted');
+  error.name = 'AbortError';
+  return error;
+}
+
+function toResponse(res: IncomingMessage, body: Buffer): Response {
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(res.headers)) {
+    if (typeof value === 'string') headers.set(name, value);
+    else if (Array.isArray(value)) for (const v of value) headers.append(name, v);
+  }
+  const status = res.statusCode ?? 502;
+  const empty = status === 204 || status === 304 || body.length === 0;
+  return new Response(empty ? null : new Uint8Array(body), { status, headers });
+}
+
+/**
+ * fetch 처럼 부르는 POST. 본문을 다 읽은 뒤 Response 를 돌려준다.
+ * @param input - 주소(http·https)
+ * @param init - method·headers·body(문자열)·signal
+ * @returns 응답 — signal 이 끊으면 AbortError 로 거절
+ */
+export function longFetch(input: string | URL | Request, init: LongInit = {}): Promise<Response> {
+  const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
+  const send = url.protocol === 'http:' ? httpRequest : httpsRequest;
+  const signal = init.signal ?? undefined;
+  return new Promise<Response>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortError());
+      return;
+    }
+    const req = send(url, { method: init.method ?? 'GET', headers: init.headers }, res => {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      res.on('data', (chunk: Buffer) => {
+        size += chunk.length;
+        if (size > MAX_BODY_BYTES) {
+          req.destroy(new Error('응답이 너무 크다'));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      res.on('end', () => {
+        if (!res.complete) return; // 중간에 끊긴 본문은 'error'/'aborted' 쪽이 거절한다
+        signal?.removeEventListener('abort', onAbort);
+        resolve(toResponse(res, Buffer.concat(chunks)));
+      });
+      res.on('aborted', () => reject(signal?.aborted ? abortError() : new Error('응답이 중간에 끊겼다')));
+      // 끝까지 못 받고 닫히면(어느 이벤트도 거절하지 않은 경우까지) 거절 — 이미 끝났으면 아무 일도 없다
+      res.on('close', () => {
+        if (!res.complete) reject(signal?.aborted ? abortError() : new Error('응답이 중간에 끊겼다'));
+      });
+      res.on('error', error => reject(signal?.aborted ? abortError() : error));
+    });
+    function onAbort(): void {
+      req.destroy(abortError());
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
+    req.on('error', error => {
+      signal?.removeEventListener('abort', onAbort);
+      reject(signal?.aborted ? abortError() : error);
+    });
+    req.end(init.body);
+  });
+}

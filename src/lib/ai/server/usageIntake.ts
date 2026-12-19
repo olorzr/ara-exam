@@ -17,7 +17,8 @@ const STATUS_TIMEOUT_MS = 5_000;
 
 /** 사용량 확인 결과 */
 export type UsageCheck =
-  | { ok: true }
+  /** counted — 관리자센터가 정한 '선생님 몫인가'. record 에 그대로 돌려보낸다(옛 관리자센터는 안 준다) */
+  | { ok: true; counted?: boolean }
   | { ok: false; code: AiErrorCode; message?: string };
 
 /** 회사별 사용률(설정 화면) */
@@ -35,6 +36,8 @@ export type UsageRecordInput = {
   answeredModel?: string;
   usage: TokenUsage;
   status: 'completed' | 'failed';
+  /** check 가 준 '선생님 몫인가' — 호출하는 사이 역할이 바뀌어도 확인과 같은 몫으로 센다 */
+  counted?: boolean;
 };
 
 type Post = (body: Record<string, unknown>, timeoutMs: number) => Promise<{ status: number; json: unknown } | null>;
@@ -81,7 +84,11 @@ export async function checkUsage(input: UsageCheckInput, send: Post = post): Pro
   if (!res) return { ok: false, code: 'provider_unavailable' };
   if (res.status === 403) return { ok: false, code: 'access_denied' };
   if (res.status !== 200 || !isRecord(res.json) || res.json.ok !== true) return { ok: false, code: 'provider_unavailable' };
-  if (res.json.blocked !== true) return { ok: true };
+  // 허락은 blocked === false 로 분명히 왔을 때만 — 칸이 없거나 이상하면 모르는 것이라 막는다(fail-closed)
+  if (res.json.blocked === false) {
+    return typeof res.json.counted === 'boolean' ? { ok: true, counted: res.json.counted } : { ok: true };
+  }
+  if (res.json.blocked !== true) return { ok: false, code: 'provider_unavailable' };
   // 관리자센터 비상 스위치(원장도 막힌다) — 한도 문구가 아니라 '쓸 수 없는 기능' 으로 알린다
   if (res.json.code === 'feature_disabled') return { ok: false, code: 'feature_disabled' };
   const message = typeof res.json.message === 'string' ? res.json.message.slice(0, 200) : undefined;
@@ -107,10 +114,12 @@ export async function recordUsage(input: UsageRecordInput, send: Post = post): P
   const body = {
     action: 'record', userId: input.userId, provider: input.provider, feature: input.feature,
     model: input.model, answeredModel: input.answeredModel ?? null, usage: input.usage, status: input.status,
+    ...(input.counted === undefined ? {} : { counted: input.counted }),
   };
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const res = await send(body, RECORD_TIMEOUT_MS);
-    if (res?.status === 200) return true;
+    // 200 이어도 recorded 가 true 여야 적힌 것이다(옛 관리자센터는 못 적었을 때 200 + recorded:false)
+    if (res?.status === 200 && isRecord(res.json) && res.json.recorded === true) return true;
     // 끊김·시간 초과는 관리자센터가 이미 적었을 수 있다 — 다시 보내면 두 번 센다
     if (!failedBeforeInsert(res)) break;
   }

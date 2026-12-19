@@ -86,7 +86,7 @@
   - `task`: `print_ocr` · `passage_continue` · `page_orientation` · `print_qa_split` · `print_words` ·
     `print_qa_answers` · `passage_quiz` · `concept_pick` — 모델·노력·출력 스키마·시간 상한은 서버 표(`src/lib/ai/server/tasks.ts`)가 정한다(브라우저는 고르지 못한다)
   - `images`: 그림 작업만. `data:image/(jpeg|png|webp);base64,…` 최대 8장, 장당 170만 자, 본문 전체 440만 자(Vercel 4.5MB)
-- 흐름: 기능 스위치(`AI_TASK_GATE`) → 관리자센터 한도 확인(`check` — 기능 이름·모델을 싣는다, 비상 스위치면 `feature_disabled`) → 호출 → 응답 뒤(`after`) 사용량 기록(`record` — 멱등이 아니라 503 `provider_unavailable` 일 때만 한 번 다시 보낸다)
+- 흐름: 기능 스위치(`AI_TASK_GATE`) → 관리자센터 한도 확인(`check` — 기능 이름·모델을 싣는다, 비상 스위치면 `feature_disabled`) → 호출 → 응답 뒤(`after`) 사용량 기록(`record` — 멱등이 아니라 503 `provider_unavailable` 일 때만 한 번 다시 보낸다. 200 + `recorded: true` 일 때만 적힌 것, `check` 가 준 `counted` 를 그대로 싣는다). `check` 는 `blocked: false` 일 때만 허락. OpenAI 호출은 `longFetch`(300초 머리 시한 없음), 라우트는 Vercel `supportsCancellation`
 - Response: `{ raw: string, model: string }` (`model` 은 실제로 답한 모델)
 - 에러: `{ error: AiErrorCode, message?: string }` — 401 로그인 · 403 `feature_disabled`/`access_denied` · 400 `invalid_request` ·
   413 `context_exceeded` · 429 `usage_limit_exceeded`(message = 다음 충전 안내) · 402 `academy_credit_exhausted` · 504 `timeout` ·

@@ -10,6 +10,7 @@
 //   · 실패해도 OpenAI 가 토큰을 썼으면(usage) 돌려준다 — 한도 계산에 넣어야 한다.
 
 import type { AiErrorCode } from '../types';
+import { longFetch } from './longFetch';
 import {
   CANCEL_GRACE_MS, estimateAbandonedUsage, isRecord, nonNeg,
   type AiCallRequest, type AiCallResult, type TokenUsage,
@@ -80,7 +81,8 @@ export async function callOpenAi(req: AiCallRequest): Promise<AiCallResult> {
   const startedAt = Date.now();
   const signal = req.signal ? AbortSignal.any([req.signal, timeout]) : timeout;
   try {
-    const res = await (req.fetchImpl ?? fetch)(RESPONSES_URL, {
+    // 기본 fetch 는 응답 머리를 300초까지만 기다린다 — 450초 시험지 읽기는 longFetch 로(시한은 signal 하나)
+    const res = await (req.fetchImpl ?? longFetch)(RESPONSES_URL, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
       body: JSON.stringify(requestBody(req)),

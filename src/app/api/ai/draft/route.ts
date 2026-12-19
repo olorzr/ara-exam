@@ -85,6 +85,7 @@ export async function POST(request: NextRequest) {
     after(() => recordUsage({
       userId, provider: run.provider, feature: usageFeatureOf(req.task), model: result.model,
       answeredModel: result.answeredModel, usage, status: result.ok ? 'completed' : 'failed',
+      counted: allowed.counted,
     }).then(() => undefined));
   }
 

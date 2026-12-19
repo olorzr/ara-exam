@@ -26,8 +26,14 @@ const SDK_TIMEOUT_MS = 600_000;
 
 let cached: { key: string; client: Anthropic } | null = null;
 
+/**
+ * SDK 자체 로그는 끈다 — ANTHROPIC_LOG=debug 가 켜지면 요청 본문(선생님 프롬프트·참고 글)과 제공사 원문 오류를
+ * 그대로 찍는다. 오류는 이 파일이 코드로 좁혀 남긴다.
+ */
+const SDK_LOG_LEVEL = 'off';
+
 function clientFor(key: string, fetchImpl?: typeof fetch): Anthropic {
-  const options = { apiKey: key, maxRetries: 0, timeout: SDK_TIMEOUT_MS };
+  const options = { apiKey: key, maxRetries: 0, timeout: SDK_TIMEOUT_MS, logLevel: SDK_LOG_LEVEL } as const;
   if (fetchImpl) return new Anthropic({ ...options, fetch: fetchImpl });
   if (cached?.key !== key) cached = { key, client: new Anthropic(options) };
   return cached.client;

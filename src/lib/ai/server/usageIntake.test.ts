@@ -16,6 +16,17 @@ describe('checkUsage', () => {
     });
   });
 
+  it('counted 를 받아 둔다(record 에 돌려보낼 값)', async () => {
+    expect(await checkUsage(check(), reply(200, { ok: true, blocked: false, counted: true }))).toEqual({ ok: true, counted: true });
+    expect(await checkUsage(check(), reply(200, { ok: true, blocked: false, counted: false }))).toEqual({ ok: true, counted: false });
+  });
+
+  it('⚠️ blocked 가 없거나 불리언이 아니면 허락으로 읽지 않는다', async () => {
+    for (const json of [{ ok: true }, { ok: true, blocked: 'false' }, { ok: true, blocked: null }]) {
+      expect(await checkUsage(check(), reply(200, json))).toEqual({ ok: false, code: 'provider_unavailable' });
+    }
+  });
+
   it('관리자센터 비상 스위치는 feature_disabled 로 막는다', async () => {
     const send = reply(200, { ok: true, blocked: true, code: 'feature_disabled', message: '학원 AI 가 잠시 꺼져 있어요.' });
     expect(await checkUsage(check(), send)).toEqual({ ok: false, code: 'feature_disabled' });
@@ -43,7 +54,7 @@ describe('recordUsage', () => {
   it('넣기 전 실패가 분명한 503 이면 한 번 더 보낸다', async () => {
     const send = vi.fn()
       .mockResolvedValueOnce({ status: 503, json: { code: 'provider_unavailable' } })
-      .mockResolvedValueOnce({ status: 200, json: { ok: true } });
+      .mockResolvedValueOnce({ status: 200, json: { ok: true, recorded: true } });
     expect(await recordUsage(input, send)).toBe(true);
     expect(send).toHaveBeenCalledTimes(2);
     expect(send.mock.calls[0][0]).toMatchObject({ action: 'record', feature: 'exam_print_ocr', answeredModel: null });
@@ -55,6 +66,24 @@ describe('recordUsage', () => {
       expect(await recordUsage(input, send)).toBe(false);
       expect(send).toHaveBeenCalledTimes(1);
     }
+  });
+
+  it('200 이어도 recorded 가 true 가 아니면 실패로 남긴다(다시 보내지 않는다)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    for (const json of [{ ok: true, recorded: false }, { ok: true }]) {
+      const send = reply(200, json);
+      expect(await recordUsage(input, send)).toBe(false);
+      expect(send).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('check 가 준 counted 를 싣는다(없으면 칸도 없다)', async () => {
+    const send = reply(200, { ok: true, recorded: true });
+    await recordUsage({ ...input, counted: false }, send);
+    expect(send.mock.calls[0][0]).toMatchObject({ counted: false });
+    const send2 = reply(200, { ok: true, recorded: true });
+    await recordUsage(input, send2);
+    expect(send2.mock.calls[0][0]).not.toHaveProperty('counted');
   });
 
   it('본문이 잘못됐으면(400) 다시 보내지 않는다', async () => {
