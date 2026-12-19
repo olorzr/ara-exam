@@ -268,7 +268,8 @@ function servedModelOf(json: unknown): unknown {
   // 시도별 기록이 빠졌으면 본문의 마지막 fallback 블록이 넘겨받은 모델(to.model)을 적는다(관리자센터 28R)
   const blocks = Array.isArray(json.content) ? json.content : [];
   const hop = blocks.filter((b): b is Record<string, unknown> => isRecord(b) && b.type === 'fallback').at(-1);
-  if (!hop) return json.model;
+  // 시도별 기록이 대체를 확인했는데 모델을 못 읽으면 부른 모델로 돌아가지 않는다(관리자센터 30R)
+  if (!hop) return fallback ? UNRECOGNIZED_MODEL : json.model;
   // 마지막 블록의 넘겨받은 모델을 못 읽으면 앞 단계 모델로 내려가지 않고 '모름' — 가장 비싸게 센다(관리자센터 29R)
   return isRecord(hop.to) && hop.to.model != null ? hop.to.model : UNRECOGNIZED_MODEL;
 }
@@ -287,15 +288,32 @@ function readTokens(json: unknown): ReportedTokens | null {
   // 캐시 만들기 합계가 빠졌으면 TTL별 내역(usage.cache_creation)·시도별 기록 중 큰 쪽(시험관리 15R)
   const cacheCreate = tokenCount(u.cache_creation_input_tokens)
     ?? Math.max(ttlCreation(u.cache_creation), iterationDetail(u.iterations, iterationCreated));
-  const knownInput = cacheCreate + cacheRead;
+  // 압축 시도의 토큰은 맨 위 usage 칸에 들지 않는다(SDK BetaIterationsUsage) — 늘 더한다(시험관리 19R)
+  const compact = compactionUsage(u.iterations);
+  const knownInput = cacheCreate + cacheRead + compact.cached + compact.created;
+  const output = tokenCount(u.output_tokens);
   return {
-    input: input === null ? null : input + knownInput,
-    cached: cacheRead,
+    input: input === null ? null : input + compact.plain + knownInput,
+    cached: cacheRead + compact.cached,
     knownInput,
-    output: tokenCount(u.output_tokens),
-    knownOutput: detailCount(isRecord(u.output_tokens_details) ? u.output_tokens_details.thinking_tokens : null),
+    output: output === null ? null : output + compact.output,
+    knownOutput: detailCount(isRecord(u.output_tokens_details) ? u.output_tokens_details.thinking_tokens : null) + compact.output,
     floor: iterationFloor(u.iterations),
   };
+}
+
+/** 압축 시도들의 토큰 합 — 맨 위 칸에 없는 몫(일반 입력·캐시 읽기·캐시 만들기·출력) */
+function compactionUsage(iterations: unknown): { plain: number; cached: number; created: number; output: number } {
+  const sum = { plain: 0, cached: 0, created: 0, output: 0 };
+  if (!Array.isArray(iterations)) return sum;
+  for (const it of iterations) {
+    if (!isRecord(it) || it.type !== 'compaction') continue;
+    sum.plain += detailCount(it.input_tokens);
+    sum.cached += detailCount(it.cache_read_input_tokens);
+    sum.created += iterationCreated(it);
+    sum.output += detailCount(it.output_tokens);
+  }
+  return sum;
 }
 
 /** 캐시 만들기 TTL별 내역(5분·1시간) 합 — 칸이 없으면 0 */
@@ -317,7 +335,7 @@ function iterationDetail(iterations: unknown, read: (it: Record<string, unknown>
 
 /** 시도별(대체·압축) 토큰 합 — 맨 위 합계가 빠졌을 때 어림의 하한(관리자센터 22R) */
 function iterationFloor(iterations: unknown): NonNullable<ReportedTokens['floor']> {
-  const floor = { input: 0, cached: 0, created: 0, output: 0, compactCached: 0, compactCreated: 0 };
+  const floor = { input: 0, cached: 0, created: 0, output: 0 };
   if (!Array.isArray(iterations)) return floor;
   for (const it of iterations) {
     if (!isRecord(it)) continue;
@@ -326,9 +344,6 @@ function iterationFloor(iterations: unknown): NonNullable<ReportedTokens['floor'
     floor.cached += detailCount(it.cache_read_input_tokens);
     floor.created += created;
     floor.output += detailCount(it.output_tokens);
-    if (it.type !== 'compaction') continue;
-    floor.compactCached += detailCount(it.cache_read_input_tokens);
-    floor.compactCreated += created;
   }
   return floor;
 }

@@ -72,6 +72,9 @@ describe('지피티 응답 읽기', () => {
     // 모순인 쪽도 전체 합계와 확실한 반대쪽으로 되살린다(코덱스 17R)
     expect((await callOpenAi({ ...REQ, fetchImpl: res({ input_tokens: 10, output_tokens: 50, total_tokens: 150, input_tokens_details: { cached_tokens: 100 } }) })).usage)
       .toMatchObject({ inputTokens: 100, cachedInputTokens: 100, outputTokens: 50 });
+    // 둘 다 빠져도 전체 합계보다 적게 적지 않는다(관리자센터 30R)
+    const totalOnly = (await callOpenAi({ ...REQ, fetchImpl: res({ total_tokens: 100_000 }) })).usage;
+    expect((totalOnly?.inputTokens ?? 0) + (totalOnly?.outputTokens ?? 0)).toBeGreaterThanOrEqual(100_000);
   });
 
   it('머리 없이 끊겨도 보낸 지 오래면 어림으로 센다 — 금방 실패면 세지 않는다(코덱스 9R)', async () => {
@@ -235,6 +238,12 @@ describe('클로드 응답 읽기', () => {
       ],
     }, 'claude-sonnet-5-5');
     expect(broken).toMatchObject({ ok: true, answeredModel: 'unrecognized-model' });
+    // 시도별 기록이 대체를 확인했는데 모델이 비고 블록도 없으면 부른 모델이 아니라 '모름'(관리자센터 30R)
+    const noModel = readClaudeMessage({
+      model: 'claude-sonnet-5-5', stop_reason: 'end_turn', content: [{ type: 'text', text: '{}' }],
+      usage: { input_tokens: 4, output_tokens: 3, iterations: [{ type: 'fallback_message' }] },
+    }, 'claude-sonnet-5-5');
+    expect(noModel).toMatchObject({ ok: true, answeredModel: 'unrecognized-model' });
   });
 
   it('거절은 request_rejected, 잘림은 invalid_output', () => {

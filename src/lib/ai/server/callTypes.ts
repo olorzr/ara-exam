@@ -148,7 +148,9 @@ export interface ReportedTokens {
    * 어림할 때만 쓰는 하한(시도별 토큰 합 따위) — 적힌 합계가 있으면 쓰지 않고 모순 판정에도 안 쓴다
    * (클로드 맨 위 합계는 압축 시도를 빼고 셀 수 있다, 관리자센터 22R)
    */
-  floor?: { input: number; cached: number; created: number; output: number; compactCached?: number; compactCreated?: number };
+  floor?: { input: number; cached: number; created: number; output: number };
+  /** 지피티 `total_tokens` — 입력·출력을 되살리지 못해도 어림 합이 이보다 작지 않게(관리자센터 30R) */
+  knownTotal?: number;
 }
 
 /**
@@ -190,19 +192,34 @@ function inputOf(t: ReportedTokens | null): number | null {
  * @returns 채운 사용량
  */
 export function fillUsage(t: ReportedTokens | null, estimate: TokenUsage): TokenUsage {
+  const filled = fillParts(t, estimate);
+  // 지피티 전체 합계보다 적게 적지 않는다 — 모자란 몫은 빠진 쪽에(둘 다 빠졌으면 입력에) 더한다(관리자센터 30R)
+  const short = Math.min(t?.knownTotal ?? 0, MAX_CALL_TOKENS * 2) - filled.inputTokens - filled.outputTokens;
+  if (short <= 0) return filled;
+  if (inputOf(t) !== null && outputOf(t) === null) {
+    return { ...filled, outputTokens: Math.min(MAX_CALL_TOKENS, filled.outputTokens + short) };
+  }
+  return { ...filled, inputTokens: Math.min(MAX_CALL_TOKENS, filled.inputTokens + short) };
+}
+
+/** 출력 하한 — 적힌 생각 몫(압축 출력 포함)과 시도별 출력 합 중 큰 쪽(관리자센터 30R) */
+function outputFloor(t: ReportedTokens | null): number {
+  return Math.max(t?.knownOutput ?? 0, t?.floor?.output ?? 0);
+}
+
+/** fillUsage 의 칸별 채우기 — 전체 합계 하한은 바깥이 맞춘다 */
+function fillParts(t: ReportedTokens | null, estimate: TokenUsage): TokenUsage {
   const input = inputOf(t);
-  const outputTokens = outputOf(t) ?? Math.min(MAX_CALL_TOKENS, Math.max(estimate.outputTokens, t?.knownOutput ?? 0, t?.floor?.output ?? 0));
+  const outputTokens = outputOf(t) ?? Math.min(MAX_CALL_TOKENS, Math.max(estimate.outputTokens, outputFloor(t)));
   if (input !== null) return { inputTokens: input, cachedInputTokens: t?.cached ?? 0, outputTokens };
   // 입력 합계가 빠졌으면 적힌 캐시 몫·시도별 합이 하한(코덱스 관리자센터 17·22R), 상한을 넘은 합계는 상한으로(시험관리 13R)
   // 시도별 합으로 복원할 때는 시도별 캐시 읽기도 캐시로 — 일반 입력으로 세면 한도가 더 빨리 찬다(관리자센터 23R)
   const floor = t?.floor ?? { input: 0, cached: 0, created: 0, output: 0 };
-  // 맨 위 캐시 칸은 압축 시도를 빼고 센다 — 압축 아닌 몫끼리 큰 쪽을 고른 뒤 압축 몫은 따로 더한다(관리자센터 29R)
-  const compactCached = floor.compactCached ?? 0;
-  const compactCreated = floor.compactCreated ?? 0;
-  const restoredCache = Math.max(t?.cached ?? 0, floor.cached - compactCached) + compactCached;
+  // 맨 위 값과 시도별 합은 둘 다 압축 몫을 담는다(읽는 쪽이 맨 위에 더한다) — 같은 종류끼리 큰 쪽(관리자센터 29R·시험관리 19R)
+  const restoredCache = Math.max(t?.cached ?? 0, floor.cached);
   // 늘린 캐시 읽기 + 캐시 만들기(맨 위·시도별 중 큰 쪽) + 시도별 일반 입력도 하한 — 종류가 다른 몫은 따로 더하고 같은
   // 종류끼리만 큰 쪽을 고른다(안 그러면 만들기·일반 입력이 싼 캐시 읽기에 묻힌다, 관리자센터 25·26R · 시험관리 17R)
-  const created = Math.max((t?.knownInput ?? 0) - (t?.cached ?? 0), floor.created - compactCreated) + compactCreated;
+  const created = Math.max((t?.knownInput ?? 0) - (t?.cached ?? 0), floor.created);
   const plain = Math.max(0, floor.input - floor.cached - floor.created);
   const knownTotal = restoredCache + created + plain;
   const inputTokens = Math.min(MAX_CALL_TOKENS, Math.max(estimate.inputTokens, t?.knownInput ?? 0, t?.floor?.input ?? 0, t?.input ?? 0, knownTotal));

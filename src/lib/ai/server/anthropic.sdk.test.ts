@@ -193,7 +193,8 @@ describe('클로드 SDK 호출', () => {
       // 맨 위 캐시 칸만 빠지면 시도별(압축 빼고) 캐시로 채운다(관리자센터 24R)
       const its = [{ type: 'message', input_tokens: 10, cache_read_input_tokens: 9_000, output_tokens: 5 }, { type: 'compaction', cache_read_input_tokens: 500 }];
       expect((await call({ input_tokens: 10, output_tokens: 5, iterations: its })).usage)
-        .toMatchObject({ inputTokens: 9_010, cachedInputTokens: 9_000, outputTokens: 5 });
+        // 압축 시도의 캐시 500 은 맨 위 칸에 들지 않아 늘 더한다(SDK 계약, 시험관리 19R)
+        .toMatchObject({ inputTokens: 9_510, cachedInputTokens: 9_500, outputTokens: 5 });
       // 입력 합계가 빠지고 시도별 캐시 읽기가 더 크면 맨 위 캐시 만들기 몫을 더해 하한으로(관리자센터 25R)
       const mixed = (await call({ cache_creation_input_tokens: 8_000, cache_read_input_tokens: 1_000, output_tokens: 5,
         iterations: [{ type: 'compaction', cache_read_input_tokens: 9_000 }] })).usage;
@@ -204,6 +205,14 @@ describe('클로드 SDK 호출', () => {
         iterations: [{ type: 'message', cache_read_input_tokens: 8_000 }, { type: 'compaction', cache_read_input_tokens: 9_000, cache_creation_input_tokens: 300 }] })).usage;
       expect(compact).toMatchObject({ cachedInputTokens: 17_000 });
       expect(compact?.inputTokens).toBeGreaterThanOrEqual(17_300);
+      // 맨 위 합계가 다 있어도 압축 시도 몫은 더한다(시험관리 19R)
+      expect((await call({ input_tokens: 100, output_tokens: 50,
+        iterations: [{ type: 'message', input_tokens: 100, output_tokens: 50 }, { type: 'compaction', input_tokens: 3_000, cache_read_input_tokens: 1_000, output_tokens: 400 }] })).usage)
+        .toEqual({ inputTokens: 4_100, cachedInputTokens: 1_000, outputTokens: 450 });
+      // 출력 합계가 빠지면 맨 위 생각 몫 + 압축 출력이 하한(관리자센터 30R)
+      const think = (await call({ input_tokens: 10, output_tokens_details: { thinking_tokens: 8_000 },
+        iterations: [{ type: 'compaction', output_tokens: 2_000 }] })).usage;
+      expect(think?.outputTokens).toBeGreaterThanOrEqual(10_000);
       // 시도별 일반 입력은 맨 위 캐시가 더 커도 캐시로 묻히지 않는다(관리자센터 26R)
       const mixedIt = (await call({ cache_read_input_tokens: 9_000, output_tokens: 5,
         iterations: [{ type: 'message', input_tokens: 8_000, cache_read_input_tokens: 1_000, output_tokens: 5 }] })).usage;
