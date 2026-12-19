@@ -103,7 +103,9 @@ export async function callOpenAi(req: AiCallRequest): Promise<AiCallResult> {
     if (json === null) {
       return { ok: false, code: 'invalid_output', model, usage: estimateAbandonedUsage(req, Date.now() - startedAt) };
     }
-    return readResponse(json, model);
+    const done = readResponse(json, model);
+    // 2xx 인데 토큰이 안 적힌 실패(미완성·거절)도 OpenAI 는 만든 만큼 청구했다 — 응답 모델은 지키고 어림으로 센다(코덱스 7R)
+    return done.ok || done.usage ? done : { ...done, usage: estimateAbandonedUsage(req, Date.now() - startedAt) };
   } catch (error: unknown) {
     const elapsed = Date.now() - startedAt;
     // 머리를 받은 뒤 끊겼으면 상태가 셀지를 정한다 — 2xx 면 OpenAI 는 다 만들고 청구했고, 아니면 만든 것이 없다

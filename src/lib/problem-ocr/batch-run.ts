@@ -101,6 +101,24 @@ function worthRetrying<T>(attempt: AttemptResult<T>, pageCount: number): boolean
 }
 
 /**
+ * 한도·권한 따위로 멈춰 **아예 보내지 않은** 묶음의 쪽을 경고로 — 실패 목록에는 보낸 묶음만 들어
+ * 그 뒤 쪽이 빈 채 저장된 줄 모른다(코덱스 7R). 앞 묶음과 겹친 쪽은 이미 보냈으니 뺀다.
+ * @param batches - 전체 묶음
+ * @param from - 보내지 않은 첫 묶음의 차례
+ * @param code - 멈춘 까닭
+ * @returns 보내지 않은 쪽이 없으면 null
+ */
+export function unsentWarning(batches: PageBatch[], from: number, code: AiErrorCode): OcrWarning | null {
+  const sent = new Set(batches.slice(0, from).flat());
+  const pages = [...new Set(batches.slice(from).flat())].filter((page) => !sent.has(page));
+  if (pages.length === 0) return null;
+  return {
+    message: `멈춰서 읽지 않은 쪽이 있어요(${listSome(pages)}쪽). 그 쪽 내용은 비어 있어요 — ${aiErrorMessage(code)}`,
+    targets: pages.map(pageTarget),
+  };
+}
+
+/**
  * 묶음을 순차 실행한다.
  * @param deps - 묶음 목록과 렌더·실행 함수
  * @returns 성공한 초안들과 실패 내역
@@ -119,6 +137,8 @@ export async function runOcrBatches<TDraft>(
   let rawLength = 0;
   let retries = 0;
   let fatal: AiErrorCode | null = null;
+  // 멈춘 뒤 보내지 않은 첫 묶음 — 끝까지 돌았으면 total
+  let unsentFrom = total;
 
   /** 성공한 시도를 결과에 담는다 */
   const accept = (attempt: Extract<AttemptResult<TDraft>, { ok: true }>) => {
@@ -149,6 +169,7 @@ export async function runOcrBatches<TDraft>(
   for (let i = 0; i < total; i += 1) {
     if (signal?.aborted) {
       fatal = 'cancelled';
+      unsentFrom = i;
       break;
     }
 
@@ -165,6 +186,7 @@ export async function runOcrBatches<TDraft>(
       reject(first, i + 1, batches[i], false);
       if (!first.ok && first.kind === 'ai' && FATAL_CODES.has(first.code)) {
         fatal = first.code;
+        unsentFrom = i + 1;
         break;
       }
       onProgress?.(i + 1, total);
@@ -209,7 +231,10 @@ export async function runOcrBatches<TDraft>(
 
     if (lost.length > 0) reject(cause, i + 1, lost, true);
     onProgress?.(i + 1, total);
-    if (fatal) break;
+    if (fatal) {
+      unsentFrom = i + 1;
+      break;
+    }
   }
 
   if (skippedPages.length > 0) {
@@ -239,6 +264,8 @@ export async function runOcrBatches<TDraft>(
       ...(targets.length > 0 ? { targets } : {}),
     });
   }
+  const unsent = fatal && fatal !== 'cancelled' ? unsentWarning(batches, unsentFrom, fatal) : null;
+  if (unsent) warnings.push(unsent);
   if (fatal === 'cancelled' && drafts.length > 0) {
     warnings.push(`취소하기 전까지 읽은 ${drafts.length}묶음만 담았어요.`);
   }

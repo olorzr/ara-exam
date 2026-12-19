@@ -133,10 +133,13 @@ export async function callClaude(req: AiCallRequest): Promise<AiCallResult> {
       const done = readClaudeMessage(json, model);
       // 다 받은 결과면 버리지 않는다. 실패 결과면 쓴 토큰은 남기고 까닭은 취소·시한으로(지피티 afterAbort 와 같다)
       if (done.ok) return done;
-      return done.usage ? { ...done, code } : abandoned(code, req, elapsed);
+      // 토큰이 없어 어림으로 셀 때도 답한 모델(대체 모델)을 실어 관리자센터가 비싼 쪽 단가로 세게(코덱스 7R)
+      return done.usage ? { ...done, code } : abandoned(code, req, elapsed, done.answeredModel);
     }
     if (json === null) return { ok: false, code: 'invalid_output', model, usage: estimateAbandonedUsage(req, elapsed) };
-    return readClaudeMessage(json, model);
+    const done = readClaudeMessage(json, model);
+    // 2xx 인데 토큰이 안 적힌 실패도 만든 만큼 청구됐다 — 응답 모델은 지키고 어림으로 센다(지피티와 같다)
+    return done.ok || done.usage ? done : { ...done, usage: estimateAbandonedUsage(req, elapsed) };
   } catch (error: unknown) {
     // 오류 머리(상태)를 받았으면 클로드는 만든 것이 없다 — 취소·시한이어도 세지 않는다(까닭만 취소·시한)
     const byStatus = error instanceof Anthropic.APIError && typeof error.status === 'number'
@@ -158,8 +161,11 @@ export async function callClaude(req: AiCallRequest): Promise<AiCallResult> {
   }
 }
 
-function abandoned(code: 'cancelled' | 'timeout', req: AiCallRequest, elapsedMs: number): AiCallResult {
-  return { ok: false, code, model: req.model, usage: estimateAbandonedUsage(req, elapsedMs) };
+function abandoned(
+  code: 'cancelled' | 'timeout', req: AiCallRequest, elapsedMs: number, answeredModel?: string,
+): AiCallResult {
+  const answered = answeredModel ? { answeredModel } : {};
+  return { ok: false, code, model: req.model, ...answered, usage: estimateAbandonedUsage(req, elapsedMs) };
 }
 
 /** 크레딧이 모자라면 402 billing_error 말고도 400 'credit balance is too low' 로 알린다 */

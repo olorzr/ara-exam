@@ -9,7 +9,7 @@ const { AiError } = await import('./types');
 const json = (status: number, body: unknown) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
 
 describe('requestDraft', () => {
-  beforeEach(() => authFetch.mockReset());
+  beforeEach(() => { authFetch.mockReset(); });
 
   it('작업·프롬프트·이미지만 보내고 원문과 모델을 받는다', async () => {
     authFetch.mockResolvedValue(json(200, { raw: '{"a":1}', model: 'gpt-6.1-terra' }));
@@ -54,5 +54,13 @@ describe('requestDraft', () => {
     c.abort();
     await expect(requestDraft({ task: 'concept_pick', prompt: 'p', signal: c.signal })).rejects.toMatchObject({ code: 'cancelled' });
     expect(authFetch).not.toHaveBeenCalled();
+  });
+
+  it('세션 확인에서 멈춰도 취소하면 곧바로 cancelled 로 끝난다(코덱스 7R)', async () => {
+    authFetch.mockReturnValue(new Promise(() => undefined));
+    const c = new AbortController();
+    const pending = requestDraft({ task: 'concept_pick', prompt: 'p', signal: c.signal });
+    c.abort();
+    await expect(pending).rejects.toMatchObject({ code: 'cancelled' });
   });
 });

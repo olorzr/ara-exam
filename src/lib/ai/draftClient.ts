@@ -36,12 +36,13 @@ export async function requestDraftWithModel(opts: DraftOptions): Promise<DraftRe
   const signal = opts.signal ? eitherSignal(opts.signal, timeout) : timeout;
   let res: Response;
   try {
-    res = await authFetch('/api/ai/draft', {
+    // authFetch 는 fetch 전에 세션 확인·갱신을 신호 없이 기다린다 — 그 기다림도 취소·시한에 끝나게(코덱스 7R)
+    res = await untilAborted(authFetch('/api/ai/draft', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ task: opts.task, prompt: opts.prompt, images: opts.images ?? [] }),
       signal,
-    });
+    }), signal);
   } catch {
     if (opts.signal?.aborted) throw new AiError('cancelled');
     if (timeout.aborted) throw new AiError('timeout');
@@ -59,6 +60,25 @@ export async function requestDraftWithModel(opts: DraftOptions): Promise<DraftRe
   const code = isAiErrorCode(body.error) ? body.error : codeWithoutBody(res);
   const message = typeof body.message === 'string' && body.message ? body.message : undefined;
   throw new AiError(code, message);
+}
+
+/**
+ * 약속을 신호가 끊기면 곧바로 거절로 끝낸다(약속 자체는 계속 돌 수 있다 — 늦은 결과·오류는 버린다).
+ * @param promise - 기다릴 약속
+ * @param signal - 취소·시한 신호
+ * @returns 약속의 결과
+ */
+export function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  promise.catch(() => undefined);
+  if (signal.aborted) return Promise.reject(new DOMException('aborted', 'AbortError'));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new DOMException('aborted', 'AbortError'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => { signal.removeEventListener('abort', onAbort); resolve(value); },
+      (error: unknown) => { signal.removeEventListener('abort', onAbort); reject(error); },
+    );
+  });
 }
 
 /**

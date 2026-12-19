@@ -52,6 +52,36 @@ describe('클로드 SDK 호출', () => {
     }
   });
 
+  it('토큰 없는 실패 본문은 어림으로 세고 답한 모델을 지킨다 — 취소 뒤에도(코덱스 7R)', async () => {
+    const prev = process.env.ANTHROPIC_API_KEY;
+    process.env.ANTHROPIC_API_KEY = 'test-key';
+    const run = async (cancel: boolean) => {
+      const controller = new AbortController();
+      const fetchImpl = (async () => {
+        const res = new Response(JSON.stringify({ model: 'claude-other', stop_reason: 'refusal', content: [] }), {
+          status: 200, headers: { 'content-type': 'application/json' },
+        });
+        if (cancel) controller.abort();
+        return res;
+      }) as typeof fetch;
+      return callClaude({
+        model: 'claude-sonnet-5-5', prompt: 'p', schemaName: 'passage_quiz', schema: { type: 'object' },
+        effort: 'medium', maxOutputTokens: 32_000, timeoutMs: 5_000, fetchImpl, signal: controller.signal,
+      });
+    };
+    try {
+      const cancelled = await run(true);
+      expect(cancelled).toMatchObject({ ok: false, code: 'cancelled', answeredModel: 'claude-other' });
+      expect(cancelled.usage?.outputTokens).toBeGreaterThan(0);
+      const plain = await run(false);
+      expect(plain).toMatchObject({ ok: false, answeredModel: 'claude-other' });
+      expect(plain.usage?.outputTokens).toBeGreaterThan(0);
+    } finally {
+      if (prev === undefined) delete process.env.ANTHROPIC_API_KEY;
+      else process.env.ANTHROPIC_API_KEY = prev;
+    }
+  });
+
   it.each([
     [429, 'rate_limit_error', 'cancelled'],
     // 크레딧·권한이면 까닭을 상태로 — 취소로 뭉개면 일괄 읽기가 다음 묶음을 또 부른다(코덱스 5R)
