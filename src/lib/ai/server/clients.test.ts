@@ -186,6 +186,17 @@ describe('지피티 응답 읽기', () => {
     expect(httpErrorCode(401, {})).toBe('unauthorized');
   });
 
+  it('오류 로그에는 상태와 우리 코드만 — 제공사 code·type 글자는 옮기지 않는다(18R)', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    httpErrorCode(429, { error: { code: 'insufficient_quota\nsk-leak', type: 'evil-type' } });
+    claudeErrorCode(400, 'evil-type sk-leak', 'credit balance is too low');
+    const logged = JSON.stringify(spy.mock.calls);
+    expect(logged).not.toContain('sk-leak');
+    expect(logged).not.toContain('evil-type');
+    expect(spy.mock.calls).toEqual([['[ai/openai] HTTP', 429, 'academy_credit_exhausted'], ['[ai/claude] HTTP', 400, 'academy_credit_exhausted']]);
+    spy.mockRestore();
+  });
+
   it('요청은 store:false · strict 스키마 · 이미지 high', () => {
     const body = requestBody({
       model: 'm', prompt: 'p', schemaName: 'print_ocr', schema: { type: 'string', maxLength: 3 },
@@ -215,6 +226,15 @@ describe('클로드 응답 읽기', () => {
       content: [{ type: 'fallback', from: { model: 'claude-sonnet-5-5' }, to: { model: 'claude-sonnet-5' } }, { type: 'text', text: '{}' }],
     }, 'claude-sonnet-5-5');
     expect(r).toMatchObject({ ok: true, answeredModel: 'claude-sonnet-5' });
+    // 마지막 블록의 to 를 못 읽으면 앞 단계 모델이 아니라 '모름'(관리자센터 29R)
+    const broken = readClaudeMessage({
+      model: 'claude-sonnet-5-5', stop_reason: 'end_turn', usage: { input_tokens: 4, output_tokens: 3 },
+      content: [
+        { type: 'fallback', from: { model: 'claude-sonnet-5-5' }, to: { model: 'claude-haiku-5-5' } },
+        { type: 'fallback', from: { model: 'claude-haiku-5-5' } }, { type: 'text', text: '{}' },
+      ],
+    }, 'claude-sonnet-5-5');
+    expect(broken).toMatchObject({ ok: true, answeredModel: 'unrecognized-model' });
   });
 
   it('거절은 request_rejected, 잘림은 invalid_output', () => {

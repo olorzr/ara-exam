@@ -197,8 +197,13 @@ describe('클로드 SDK 호출', () => {
       // 입력 합계가 빠지고 시도별 캐시 읽기가 더 크면 맨 위 캐시 만들기 몫을 더해 하한으로(관리자센터 25R)
       const mixed = (await call({ cache_creation_input_tokens: 8_000, cache_read_input_tokens: 1_000, output_tokens: 5,
         iterations: [{ type: 'compaction', cache_read_input_tokens: 9_000 }] })).usage;
-      expect(mixed).toMatchObject({ cachedInputTokens: 9_000 });
-      expect(mixed?.inputTokens).toBeGreaterThanOrEqual(17_000);
+      // 압축 단계 캐시는 맨 위 캐시(압축 뺌)에 들지 않아 따로 더한다(관리자센터 29R)
+      expect(mixed).toMatchObject({ cachedInputTokens: 10_000 });
+      expect(mixed?.inputTokens).toBeGreaterThanOrEqual(18_000);
+      const compact = (await call({ cache_read_input_tokens: 8_000, output_tokens: 5,
+        iterations: [{ type: 'message', cache_read_input_tokens: 8_000 }, { type: 'compaction', cache_read_input_tokens: 9_000, cache_creation_input_tokens: 300 }] })).usage;
+      expect(compact).toMatchObject({ cachedInputTokens: 17_000 });
+      expect(compact?.inputTokens).toBeGreaterThanOrEqual(17_300);
       // 시도별 일반 입력은 맨 위 캐시가 더 커도 캐시로 묻히지 않는다(관리자센터 26R)
       const mixedIt = (await call({ cache_read_input_tokens: 9_000, output_tokens: 5,
         iterations: [{ type: 'message', input_tokens: 8_000, cache_read_input_tokens: 1_000, output_tokens: 5 }] })).usage;

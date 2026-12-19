@@ -16,6 +16,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import type { AiErrorCode } from '../types';
 import {
   answeredModelOf, CANCEL_GRACE_MS, estimateAbandonedUsage, failedBeforeSend, fillUsage, fullUsage, isRecord, detailCount, tokenCount,
+  UNRECOGNIZED_MODEL,
   type ReportedTokens,
   type AiCallRequest, type AiCallResult, type TokenUsage,
 } from './callTypes';
@@ -208,8 +209,15 @@ const TOO_LONG = /prompt is too long|too many tokens|context window/i;
  * @returns 오류 코드
  */
 export function claudeErrorCode(status: number, type: string | null | undefined, message?: string): AiErrorCode {
+  const result = classifyClaude(status, type, message);
+  // 제공사가 보낸 code·type 글자는 검증할 수 없어 로그에 옮기지 않는다 — 상태와 우리 코드만(시험관리 18R)
+  console.error('[ai/claude] HTTP', status, result);
+  return result;
+}
+
+/** claudeErrorCode 의 판정 본체 — 로그 없이 */
+function classifyClaude(status: number, type: string | null | undefined, message?: string): AiErrorCode {
   const lowCredit = typeof message === 'string' && LOW_CREDIT.test(message);
-  console.error('[ai/claude] HTTP', status, type || '-', lowCredit ? 'low_credit' : '');
   if (status === 401 || status === 403) return 'unauthorized';
   if (status === 402 || type === 'billing_error' || lowCredit) return 'academy_credit_exhausted';
   if (status === 413) return 'context_exceeded';
@@ -259,9 +267,10 @@ function servedModelOf(json: unknown): unknown {
   if (fallback && fallback.model != null) return fallback.model;
   // 시도별 기록이 빠졌으면 본문의 마지막 fallback 블록이 넘겨받은 모델(to.model)을 적는다(관리자센터 28R)
   const blocks = Array.isArray(json.content) ? json.content : [];
-  const hop = blocks.filter((b): b is Record<string, unknown> => isRecord(b) && b.type === 'fallback' && isRecord(b.to)).at(-1);
-  const to = hop && isRecord(hop.to) ? hop.to : null;
-  return to && to.model != null ? to.model : json.model;
+  const hop = blocks.filter((b): b is Record<string, unknown> => isRecord(b) && b.type === 'fallback').at(-1);
+  if (!hop) return json.model;
+  // 마지막 블록의 넘겨받은 모델을 못 읽으면 앞 단계 모델로 내려가지 않고 '모름' — 가장 비싸게 센다(관리자센터 29R)
+  return isRecord(hop.to) && hop.to.model != null ? hop.to.model : UNRECOGNIZED_MODEL;
 }
 
 /** 클로드 usage 의 input_tokens 는 캐시를 뺀 값이다 — 지피티처럼 '캐시 포함 전체'로 맞춘다 */
@@ -307,8 +316,8 @@ function iterationDetail(iterations: unknown, read: (it: Record<string, unknown>
 }
 
 /** 시도별(대체·압축) 토큰 합 — 맨 위 합계가 빠졌을 때 어림의 하한(관리자센터 22R) */
-function iterationFloor(iterations: unknown): { input: number; cached: number; created: number; output: number } {
-  const floor = { input: 0, cached: 0, created: 0, output: 0 };
+function iterationFloor(iterations: unknown): NonNullable<ReportedTokens['floor']> {
+  const floor = { input: 0, cached: 0, created: 0, output: 0, compactCached: 0, compactCreated: 0 };
   if (!Array.isArray(iterations)) return floor;
   for (const it of iterations) {
     if (!isRecord(it)) continue;
@@ -317,6 +326,9 @@ function iterationFloor(iterations: unknown): { input: number; cached: number; c
     floor.cached += detailCount(it.cache_read_input_tokens);
     floor.created += created;
     floor.output += detailCount(it.output_tokens);
+    if (it.type !== 'compaction') continue;
+    floor.compactCached += detailCount(it.cache_read_input_tokens);
+    floor.compactCreated += created;
   }
   return floor;
 }

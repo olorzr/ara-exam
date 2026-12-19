@@ -167,10 +167,17 @@ function abandoned(
  * @returns 오류 코드
  */
 export function httpErrorCode(status: number, body: unknown): AiErrorCode {
+  const result = classifyHttp(status, body);
+  // 제공사가 보낸 code·type 글자는 검증할 수 없어 로그에 옮기지 않는다 — 상태와 우리 코드만(시험관리 18R)
+  console.error('[ai/openai] HTTP', status, result);
+  return result;
+}
+
+/** httpErrorCode 의 판정 본체 — 로그 없이 */
+function classifyHttp(status: number, body: unknown): AiErrorCode {
   const err = isRecord(body) && isRecord(body.error) ? body.error : {};
   const code = typeof err.code === 'string' ? err.code : '';
   const type = typeof err.type === 'string' ? err.type : '';
-  console.error('[ai/openai] HTTP', status, code || type || '-');
   if (status === 401 || status === 403) return 'unauthorized';
   if (status === 429) {
     return /insufficient_quota|credit_balance|billing/.test(`${code} ${type}`) ? 'academy_credit_exhausted' : 'provider_unavailable';

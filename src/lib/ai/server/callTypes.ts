@@ -148,7 +148,7 @@ export interface ReportedTokens {
    * 어림할 때만 쓰는 하한(시도별 토큰 합 따위) — 적힌 합계가 있으면 쓰지 않고 모순 판정에도 안 쓴다
    * (클로드 맨 위 합계는 압축 시도를 빼고 셀 수 있다, 관리자센터 22R)
    */
-  floor?: { input: number; cached: number; created: number; output: number };
+  floor?: { input: number; cached: number; created: number; output: number; compactCached?: number; compactCreated?: number };
 }
 
 /**
@@ -195,11 +195,14 @@ export function fillUsage(t: ReportedTokens | null, estimate: TokenUsage): Token
   if (input !== null) return { inputTokens: input, cachedInputTokens: t?.cached ?? 0, outputTokens };
   // 입력 합계가 빠졌으면 적힌 캐시 몫·시도별 합이 하한(코덱스 관리자센터 17·22R), 상한을 넘은 합계는 상한으로(시험관리 13R)
   // 시도별 합으로 복원할 때는 시도별 캐시 읽기도 캐시로 — 일반 입력으로 세면 한도가 더 빨리 찬다(관리자센터 23R)
-  const restoredCache = Math.max(t?.cached ?? 0, t?.floor?.cached ?? 0);
+  const floor = t?.floor ?? { input: 0, cached: 0, created: 0, output: 0 };
+  // 맨 위 캐시 칸은 압축 시도를 빼고 센다 — 압축 아닌 몫끼리 큰 쪽을 고른 뒤 압축 몫은 따로 더한다(관리자센터 29R)
+  const compactCached = floor.compactCached ?? 0;
+  const compactCreated = floor.compactCreated ?? 0;
+  const restoredCache = Math.max(t?.cached ?? 0, floor.cached - compactCached) + compactCached;
   // 늘린 캐시 읽기 + 캐시 만들기(맨 위·시도별 중 큰 쪽) + 시도별 일반 입력도 하한 — 종류가 다른 몫은 따로 더하고 같은
   // 종류끼리만 큰 쪽을 고른다(안 그러면 만들기·일반 입력이 싼 캐시 읽기에 묻힌다, 관리자센터 25·26R · 시험관리 17R)
-  const floor = t?.floor ?? { input: 0, cached: 0, created: 0, output: 0 };
-  const created = Math.max((t?.knownInput ?? 0) - (t?.cached ?? 0), floor.created);
+  const created = Math.max((t?.knownInput ?? 0) - (t?.cached ?? 0), floor.created - compactCreated) + compactCreated;
   const plain = Math.max(0, floor.input - floor.cached - floor.created);
   const knownTotal = restoredCache + created + plain;
   const inputTokens = Math.min(MAX_CALL_TOKENS, Math.max(estimate.inputTokens, t?.knownInput ?? 0, t?.floor?.input ?? 0, t?.input ?? 0, knownTotal));

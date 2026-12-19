@@ -2,11 +2,11 @@
 
 import { requestDraft } from '@/lib/ai/draftClient';
 import { AiError, isAiError } from '@/lib/ai/types';
-import { encodeAt } from '@/lib/pdf/pdfBudget';
+import { encodeWithinBudget, MAX_BATCH_BYTES } from '@/lib/pdf/pdfBudget';
 import { FATAL_CODES } from '@/lib/problem-ocr/batch-run';
 import type { OpenPdf } from '@/lib/pdf/pdfPages';
 import { renderPdfPage, type PageRotation } from '@/lib/pdf/pdfRenderer';
-import { ORIENTATION_JPEG_QUALITY, ORIENTATION_MAX_SIDE } from './constants';
+import { ORIENTATION_ENCODE_STEPS, ORIENTATION_PAGES_PER_CALL } from './constants';
 import { chunkPages } from './chunk';
 import { parseOrientation } from './parse';
 import { buildOrientationPrompt } from './prompt';
@@ -29,6 +29,12 @@ export interface PageOrientation {
   /** 글자가 없다고 본 쪽 — 안 읽혔을 때 경고할지 가리는 데 쓴다 */
   blankPages: Set<number>;
 }
+
+/**
+ * 방향 확인 이미지 한 장의 data URL 예산 — 한 묶음이 꽉 차도 합계가 묶음 상한 안이다.
+ * 예정 호출 수(`chunkPages`)를 바꾸지 않으려고 묶음을 더 쪼개지 않고 장마다 줄인다(코덱스 18R).
+ */
+export const ORIENTATION_IMAGE_BUDGET = Math.floor(MAX_BATCH_BYTES / ORIENTATION_PAGES_PER_CALL);
 
 export interface OrientationEnv {
   signal?: AbortSignal;
@@ -68,8 +74,12 @@ export async function probePageOrientation(
       try {
         // 배율 1 — 방향만 보면 되므로 읽기용(2·3배)만큼 크게 그릴 이유가 없다
         const canvas = await renderPdfPage(doc.pdf, page, 1);
-        images.push(encodeAt(canvas, ORIENTATION_MAX_SIDE, ORIENTATION_JPEG_QUALITY));
-        asked.push(page);
+        // 장당 예산 안으로 — 넘긴 채 보내면 413 으로 묶음 전체가 빠진다(코덱스 18R)
+        const url = encodeWithinBudget(canvas, ORIENTATION_IMAGE_BUDGET, [...ORIENTATION_ENCODE_STEPS]);
+        if (url) {
+          images.push(url);
+          asked.push(page);
+        }
       } catch {
         // 못 그린 쪽은 '돌리지 않음' 으로 둔다. 읽기는 원본 그대로 하면 된다
       }

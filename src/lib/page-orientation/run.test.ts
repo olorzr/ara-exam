@@ -5,9 +5,13 @@ import type { OpenPdf } from '@/lib/pdf/pdfPages';
 const requestDraft = vi.fn();
 vi.mock('@/lib/ai/draftClient', () => ({ requestDraft: (...args: unknown[]) => requestDraft(...args) }));
 vi.mock('@/lib/pdf/pdfRenderer', () => ({ renderPdfPage: async () => ({}) }));
-vi.mock('@/lib/pdf/pdfBudget', () => ({ encodeAt: () => 'data:image/jpeg;base64,AA' }));
+const encodeWithinBudget = vi.fn<(...args: unknown[]) => string | null>(() => 'data:image/jpeg;base64,AA');
+vi.mock('@/lib/pdf/pdfBudget', () => ({
+  MAX_BATCH_BYTES: 4_100_000,
+  encodeWithinBudget: (...args: unknown[]) => encodeWithinBudget(...args),
+}));
 
-const { probePageOrientation } = await import('./run');
+const { probePageOrientation, ORIENTATION_IMAGE_BUDGET } = await import('./run');
 const { ORIENTATION_PAGES_PER_CALL } = await import('./constants');
 
 const doc = { pdf: {} } as unknown as OpenPdf;
@@ -33,5 +37,24 @@ describe('쪽 방향 확인 — 멈춰야 하는 오류', () => {
     const result = await probePageOrientation(doc, pages, {});
     expect(result.rotations.size).toBe(0);
     expect(requestDraft).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('쪽 방향 확인 — 요청 본문 상한(코덱스 18R)', () => {
+  beforeEach(() => { requestDraft.mockReset(); encodeWithinBudget.mockClear(); });
+
+  it('꽉 찬 묶음도 장당 예산 합이 묶음 상한 안이다', () => {
+    expect(ORIENTATION_IMAGE_BUDGET * ORIENTATION_PAGES_PER_CALL).toBeLessThanOrEqual(4_100_000);
+  });
+
+  it('장마다 예산을 넘기고, 예산에 못 맞춘 쪽은 빼고 나머지로 묻는다', async () => {
+    encodeWithinBudget.mockImplementation((...args: unknown[]) => {
+      expect(args[1]).toBe(ORIENTATION_IMAGE_BUDGET);
+      return encodeWithinBudget.mock.calls.length === 2 ? null : 'data:image/jpeg;base64,AA';
+    });
+    requestDraft.mockResolvedValue('{}');
+    await probePageOrientation(doc, [1, 2, 3], {});
+    expect(requestDraft).toHaveBeenCalledTimes(1);
+    expect(requestDraft.mock.calls[0][0]).toMatchObject({ images: ['data:image/jpeg;base64,AA', 'data:image/jpeg;base64,AA'] });
   });
 });
