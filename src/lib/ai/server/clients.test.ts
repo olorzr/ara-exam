@@ -66,6 +66,12 @@ describe('지피티 응답 읽기', () => {
       .toMatchObject({ inputTokens: 900, outputTokens: 100 });
     expect((await callOpenAi({ ...REQ, fetchImpl: res({ output_tokens: 100, total_tokens: 1_000 }) })).usage)
       .toMatchObject({ inputTokens: 900, outputTokens: 100 });
+    // 빼는 쪽이 캐시 하한보다 작으면(모순) 그 값으로 되살리지 않는다(관리자센터 27R)
+    const bad = await callOpenAi({ ...REQ, fetchImpl: res({ input_tokens: 100, total_tokens: 92_000, input_tokens_details: { cached_tokens: 90_000 } }) });
+    expect(bad.usage?.outputTokens).not.toBe(91_900);
+    // 모순인 쪽도 전체 합계와 확실한 반대쪽으로 되살린다(코덱스 17R)
+    expect((await callOpenAi({ ...REQ, fetchImpl: res({ input_tokens: 10, output_tokens: 50, total_tokens: 150, input_tokens_details: { cached_tokens: 100 } }) })).usage)
+      .toMatchObject({ inputTokens: 100, cachedInputTokens: 100, outputTokens: 50 });
   });
 
   it('머리 없이 끊겨도 보낸 지 오래면 어림으로 센다 — 금방 실패면 세지 않는다(코덱스 9R)', async () => {

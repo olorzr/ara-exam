@@ -204,6 +204,9 @@ describe('클로드 SDK 호출', () => {
         iterations: [{ type: 'message', input_tokens: 8_000, cache_read_input_tokens: 1_000, output_tokens: 5 }] })).usage;
       expect(mixedIt).toMatchObject({ cachedInputTokens: 9_000 });
       expect(mixedIt?.inputTokens).toBeGreaterThanOrEqual(17_000);
+      // 캐시 만들기(맨 위)와 시도별 일반 입력은 따로 더한다(코덱스 17R)
+      expect((await call({ cache_read_input_tokens: 9_000, cache_creation_input_tokens: 8_000, output_tokens: 5,
+        iterations: [{ type: 'message', input_tokens: 3_000, output_tokens: 5 }] })).usage?.inputTokens).toBeGreaterThanOrEqual(20_000);
       // 캐시 만들기 합계가 빠지면 TTL별 내역으로 채운다(코덱스 15R)
       expect((await call({ input_tokens: 100, output_tokens: 5,
         cache_creation: { ephemeral_5m_input_tokens: 6_000, ephemeral_1h_input_tokens: 4_000 } })).usage)

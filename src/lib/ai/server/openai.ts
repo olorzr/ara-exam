@@ -225,9 +225,14 @@ function readTokens(json: unknown): ReportedTokens | null {
   const out = isRecord(u.output_tokens_details) ? u.output_tokens_details : {};
   const input = tokenCount(u.input_tokens);
   const output = tokenCount(u.output_tokens);
-  // 한쪽만 빠졌으면 전체 합계에서 되살린다 — 시간 어림보다 정확하다(관리자센터 26R)
+  const reasoning = detailCount(out.reasoning_tokens);
+  // 한쪽만 빠졌으면 전체 합계에서 되살린다 — 시간 어림보다 정확하다(관리자센터 26R). 빼는 쪽은 하한(캐시·추론)을
+  // 지킨 값만 — 모순이라 버려질 값으로 빼면 되살린 쪽이 부풀었다(관리자센터 27R)
+  const sureInput = input !== null && input >= cached ? input : null;
+  const sureOutput = output !== null && output >= reasoning ? output : null;
   return {
-    input: fromTotal(input, output, u.total_tokens), cached, knownInput: cached,
-    output: fromTotal(output, input, u.total_tokens), knownOutput: detailCount(out.reasoning_tokens),
+    // 모순인 쪽도 전체 합계와 확실한 반대쪽으로 되살린다(시험관리 17R)
+    input: fromTotal(sureInput, sureOutput, u.total_tokens), cached, knownInput: cached,
+    output: fromTotal(sureOutput, sureInput, u.total_tokens), knownOutput: reasoning,
   };
 }
