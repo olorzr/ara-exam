@@ -75,7 +75,8 @@ export async function callOpenAi(req: AiCallRequest): Promise<AiCallResult> {
   const key = process.env.OPENAI_API_KEY?.trim();
   if (!key) {
     console.error('[ai/openai] OPENAI_API_KEY 가 없다');
-    return { ok: false, code: 'provider_unavailable', model, usage: null };
+    // 키가 없으면 잘못된 키와 같다 — 잠깐 안 됨으로 보면 일괄 읽기가 끝까지 보낸다(코덱스 23R)
+    return { ok: false, code: 'unauthorized', model, usage: null };
   }
   if (req.signal?.aborted) return { ok: false, code: 'cancelled', model, usage: null };
   const timeout = AbortSignal.timeout(req.timeoutMs);

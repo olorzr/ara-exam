@@ -3,7 +3,7 @@
 import { aiErrorMessage } from '@/lib/ai/errors';
 import { AiError, isAiError } from '@/lib/ai/types';
 import { FATAL_CODES } from '@/lib/problem-ocr/batch-run';
-import { registerBundleWords } from '@/lib/print-words/register';
+import { recordSkippedWords, registerBundleWords } from '@/lib/print-words/register';
 import { probePageOrientation } from '@/lib/page-orientation';
 import type { OpenPdf } from '@/lib/pdf/pdfPages';
 import type { PrintBundle } from '@/types/print-scan';
@@ -149,7 +149,12 @@ export async function runBundle(
   // 단어 등록을 켰는데 읽기가 멈춰 건너뛰었으면 말한다 — 안 그러면 알림이 빠진 쪽만 안내한다(코덱스 13R)
   if (bundle.register_words && readFatal) {
     // 목록의 단어 등록은 읽어 둔 원문(ocr_html)만 쓴다 — 시험지를 고쳐도 빠진 쪽 단어는 안 들어간다(코덱스 14R)
-    noteOther([STOPPED_WORDS_WARNING]);
+    // 영수증에도 남겨 목록의 단어 칩이 '단어 등록 실패' 와 그 까닭을 보인다(코덱스 23R) — 경고는 영수증이 알린다
+    await recordSkippedWords({
+      previous: bundle.words_meta,
+      persist: async (meta) => { await updateBundle(bundle.id, { words_meta: meta }); },
+      onWarnings: noteOther,
+    }, STOPPED_WORDS_WARNING);
   }
 
   return {

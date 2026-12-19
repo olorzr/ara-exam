@@ -123,7 +123,7 @@ export function claudeRequestBody(req: AiCallRequest) {
 }
 
 /**
- * Messages API 한 번. 키가 없으면 provider_unavailable.
+ * Messages API 한 번. 키가 없으면 unauthorized.
  * @param req - 호출 요청
  * @returns 결과(실패해도 쓴 토큰이 있으면 usage)
  */
@@ -132,7 +132,8 @@ export async function callClaude(req: AiCallRequest): Promise<AiCallResult> {
   const key = process.env.ANTHROPIC_API_KEY?.trim();
   if (!key) {
     console.error('[ai/claude] ANTHROPIC_API_KEY 가 없다');
-    return { ok: false, code: 'provider_unavailable', model, usage: null };
+    // 키가 없으면 잘못된 키와 같다 — 잠깐 안 됨으로 보면 일괄 읽기가 끝까지 보낸다(코덱스 23R)
+    return { ok: false, code: 'unauthorized', model, usage: null };
   }
   if (req.signal?.aborted) return { ok: false, code: 'cancelled', model, usage: null };
   const timeout = AbortSignal.timeout(req.timeoutMs);

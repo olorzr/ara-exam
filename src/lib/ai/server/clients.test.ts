@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { claudeErrorCode, readClaudeMessage, toClaudeSchema } from './anthropic';
+import { callClaude, claudeErrorCode, readClaudeMessage, toClaudeSchema } from './anthropic';
 import { BodyInterruptedError, RequestNotSentError } from './longFetch';
 import { callOpenAi, httpErrorCode, readResponse, requestBody } from './openai';
 
@@ -192,6 +192,16 @@ describe('지피티 응답 읽기', () => {
   it('출력 상한에 잘리면 context_exceeded — 그래도 쓴 토큰은 센다', () => {
     const r = readResponse({ status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, usage: { input_tokens: 1, output_tokens: 9 } }, 'm');
     expect(r).toMatchObject({ ok: false, code: 'context_exceeded', usage: { outputTokens: 9 } });
+  });
+
+  it('키가 없으면 잘못된 키와 같은 unauthorized — 일괄 읽기를 멈춘다(코덱스 23R)', async () => {
+    vi.stubEnv('OPENAI_API_KEY', ' ');
+    vi.stubEnv('ANTHROPIC_API_KEY', '');
+    const fetchImpl = vi.fn();
+    expect(await callOpenAi({ ...REQ, fetchImpl })).toMatchObject({ ok: false, code: 'unauthorized', usage: null });
+    expect(await callClaude({ ...REQ, fetchImpl })).toMatchObject({ ok: false, code: 'unauthorized', usage: null });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
   });
 
   it('크레딧 부족은 academy_credit_exhausted, 그 밖의 429 는 잠깐 안 됨', () => {

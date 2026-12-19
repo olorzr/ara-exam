@@ -8,7 +8,8 @@ const registerBundleWords = vi.fn();
 const createSheetForBundle = vi.fn();
 const updateBundle = vi.fn<(id: unknown, patch: unknown) => Promise<undefined>>(async () => undefined);
 vi.mock('./read-bundle', () => ({ readBundle: (...args: unknown[]) => readBundle(...args) }));
-vi.mock('@/lib/print-words/register', () => ({
+vi.mock('@/lib/print-words/register', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/print-words/register')>()),
   registerBundleWords: (...args: unknown[]) => registerBundleWords(...args),
 }));
 vi.mock('@/lib/page-orientation', () => ({ probePageOrientation: vi.fn() }));
@@ -40,8 +41,13 @@ describe('runBundle — 읽다가 멈춘 묶음(코덱스 4R)', () => {
       fatal: new AiError('usage_limit_exceeded'),
     });
     const onWarnings = vi.fn();
-    const result = await runBundle(bundle, doc, { ...env, onWarnings });
+    const prior = { ...bundle, words_meta: { status: 'done', wordCount: 7, categoryId: 'cat-1' } } as PrintBundle;
+    const result = await runBundle(prior, doc, { ...env, onWarnings });
     expect(result.sheetId).toBe('sheet-1');
+    // 건너뛴 사실을 영수증에도 남긴다 — 이미 올린 단어 수·카테고리는 그대로(코덱스 23R)
+    expect(updateBundle).toHaveBeenCalledWith('b1', { words_meta: expect.objectContaining({
+      status: 'failed', wordCount: 7, categoryId: 'cat-1', warnings: [STOPPED_WORDS_WARNING],
+    }) });
     expect(result.readFatal?.code).toBe('usage_limit_exceeded');
     expect(registerBundleWords).not.toHaveBeenCalled();
     // 건너뛴 단어 등록도 알린다 — 알림이 단어 등록 안내를 내도록(코덱스 13R)
