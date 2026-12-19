@@ -209,12 +209,13 @@ export function failedBeforeSend(error: unknown): boolean {
     if (at.name === 'RequestNotSentError') return true;
     // 연결을 맺은 뒤의 오류라고 아는 쪽(longFetch)이 표시했으면 코드와 상관없이 보냈을 수 있다(코덱스 12R)
     if (at.requestMaybeSent === true) return false;
+    // 여러 주소에 연결하다 실패한 AggregateError 는 바깥 코드(첫 하위 오류의 복사일 수 있다)보다 하위 오류를 먼저 —
+    // 모두 연결 전 실패일 때만(관리자센터 23·24R)
+    if (Array.isArray(at.errors) && at.errors.length > 0) return at.errors.every(failedBeforeSend);
     // TCP 연결 단계의 시한(syscall connect) — 응답 대기 중 시한과 가른다(관리자센터 22R)
     if (at.code === 'ETIMEDOUT' && at.syscall === 'connect') return true;
     const code = typeof at.code === 'string' ? at.code : '';
     if (PRE_SEND_CODES.has(code) || PRE_SEND_PREFIXES.some(prefix => code.startsWith(prefix))) return true;
-    // 여러 주소에 연결하다 모두 실패하면 AggregateError — 하위 오류가 모두 연결 전 실패일 때만(관리자센터 23R)
-    if (Array.isArray(at.errors) && at.errors.length > 0 && at.errors.every(failedBeforeSend)) return true;
     at = at.cause;
   }
   return false;

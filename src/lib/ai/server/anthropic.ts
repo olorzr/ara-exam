@@ -268,8 +268,9 @@ function readTokens(json: unknown): ReportedTokens | null {
   if (!isRecord(json) || !isRecord(json.usage)) return null;
   const u = json.usage;
   const input = tokenCount(u.input_tokens);
-  const cacheRead = detailCount(u.cache_read_input_tokens);
-  const knownInput = detailCount(u.cache_creation_input_tokens) + cacheRead;
+  // 맨 위 캐시 칸이 빠졌으면 시도별 기록(압축 빼고)에서 — 빠진 채 입력 합계를 확정하면 캐시 몫이 통째로 빠진다(관리자센터 24R)
+  const cacheRead = tokenCount(u.cache_read_input_tokens) ?? iterationDetail(u.iterations, 'cache_read_input_tokens');
+  const knownInput = (tokenCount(u.cache_creation_input_tokens) ?? iterationDetail(u.iterations, 'cache_creation_input_tokens')) + cacheRead;
   return {
     input: input === null ? null : input + knownInput,
     cached: cacheRead,
@@ -278,6 +279,12 @@ function readTokens(json: unknown): ReportedTokens | null {
     knownOutput: detailCount(isRecord(u.output_tokens_details) ? u.output_tokens_details.thinking_tokens : null),
     floor: iterationFloor(u.iterations),
   };
+}
+
+/** 압축이 아닌 시도의 세부 칸 합 — 맨 위 캐시 칸이 빠졌을 때만 쓴다(관리자센터 24R) */
+function iterationDetail(iterations: unknown, key: string): number {
+  if (!Array.isArray(iterations)) return 0;
+  return iterations.reduce((sum: number, it: unknown) => isRecord(it) && it.type !== 'compaction' ? sum + detailCount(it[key]) : sum, 0);
 }
 
 /** 시도별(대체·압축) 토큰 합 — 맨 위 합계가 빠졌을 때 어림의 하한(관리자센터 22R) */

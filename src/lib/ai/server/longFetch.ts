@@ -72,7 +72,10 @@ export function longFetch(input: string | URL | Request, init: LongInit = {}): P
   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
   const send = url.protocol === 'http:' ? httpRequest : httpsRequest;
   const signal = init.signal ?? undefined;
-  return new Promise<Response>((resolve, reject) => {
+  return new Promise<Response>((settle, fail) => {
+    // 약속이 어느 길로 끝나든 취소 리스너를 걷는다 — 본문이 끊겨 'close' 만 오면 남아 요청·버퍼를 시한까지 붙잡았다(코덱스 14R)
+    const resolve = (response: Response): void => { signal?.removeEventListener('abort', onAbort); settle(response); };
+    const reject = (error: Error): void => { signal?.removeEventListener('abort', onAbort); fail(error); };
     if (signal?.aborted) {
       reject(abortError(new RequestNotSentError()));
       return;
@@ -102,7 +105,6 @@ export function longFetch(input: string | URL | Request, init: LongInit = {}): P
       });
       res.on('end', () => {
         if (!res.complete) return; // 중간에 끊긴 본문은 'error'/'aborted' 쪽이 거절한다
-        signal?.removeEventListener('abort', onAbort);
         // Response 가 받지 않는 응답(본문 붙은 205 따위)이면 받은 상태를 실어 거절한다 — 던지면 약속 밖으로 새어
         // 사용량 기록을 건너뛰고 프로세스를 죽인다(코덱스 13R)
         try {
@@ -128,10 +130,7 @@ export function longFetch(input: string | URL | Request, init: LongInit = {}): P
       req.destroy(abortError());
     }
     signal?.addEventListener('abort', onAbort, { once: true });
-    req.on('error', error => {
-      signal?.removeEventListener('abort', onAbort);
-      reject(cut(error));
-    });
+    req.on('error', error => reject(cut(error)));
     req.end(init.body);
   });
 }

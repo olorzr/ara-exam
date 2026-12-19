@@ -190,6 +190,10 @@ describe('클로드 SDK 호출', () => {
       const restored = (await call({ output_tokens: 5, iterations: cachedIt })).usage;
       expect(restored).toMatchObject({ cachedInputTokens: 9_000, outputTokens: 5 });
       expect(restored?.inputTokens).toBeGreaterThanOrEqual(9_100);
+      // 맨 위 캐시 칸만 빠지면 시도별(압축 빼고) 캐시로 채운다(관리자센터 24R)
+      const its = [{ type: 'message', input_tokens: 10, cache_read_input_tokens: 9_000, output_tokens: 5 }, { type: 'compaction', cache_read_input_tokens: 500 }];
+      expect((await call({ input_tokens: 10, output_tokens: 5, iterations: its })).usage)
+        .toMatchObject({ inputTokens: 9_010, cachedInputTokens: 9_000, outputTokens: 5 });
       // 입력 + 캐시 합이 창구 상한을 넘으면 상한으로(시험관리 13R)
       expect((await call({ input_tokens: 3_000_000, cache_read_input_tokens: 3_000_000, output_tokens: 5 })).usage)
         .toMatchObject({ inputTokens: 5_000_000, cachedInputTokens: 3_000_000 });

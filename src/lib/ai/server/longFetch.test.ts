@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { failedBeforeSend } from './callTypes';
 import { longFetch } from './longFetch';
 
@@ -77,6 +77,11 @@ describe('longFetch', () => {
     });
     // 머리의 상태를 실어 거절한다 — 200 이면 부르는 쪽이 청구된 것으로 센다
     await expect(longFetch(url, { method: 'POST', body: '{}' })).rejects.toMatchObject({ name: 'BodyInterruptedError', status: 200 });
+    // 끊긴 본문에도 취소 리스너를 걷는다 — 남으면 끝난 요청·버퍼를 시한까지 붙잡는다(코덱스 14R)
+    const ctrl = new AbortController();
+    const removed = vi.spyOn(ctrl.signal, 'removeEventListener');
+    await expect(longFetch(url, { method: 'POST', body: '{}', signal: ctrl.signal })).rejects.toMatchObject({ name: 'BodyInterruptedError' });
+    expect(removed).toHaveBeenCalledWith('abort', expect.any(Function));
   });
 
   it('머리를 받은 뒤 취소되면 AbortError 이름에 상태를 싣는다', async () => {
@@ -109,6 +114,8 @@ describe('longFetch', () => {
     expect(failedBeforeSend(many([{ code: 'ETIMEDOUT', syscall: 'connect' }, { code: 'ECONNREFUSED' }]))).toBe(true);
     expect(failedBeforeSend(many([{ code: 'ECONNREFUSED' }, { code: 'ECONNRESET' }]))).toBe(false);
     expect(failedBeforeSend(many([]))).toBe(false);
+    // 바깥 코드가 첫 하위 오류의 복사여도 하위 오류를 먼저 본다(관리자센터 24R)
+    expect(failedBeforeSend({ name: 'AggregateError', code: 'ECONNREFUSED', errors: [{ code: 'ECONNREFUSED' }, { code: 'ECONNRESET' }] })).toBe(false);
   });
 
   it('Response 가 받지 않는 응답(본문 붙은 205)이면 상태를 실어 거절한다 — 약속 밖으로 던지지 않는다(코덱스 13R)', async () => {

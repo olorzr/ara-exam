@@ -18,7 +18,7 @@ vi.mock('./save', () => ({
   updateBundle: (id: unknown, patch: unknown) => updateBundle(id, patch),
 }));
 
-const { runBundle } = await import('./run');
+const { runBundle, STOPPED_WORDS_WARNING } = await import('./run');
 
 const bundle = { id: 'b1', name: '1과', pages: [1, 2, 3], page_paths: [], register_words: true } as unknown as PrintBundle;
 const doc = { pdf: {} } as unknown as OpenPdf;
@@ -39,12 +39,16 @@ describe('runBundle — 읽다가 멈춘 묶음(코덱스 4R)', () => {
       html: '<p>가</p>', meta: { pages: [1, 2, 3], warnings: ['남은 쪽을 못 읽었어요'] },
       fatal: new AiError('usage_limit_exceeded'),
     });
-    const result = await runBundle(bundle, doc, env);
+    const onWarnings = vi.fn();
+    const result = await runBundle(bundle, doc, { ...env, onWarnings });
     expect(result.sheetId).toBe('sheet-1');
     expect(result.readFatal?.code).toBe('usage_limit_exceeded');
     expect(registerBundleWords).not.toHaveBeenCalled();
     // 건너뛴 단어 등록도 알린다 — 알림이 단어 등록 안내를 내도록(코덱스 13R)
     expect(result.otherWarned).toBe(true);
+    // 다시 등록해도 읽힌 쪽 단어만 들어간다고 정직하게 알린다 — 고친 시험지는 단어 등록에 안 쓰인다(코덱스 14R)
+    expect(onWarnings.mock.calls.flat(2)).toContain(STOPPED_WORDS_WARNING);
+    expect(STOPPED_WORDS_WARNING).toContain('읽힌 쪽의 단어만');
   });
 
   it('읽기 경고와 단어 경고가 함께 붙으면 둘 다 따로 알린다(코덱스 12R)', async () => {

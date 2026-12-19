@@ -12,6 +12,9 @@ import { readBundle } from './read-bundle';
 import type { PrintRunEnv } from './run-env';
 import { createSheetForBundle, ensureSchoolMaterial, updateBundle } from './save';
 
+/** 읽기가 멈춰 단어 등록을 건너뛴 프린트의 경고 — 다시 등록해도 읽힌 쪽 단어만 들어간다(목록 등록은 읽어 둔 원문을 쓴다) */
+export const STOPPED_WORDS_WARNING = '읽기가 멈춰 단어 등록은 하지 않았어요 — 목록에서 단어 등록을 누르면 읽힌 쪽의 단어만 들어가요. 빠진 쪽 단어까지 넣으려면 프린트를 다시 올려 읽어 주세요.';
+
 /**
  * 묶음(= 프린트 한 장) 하나를 읽어 시험지로 만든다 (브라우저 전용).
  *
@@ -145,7 +148,8 @@ export async function runBundle(
     : null;
   // 단어 등록을 켰는데 읽기가 멈춰 건너뛰었으면 말한다 — 안 그러면 알림이 빠진 쪽만 안내한다(코덱스 13R)
   if (bundle.register_words && readFatal) {
-    noteOther(['읽기가 멈춰 단어 등록은 하지 않았어요 — 빠진 쪽을 확인한 뒤 목록에서 단어 등록을 눌러 주세요.']);
+    // 목록의 단어 등록은 읽어 둔 원문(ocr_html)만 쓴다 — 시험지를 고쳐도 빠진 쪽 단어는 안 들어간다(코덱스 14R)
+    noteOther([STOPPED_WORDS_WARNING]);
   }
 
   return {
