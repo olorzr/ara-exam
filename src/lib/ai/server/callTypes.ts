@@ -114,6 +114,8 @@ export function answeredModelOf(value: unknown, requested: string): string | und
 export interface ReportedTokens {
   input: number | null;
   cached: number;
+  /** 입력 합계가 빠져도 이미 적힌 입력 몫(캐시 읽기 + 클로드 캐시 만들기) — 입력 어림의 하한(관리자센터 18R) */
+  knownInput: number;
   output: number | null;
 }
 
@@ -132,8 +134,14 @@ export function tokenCount(v: unknown): number | null {
  * @returns 사용량, 하나라도 빠졌으면 null
  */
 export function fullUsage(t: ReportedTokens | null): TokenUsage | null {
-  if (!t || t.input === null || t.output === null) return null;
-  return { inputTokens: t.input, cachedInputTokens: t.cached, outputTokens: t.output };
+  const input = inputOf(t);
+  if (!t || input === null || t.output === null) return null;
+  return { inputTokens: input, cachedInputTokens: t.cached, outputTokens: t.output };
+}
+
+/** 입력 합계 — 이미 적힌 캐시 몫보다 작으면 모순이라 빠진 것으로 본다(창구가 400 으로 통째 버리지 않게, 관리자센터 19R) */
+function inputOf(t: ReportedTokens | null): number | null {
+  return t && t.input !== null && t.input >= t.knownInput ? t.input : null;
 }
 
 /**
@@ -145,8 +153,31 @@ export function fullUsage(t: ReportedTokens | null): TokenUsage | null {
 export function fillUsage(t: ReportedTokens | null, estimate: TokenUsage): TokenUsage {
   return {
     // 입력 합계만 빠졌어도 적힌 캐시 수는 지키고, 어림한 입력이 그보다 작지 않게(코덱스 관리자센터 17R)
-    inputTokens: t?.input ?? Math.max(estimate.inputTokens, t?.cached ?? 0),
+    inputTokens: inputOf(t) ?? Math.max(estimate.inputTokens, t?.knownInput ?? 0),
     cachedInputTokens: t?.cached ?? 0,
     outputTokens: t?.output ?? estimate.outputTokens,
   };
+}
+
+/** 연결도 못 맺었다고 확실한 오류 코드 — 요청이 회사에 닿지 않았다(DNS·연결 거절·연결 시한·인증서) */
+const PRE_SEND_CODES = new Set([
+  'ENOTFOUND', 'EAI_AGAIN', 'EAI_FAIL', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'EHOSTDOWN', 'ENETDOWN',
+  'UND_ERR_CONNECT_TIMEOUT', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'SELF_SIGNED_CERT_IN_CHAIN',
+]);
+
+/**
+ * 요청을 보내기 전에 실패했다고 확실한가 — 오류와 그 원인 사슬(`cause`)의 코드로 본다. 확실하면 세지 않고,
+ * 모르면(연결 뒤 끊김 등) 오래 걸린 호출만 회사가 받아 청구했다고 보고 어림한다(코덱스 시험관리 10R).
+ * @param error - 던져진 오류
+ * @returns 보내기 전 실패면 true
+ */
+export function failedBeforeSend(error: unknown): boolean {
+  let at: unknown = error;
+  for (let depth = 0; depth < 5 && isRecord(at); depth++) {
+    if (at.name === 'RequestNotSentError') return true;
+    const code = typeof at.code === 'string' ? at.code : '';
+    if (PRE_SEND_CODES.has(code) || code.startsWith('ERR_TLS_') || code.startsWith('CERT_')) return true;
+    at = at.cause;
+  }
+  return false;
 }

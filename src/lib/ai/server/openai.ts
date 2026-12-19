@@ -12,7 +12,7 @@
 import type { AiErrorCode } from '../types';
 import { BodyInterruptedError, longFetch } from './longFetch';
 import {
-  answeredModelOf, fillUsage, fullUsage, tokenCount, type ReportedTokens,
+  answeredModelOf, failedBeforeSend, fillUsage, fullUsage, tokenCount, type ReportedTokens,
   CANCEL_GRACE_MS, estimateAbandonedUsage, isRecord, nonNeg,
   type AiCallRequest, type AiCallResult, type TokenUsage,
 } from './callTypes';
@@ -129,7 +129,8 @@ export async function callOpenAi(req: AiCallRequest): Promise<AiCallResult> {
     console.error('[ai/openai] 요청 실패', error instanceof Error ? error.name : '');
     // 머리 없이 끊겼는데 보낸 지 오래면 OpenAI 가 받아 만들고 청구했을 수 있다 — 시한과 같게 어림으로 센다.
     // 금방 실패했으면(연결·DNS) 받지도 않았다(취소 유예와 같은 기준, 코덱스 9R)
-    if (status === null && elapsed >= CANCEL_GRACE_MS) return abandoned('provider_unavailable', req, elapsed);
+    // 연결도 못 맺은 것이 확실하면(DNS·연결 거절·연결 시한) 오래 걸렸어도 세지 않는다(코덱스 10R)
+    if (status === null && !failedBeforeSend(error) && elapsed >= CANCEL_GRACE_MS) return abandoned('provider_unavailable', req, elapsed);
     return { ok: false, code: 'provider_unavailable', model, usage: null };
   }
 }
@@ -218,5 +219,6 @@ function readTokens(json: unknown): ReportedTokens | null {
   if (!isRecord(json) || !isRecord(json.usage)) return null;
   const u = json.usage;
   const details = isRecord(u.input_tokens_details) ? u.input_tokens_details : {};
-  return { input: tokenCount(u.input_tokens), cached: nonNeg(details.cached_tokens), output: tokenCount(u.output_tokens) };
+  const cached = nonNeg(details.cached_tokens);
+  return { input: tokenCount(u.input_tokens), cached, knownInput: cached, output: tokenCount(u.output_tokens) };
 }

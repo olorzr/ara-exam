@@ -31,6 +31,17 @@ export class BodyInterruptedError extends Error {
   }
 }
 
+/**
+ * 연결(https 면 TLS 까지)을 맺기 전에 실패했다 — 요청이 회사에 닿지 않았다. 원래 오류는 `cause` 에.
+ * 이름으로 가른다(`failedBeforeSend`) — 연결 뒤의 끊김은 회사가 받아 청구했을 수 있다.
+ */
+export class RequestNotSentError extends Error {
+  constructor(cause?: Error) {
+    super('요청을 보내기 전에 실패했다', { cause });
+    this.name = 'RequestNotSentError';
+  }
+}
+
 function toResponse(res: IncomingMessage, body: Buffer): Response {
   const headers = new Headers();
   for (const [name, value] of Object.entries(res.headers)) {
@@ -59,10 +70,13 @@ export function longFetch(input: string | URL | Request, init: LongInit = {}): P
     }
     // 머리를 받았으면 그 상태 — 그 뒤의 끊김은 무엇이든 상태를 실어 거절한다
     let headerStatus: number | null = null;
+    // 연결을 맺었는가(https 면 TLS 까지) — 못 맺고 실패했으면 요청이 닿지 않았다(코덱스 10R)
+    let connected = false;
     const cut = (error?: Error): Error => {
       const aborted = Boolean(signal?.aborted);
       if (headerStatus !== null) return new BodyInterruptedError(headerStatus, aborted);
-      return aborted ? abortError() : error ?? new Error('요청이 끊겼다');
+      if (aborted) return abortError();
+      return connected ? error ?? new Error('요청이 끊겼다') : new RequestNotSentError(error);
     };
     const req = send(url, { method: init.method ?? 'GET', headers: init.headers }, res => {
       headerStatus = res.statusCode ?? 0;
@@ -88,6 +102,12 @@ export function longFetch(input: string | URL | Request, init: LongInit = {}): P
         if (!res.complete) reject(cut());
       });
       res.on('error', () => reject(cut()));
+    });
+    req.on('socket', socket => {
+      const mark = (): void => { connected = true; };
+      // 다시 쓰는(keep-alive) 연결은 이미 맺어져 있다
+      if (!socket.connecting) mark();
+      else socket.once(url.protocol === 'https:' ? 'secureConnect' : 'connect', mark);
     });
     function onAbort(): void {
       req.destroy(abortError());

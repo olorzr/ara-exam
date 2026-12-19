@@ -83,6 +83,18 @@ describe('longFetch', () => {
     await expect(pending).rejects.toMatchObject({ name: 'AbortError', status: 200 });
   });
 
+  it('연결도 못 맺었으면 RequestNotSentError, 머리 전에 연결이 끊기면 그냥 오류(코덱스 10R)', async () => {
+    // 듣지 않는 자리 — 연결 거절
+    const closed = await serve(() => undefined);
+    server!.close();
+    await expect(longFetch(closed, { method: 'POST', body: '{}' })).rejects.toMatchObject({ name: 'RequestNotSentError' });
+    // 연결은 맺고 요청을 받은 뒤 머리 없이 끊는다
+    const url = await serve(req => { req.socket.destroy(); });
+    const error = await longFetch(url, { method: 'POST', body: '{}' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).name).not.toBe('RequestNotSentError');
+  });
+
   it('빈 본문(204)도 Response 로 만든다', async () => {
     const url = await serve((_req, res) => { res.writeHead(204); res.end(); });
     const res = await longFetch(url, { method: 'POST', body: '{}' });

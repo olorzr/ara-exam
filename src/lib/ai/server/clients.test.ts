@@ -38,6 +38,10 @@ describe('지피티 응답 읽기', () => {
     const fetchImpl = (async () => new Response(JSON.stringify(body), { status: 200 })) as unknown as typeof fetch;
     const r = await callOpenAi({ ...REQ, fetchImpl });
     expect(r.usage).toEqual({ inputTokens: 9_000, cachedInputTokens: 9_000, outputTokens: 20 });
+    // 입력 합계가 캐시 수보다 작으면 모순 — 빠진 것으로 보고 하한으로 채운다(창구가 통째 버리지 않게, 관리자센터 19R)
+    const bad = { ...body, usage: { input_tokens: 0, output_tokens: 7, input_tokens_details: { cached_tokens: 500 } } };
+    const r2 = await callOpenAi({ ...REQ, fetchImpl: (async () => new Response(JSON.stringify(bad), { status: 200 })) as unknown as typeof fetch });
+    expect(r2.usage).toEqual({ inputTokens: 500, cachedInputTokens: 500, outputTokens: 7 });
   });
 
   it('머리 없이 끊겨도 보낸 지 오래면 어림으로 센다 — 금방 실패면 세지 않는다(코덱스 9R)', async () => {
@@ -49,6 +53,9 @@ describe('지피티 응답 읽기', () => {
       expect(slow).toMatchObject({ ok: false, code: 'provider_unavailable' });
       expect(slow.usage?.outputTokens).toBeGreaterThan(0);
       expect(await callOpenAi({ ...REQ, fetchImpl: drop(0) })).toMatchObject({ code: 'provider_unavailable', usage: null });
+      // 연결도 못 맺은 것이 확실하면(DNS 등) 오래 걸렸어도 세지 않는다(코덱스 10R)
+      const dns = (async () => { vi.setSystemTime(Date.now() + 30_000); throw new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } }); }) as unknown as typeof fetch;
+      expect(await callOpenAi({ ...REQ, fetchImpl: dns })).toMatchObject({ code: 'provider_unavailable', usage: null });
     } finally {
       vi.useRealTimers();
     }

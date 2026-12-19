@@ -175,7 +175,19 @@ function announce(result: PrintScanRunResult): void {
   // 만들어지긴 했으나 빠진 데가 있는 것 — 성공으로 뭉뚱그리면 그대로 인쇄된다
   if (result.warned > 0) parts.push(`${result.warned}장은 확인 필요`);
   if (result.words > 0) parts.push(`단어 ${result.words}개 등록`);
-  toast.warning(`${parts.join(' · ')}${stopReason(result.stopped)} — 목록에서 다시 읽을 수 있어요.`);
+  toast.warning(`${parts.join(' · ')}${stopReason(result.stopped)} — ${nextStep(result)}`);
+}
+
+/**
+ * 다음에 할 일. '확인 필요'(시험지는 만들어졌고 빠진 쪽이 있다)는 목록에 '시험지 열기' 만 있어
+ * 다시 읽을 수 없다 — 시험지를 열어 확인하라고 한다(코덱스 10R).
+ */
+function nextStep(result: PrintScanRunResult): string {
+  const retry = result.failed > 0 || result.pending > 0;
+  const check = result.warned > 0;
+  if (retry && check) return '실패·시작 전 프린트는 목록에서 다시 읽고, 확인 필요 프린트는 시험지를 열어 빠진 쪽을 확인해 주세요.';
+  if (check) return '확인 필요 프린트는 시험지를 열어 빠진 쪽을 확인해 주세요.';
+  return '목록에서 다시 읽을 수 있어요.';
 }
 
 /** 멈춘 까닭 한 줄(취소는 사람이 한 일이라 덧붙이지 않는다) */

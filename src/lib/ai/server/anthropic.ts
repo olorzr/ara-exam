@@ -15,7 +15,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { AiErrorCode } from '../types';
 import {
-  answeredModelOf, CANCEL_GRACE_MS, estimateAbandonedUsage, fillUsage, fullUsage, isRecord, nonNeg, tokenCount,
+  answeredModelOf, CANCEL_GRACE_MS, estimateAbandonedUsage, failedBeforeSend, fillUsage, fullUsage, isRecord, nonNeg, tokenCount,
   type ReportedTokens,
   type AiCallRequest, type AiCallResult, type TokenUsage,
 } from './callTypes';
@@ -159,7 +159,7 @@ export async function callClaude(req: AiCallRequest): Promise<AiCallResult> {
     console.error('[ai/claude] 요청 실패', error instanceof Error ? error.name : '');
     // 머리 없이 끊겼는데 보낸 지 오래면 클로드가 받아 만들고 청구했을 수 있다 — 시한과 같게 어림(지피티와 같다, 코덱스 9R)
     const elapsed = Date.now() - startedAt;
-    if (elapsed >= CANCEL_GRACE_MS) return abandoned('provider_unavailable', req, elapsed);
+    if (!failedBeforeSend(error) && elapsed >= CANCEL_GRACE_MS) return abandoned('provider_unavailable', req, elapsed);
     return { ok: false, code: 'provider_unavailable', model, usage: null };
   }
 }
@@ -251,9 +251,11 @@ function readTokens(json: unknown): ReportedTokens | null {
   const u = json.usage;
   const input = tokenCount(u.input_tokens);
   const cacheRead = nonNeg(u.cache_read_input_tokens);
+  const knownInput = nonNeg(u.cache_creation_input_tokens) + cacheRead;
   return {
-    input: input === null ? null : input + nonNeg(u.cache_creation_input_tokens) + cacheRead,
+    input: input === null ? null : input + knownInput,
     cached: cacheRead,
+    knownInput,
     output: tokenCount(u.output_tokens),
   };
 }
