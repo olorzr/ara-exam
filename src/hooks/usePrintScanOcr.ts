@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { aiErrorMessage } from '@/lib/ai/errors';
 import { isAiError } from '@/lib/ai/types';
 import { signProblemFile } from '@/lib/problem-bank/storage';
-import type { PrintRunProgress } from '@/lib/print-scan/run';
+import { STOPPED_WORDS_WARNING, type PrintRunProgress } from '@/lib/print-scan/run';
 import {
   rerunBundle as rerunBundleOnce, runPrintScan,
   type PrintScanRunInput, type PrintScanRunResult,
@@ -128,7 +128,12 @@ export function usePrintScanOcr() {
       const words = result.wordsRegistered > 0 ? ` · 단어 ${result.wordsRegistered}개 등록` : '';
       // 한도·권한 등으로 읽다가 멈췄으면 그 까닭을 함께 알린다 — 남은 쪽은 비어 있다
       if (result.readFatal) {
-        toast.warning(`"${bundle.name}" 시험지를 읽힌 쪽까지만 만들었어요 — ${aiErrorMessage(result.readFatal.code)}`);
+        // 단어 등록을 건너뛰었으면 그것도 알림에 남긴다 — 진행 카드는 끝나면 사라진다(코덱스 21R)
+        const wordsSkipped = warn.collected.some((w) => w.endsWith(STOPPED_WORDS_WARNING));
+        toast.warning(
+          `"${bundle.name}" 시험지를 읽힌 쪽까지만 만들었어요 — ${aiErrorMessage(result.readFatal.code)}`,
+          wordsSkipped ? { description: STOPPED_WORDS_WARNING } : undefined,
+        );
         return true;
       }
       // 다 읽은 것과 '읽히긴 했는데 모자란 것' 을 같은 말로 알리지 않는다
