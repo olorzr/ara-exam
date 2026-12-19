@@ -186,8 +186,8 @@ function nextStep(result: PrintScanRunResult): string {
   const steps: string[] = [];
   if (result.failed > 0 || result.pending > 0) steps.push('실패·시작 전 프린트는 목록에서 다시 읽어 주세요.');
   if (result.readWarned > 0) steps.push('빠진 쪽이 있는 프린트는 시험지를 열어 확인해 주세요.');
-  if (result.warned > result.readWarned) {
-    steps.push('나머지 확인 필요 프린트는 알림을 보고, 단어 등록이 덜 됐으면 한도가 풀린 뒤 목록에서 단어 등록을 다시 눌러 주세요.');
+  if (result.otherWarned > 0) {
+    steps.push('단어·분류 경고가 난 프린트는 알림을 보고, 단어 등록이 덜 됐으면 한도가 풀린 뒤 목록에서 단어 등록을 다시 눌러 주세요.');
   }
   return steps.length > 0 ? steps.join(' ') : '목록에서 다시 읽을 수 있어요.';
 }

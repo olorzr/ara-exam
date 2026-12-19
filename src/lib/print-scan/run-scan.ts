@@ -39,6 +39,8 @@ export interface PrintScanRunResult {
   warned: number;
   /** 그중 **읽기 경고(빠진 쪽 등)** 가 붙은 묶음 수 — 나머지는 단어·분류 경고뿐이다(다음에 할 일이 달라 가른다, 코덱스 11R) */
   readWarned: number;
+  /** 단어·분류 경고가 붙은 묶음 수 — 읽기 경고와 겹쳐도 따로 센다(코덱스 12R) */
+  otherWarned: number;
   /** 이 스캔에서 등록된 단어 수 합계 */
   words: number;
   /**
@@ -53,7 +55,7 @@ type ReadCounts = Omit<PrintScanRunResult, 'scanId'>;
 
 /** 묶음을 하나도 시작하지 못하고 멈췄을 때 */
 function nothingStarted(count: number, stopped: unknown): ReadCounts {
-  return { ok: 0, failed: 0, pending: count, warned: 0, readWarned: 0, words: 0, stopped };
+  return { ok: 0, failed: 0, pending: count, warned: 0, readWarned: 0, otherWarned: 0, words: 0, stopped };
 }
 
 /** 저장까지 마친 묶음 행 */
@@ -178,6 +180,7 @@ async function readBundlesInOrder(
   let failed = 0;
   let warned = 0;
   let readWarned = 0;
+  let otherWarned = 0;
   let words = 0;
 
   for (const [index, row] of rows.entries()) {
@@ -207,6 +210,7 @@ async function readBundlesInOrder(
       words += result.wordsRegistered;
       if (sawWarnings) warned += 1;
       if (result.readWarned) readWarned += 1;
+      if (result.otherWarned) otherWarned += 1;
       // 읽기 도중이나 단어 등록이 한도·권한·취소로 끝났으면 **다음 묶음도 같은 이유로 죽는다.**
       // 시험지는 이미 만들어졌으니 실패로 세지 않고, 남은 묶음만 '대기' 로 남긴다
       if (result.readFatal || result.wordsFatal) {
@@ -224,7 +228,7 @@ async function readBundlesInOrder(
     }
   }
 
-  return { ok, failed, pending: rows.length - ok - failed, warned, readWarned, words, stopped };
+  return { ok, failed, pending: rows.length - ok - failed, warned, readWarned, otherWarned, words, stopped };
 }
 
 /**

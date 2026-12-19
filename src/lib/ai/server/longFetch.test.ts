@@ -100,6 +100,10 @@ describe('longFetch', () => {
     const error = await longFetch(url, { method: 'POST', body: '{}' }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).name).not.toBe('RequestNotSentError');
+    // 연결 뒤 오류는 원인 코드와 상관없이 '보냈을 수 있음'(코덱스 12R)
+    expect(failedBeforeSend(error)).toBe(false);
+    expect(failedBeforeSend(Object.assign(new Error('x', { cause: { code: 'CERT_HAS_EXPIRED' } }), { requestMaybeSent: true }))).toBe(false);
+    expect(failedBeforeSend(new Error('x', { cause: { code: 'CERT_HAS_EXPIRED' } }))).toBe(true);
   });
 
   it('빈 본문(204)도 Response 로 만든다', async () => {

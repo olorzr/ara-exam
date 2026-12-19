@@ -41,6 +41,8 @@ export interface PrintBundleRunResult {
   wordsFatal: AiError | null;
   /** 읽기 경고(빠진 쪽 등)가 붙었는가 — 단어·분류 경고와 가르려고(다음에 할 일이 다르다, 코덱스 11R) */
   readWarned: boolean;
+  /** 단어·분류 경고가 붙었는가 — 읽기 경고와 **따로** 센다(둘 다 붙은 프린트도 두 안내를 다 받게, 코덱스 12R) */
+  otherWarned: boolean;
   /**
    * 읽기가 **멈춰야 하는 오류**(취소·한도·크레딧 소진·권한)로 남은 쪽을 못 보낸 채 끝났는가.
    * 읽힌 쪽으로 시험지는 만들어졌고 '확인 필요' 경고가 붙는다 — 호출자는 이어 읽기를 멈춘다.
@@ -76,6 +78,12 @@ export async function runBundle(
   let readFatal: AiError | null = null;
   // 읽기 경고(빠진 쪽 등) — 시험지는 저장됐는데 뒤 기록만 실패해도 실패 경고에 남긴다(코덱스 9R)
   let readWarnings: string[] = [];
+  // 단어·분류 경고 — 다음 할 일이 읽기 경고와 달라 따로 든다(코덱스 12R)
+  let otherWarned = false;
+  const noteOther = (warnings: string[]): void => {
+    otherWarned = true;
+    env.onWarnings?.(warnings);
+  };
   try {
     // 읽기 전에 종이를 바로 세운다. 스캔 전체를 한 번에 확인한 값이 있으면 그것을 쓴다.
     const orientation = env.orientation ?? await probePageOrientation(doc, bundle.pages, {
@@ -95,7 +103,7 @@ export async function runBundle(
     sheetId = await createSheetForBundle(bundle, html);
     // 카테고리 트리에도 올려 둔다(실패해도 시험지는 멀쩡하다).
     // 못 올렸으면 **말한다** — 시험지는 멀쩡한데 트리에서만 안 보이는 것이 가장 찾기 어렵다
-    await ensureSchoolMaterial(bundle, (warning) => env.onWarnings?.([warning]));
+    await ensureSchoolMaterial(bundle, (warning) => noteOther([warning]));
 
     await updateBundle(bundle.id, {
       status: '읽기완료',
@@ -133,7 +141,7 @@ export async function runBundle(
   //    (`registerBundleWords` 는 던지지 않고 영수증·경고로만 말한다.)
   //    읽기가 한도·권한·취소로 멈췄으면 단어 등록도 같은 이유로 죽는다 — 부르지 않는다
   const words = bundle.register_words && !readFatal
-    ? await registerWordsForBundle(bundle, html, env)
+    ? await registerWordsForBundle(bundle, html, { ...env, onWarnings: noteOther })
     : null;
 
   return {
@@ -141,6 +149,7 @@ export async function runBundle(
     wordsRegistered: words?.meta.registered ?? 0,
     wordsFatal: words?.fatal ?? null,
     readWarned: readWarnings.length > 0,
+    otherWarned,
     readFatal,
   };
 }

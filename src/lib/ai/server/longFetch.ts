@@ -55,6 +55,14 @@ function toResponse(res: IncomingMessage, body: Buffer): Response {
 }
 
 /**
+ * 연결을 맺은 뒤의 오류 — 회사가 받아 청구했을 수 있다. 원인 코드가 무엇이든(TLS 레코드 오류 등)
+ * `failedBeforeSend` 가 '보내기 전' 으로 읽지 않게 표시한다(연결 상태가 코드보다 앞선다, 코덱스 12R)
+ */
+function markMaybeSent(error: Error): Error {
+  return Object.assign(error, { requestMaybeSent: true });
+}
+
+/**
  * fetch 처럼 부르는 POST. 본문을 다 읽은 뒤 Response 를 돌려준다.
  * @param input - 주소(http·https)
  * @param init - method·headers·body(문자열)·signal
@@ -77,7 +85,7 @@ export function longFetch(input: string | URL | Request, init: LongInit = {}): P
       const aborted = Boolean(signal?.aborted);
       if (headerStatus !== null) return new BodyInterruptedError(headerStatus, aborted);
       if (aborted) return connected ? abortError() : abortError(new RequestNotSentError(error));
-      return connected ? error ?? new Error('요청이 끊겼다') : new RequestNotSentError(error);
+      return connected ? markMaybeSent(error ?? new Error('요청이 끊겼다')) : new RequestNotSentError(error);
     };
     const req = send(url, { method: init.method ?? 'GET', headers: init.headers }, res => {
       headerStatus = res.statusCode ?? 0;

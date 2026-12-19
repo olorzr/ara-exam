@@ -189,6 +189,8 @@ export function failedBeforeSend(error: unknown): boolean {
   let at: unknown = error;
   for (let depth = 0; depth < 5 && isRecord(at); depth++) {
     if (at.name === 'RequestNotSentError') return true;
+    // 연결을 맺은 뒤의 오류라고 아는 쪽(longFetch)이 표시했으면 코드와 상관없이 보냈을 수 있다(코덱스 12R)
+    if (at.requestMaybeSent === true) return false;
     const code = typeof at.code === 'string' ? at.code : '';
     if (PRE_SEND_CODES.has(code) || PRE_SEND_PREFIXES.some(prefix => code.startsWith(prefix))) return true;
     at = at.cause;

@@ -45,6 +45,17 @@ describe('runBundle — 읽다가 멈춘 묶음(코덱스 4R)', () => {
     expect(registerBundleWords).not.toHaveBeenCalled();
   });
 
+  it('읽기 경고와 단어 경고가 함께 붙으면 둘 다 따로 알린다(코덱스 12R)', async () => {
+    readBundle.mockResolvedValue({ html: '<p>가</p>', meta: { pages: [1, 2, 3], warnings: ['화질을 낮춰 읽었어요'] }, fatal: null });
+    registerBundleWords.mockImplementation(async (args: { onWarnings: (w: string[]) => void }) => {
+      args.onWarnings(['단어 등록이 한도로 멈췄어요']);
+      return { meta: { registered: 0 }, fatal: new AiError('usage_limit_exceeded') };
+    });
+    const result = await runBundle(bundle, doc, env);
+    expect(result).toMatchObject({ readWarned: true, otherWarned: true });
+    expect(result.wordsFatal?.code).toBe('usage_limit_exceeded');
+  });
+
   it('다 읽었으면 readFatal 은 null', async () => {
     readBundle.mockResolvedValue({ html: '<p>가</p>', meta: { pages: [1, 2, 3] }, fatal: null });
     registerBundleWords.mockResolvedValue({ meta: { registered: 2 }, fatal: null });
