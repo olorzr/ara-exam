@@ -42,6 +42,13 @@ describe('requestDraft', () => {
     await expect(requestDraft({ task: 'print_ocr', prompt: 'p' })).rejects.toMatchObject({ code: 'timeout' });
   });
 
+  it('본문을 읽다 시한이 지나면 provider_unavailable 이 아니라 timeout', async () => {
+    const spy = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort());
+    authFetch.mockResolvedValue({ ok: true, status: 200, json: async () => { throw new DOMException('aborted', 'AbortError'); } });
+    await expect(requestDraft({ task: 'print_ocr', prompt: 'p' })).rejects.toMatchObject({ code: 'timeout' });
+    spy.mockRestore();
+  });
+
   it('이미 취소됐으면 보내지 않는다', async () => {
     const c = new AbortController();
     c.abort();

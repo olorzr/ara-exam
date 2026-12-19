@@ -10,7 +10,7 @@
 //   · 실패해도 OpenAI 가 토큰을 썼으면(usage) 돌려준다 — 한도 계산에 넣어야 한다.
 
 import type { AiErrorCode } from '../types';
-import { longFetch } from './longFetch';
+import { BodyInterruptedError, longFetch } from './longFetch';
 import {
   CANCEL_GRACE_MS, estimateAbandonedUsage, isRecord, nonNeg,
   type AiCallRequest, type AiCallResult, type TokenUsage,
@@ -106,6 +106,10 @@ export async function callOpenAi(req: AiCallRequest): Promise<AiCallResult> {
       return abandoned('cancelled', req, elapsed);
     }
     if (timeout.aborted) return abandoned('timeout', req, Date.now() - startedAt);
+    // 200 머리 뒤 본문이 끊겼으면 OpenAI 는 다 만들고 청구했다 — 본문을 못 읽은 200 과 같이 어림으로 센다
+    if (error instanceof BodyInterruptedError && error.status >= 200 && error.status < 300) {
+      return { ok: false, code: 'invalid_output', model, usage: estimateAbandonedUsage(req, Date.now() - startedAt) };
+    }
     console.error('[ai/openai] 요청 실패', error instanceof Error ? error.name : '');
     return { ok: false, code: 'provider_unavailable', model, usage: null };
   }
@@ -172,7 +176,26 @@ export function readResponse(json: unknown, model: string): AiCallResult {
     }
   }
   if (!text.trim()) return fail('invalid_output');
-  return { ok: true, text, model, usage: usage ?? { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 } };
+  const answeredModel = answeredModelOf(json.model, model);
+  return {
+    ok: true, text, model, ...(answeredModel ? { answeredModel } : {}),
+    usage: usage ?? { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 },
+  };
+}
+
+/** 관리자센터 창구의 모델 이름 규칙(MODEL_RE) — 어긋나면 기록이 400 으로 거절된다 */
+const MODEL_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
+
+/**
+ * 응답의 모델이 부른 모델과 다르면 그 이름(단가를 답한 모델로도 세게). 스냅샷 이름(gpt-…-2026-…)이 와도
+ * 관리자센터는 모르는 모델을 가장 비싸게 세니 덜 세는 일은 없다.
+ * @param value - 응답 json.model
+ * @param requested - 부른 모델
+ * @returns 다른 모델 이름 또는 undefined
+ */
+function answeredModelOf(value: unknown, requested: string): string | undefined {
+  if (typeof value !== 'string' || value === requested || !MODEL_NAME_RE.test(value)) return undefined;
+  return value;
 }
 
 function readUsage(json: unknown): TokenUsage | null {

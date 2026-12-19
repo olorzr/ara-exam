@@ -3,7 +3,7 @@
 // 전에는 브라우저가 선생님 PC 의 코덱스 브릿지(ws://127.0.0.1)에 직접 물었다. 이제 선생님은 아무것도
 // 설치하지 않고, 이 서버가 작업표(TASK_RUN)대로 부른다. 한도·기록은 관리자센터 사용량 창구가 맡는다.
 //
-// 차례: 로그인 → 기능 게이트 → 본문 검사 → 한도 확인(실패 = 막음) → 호출 → 기록(응답 뒤) → `{ raw, model }`.
+// 차례: 로그인 → 기능 게이트 → 본문 검사 → 한도 확인(실패 = 막음) → 호출 → 기록(응답 앞, after 에도 걸어 둠) → `{ raw, model }`.
 // upstream 원문은 내보내지 않는다 — 실패는 `{ error: 코드, message? }` 뿐(message 는 한도 안내만).
 
 import { NextRequest, NextResponse, after } from 'next/server';
@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
   if (!allowed.ok) return fail(allowed.code, allowed.message);
 
   const call = run.provider === 'claude' ? callClaude : callOpenAi;
-  const result: AiCallResult = await call({
+  const callPromise: Promise<AiCallResult> = call({
     model: run.model,
     prompt: req.prompt,
     schemaName: req.task,
@@ -78,16 +78,21 @@ export async function POST(request: NextRequest) {
     timeoutMs: aiTaskTimeoutMs(req.task, req.images.length),
     signal: request.signal,
   });
-
-  // 쓴 토큰은 성공·실패와 상관없이 센다 — 응답을 늦추지 않게 응답 뒤에
-  if (result.usage) {
-    const usage = result.usage;
-    after(() => recordUsage({
+  // 쓴 토큰은 성공·실패와 상관없이 센다. 기록 약속은 호출을 기다리기 **전에** 만들고 after() 에 건다 —
+  // 브라우저가 취소해 응답이 끊겨도 기록이 등록돼 있다. 그리고 응답 **앞에서** 기록을 기다린다 —
+  // 프린트 읽기처럼 응답을 받자마자 다음 묶음을 부르면, 기록이 늦어 다음 check 가 한도를 못 본다(코덱스 리뷰).
+  const recorded = callPromise.then(async result => {
+    if (!result.usage) return;
+    await recordUsage({
       userId, provider: run.provider, feature: usageFeatureOf(req.task), model: result.model,
-      answeredModel: result.answeredModel, usage, status: result.ok ? 'completed' : 'failed',
+      answeredModel: result.answeredModel, usage: result.usage, status: result.ok ? 'completed' : 'failed',
       counted: allowed.counted,
-    }).then(() => undefined));
-  }
+    });
+  }).catch(() => undefined);
+  after(() => recorded);
+
+  const result = await callPromise;
+  await recorded;
 
   if (!result.ok) return fail(result.code);
   return NextResponse.json({ raw: result.text, model: result.answeredModel ?? result.model });

@@ -49,6 +49,8 @@ export async function requestDraftWithModel(opts: DraftOptions): Promise<DraftRe
   }
   const json: unknown = await res.json().catch(() => null);
   if (opts.signal?.aborted) throw new AiError('cancelled');
+  // 본문을 읽다 시한이 지났으면 json 이 null 이다 — 서버 오류(provider_unavailable)로 읽지 않는다
+  if (json === null && timeout.aborted) throw new AiError('timeout');
   const body = json && typeof json === 'object' && !Array.isArray(json) ? json as Record<string, unknown> : {};
   if (res.ok && typeof body.raw === 'string') {
     return { raw: body.raw, model: typeof body.model === 'string' ? body.model : '' };

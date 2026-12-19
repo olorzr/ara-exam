@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { claudeErrorCode, readClaudeMessage, toClaudeSchema } from './anthropic';
-import { httpErrorCode, readResponse, requestBody } from './openai';
+import { BodyInterruptedError } from './longFetch';
+import { callOpenAi, httpErrorCode, readResponse, requestBody } from './openai';
 
 describe('지피티 응답 읽기', () => {
   it('완료면 마지막 output_text, 토큰은 캐시 포함', () => {
@@ -12,6 +13,26 @@ describe('지피티 응답 읽기', () => {
     expect(readResponse(json, 'm')).toEqual({
       ok: true, text: '{"a":1}', model: 'm', usage: { inputTokens: 10, cachedInputTokens: 3, outputTokens: 5 },
     });
+  });
+
+  it('응답 모델이 부른 모델과 다르면 answeredModel(관리자센터 이름 규칙을 지킬 때만)', () => {
+    const done = (model: unknown) => readResponse({
+      status: 'completed', model,
+      output: [{ type: 'message', content: [{ type: 'output_text', text: 'x' }] }],
+    }, 'gpt-6.1-terra');
+    expect(done('gpt-6.1-terra-2026-11-01')).toMatchObject({ ok: true, answeredModel: 'gpt-6.1-terra-2026-11-01' });
+    expect(done('gpt-6.1-terra')).not.toHaveProperty('answeredModel');
+    expect(done('bad model!')).not.toHaveProperty('answeredModel');
+    expect(done(42)).not.toHaveProperty('answeredModel');
+  });
+
+  it('200 머리 뒤 본문이 끊기면 어림으로 센다(제공사는 청구했다)', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'k');
+    const fail = (status: number) => (async () => { throw new BodyInterruptedError(status); }) as unknown as typeof fetch;
+    const req = { model: 'm', prompt: 'p', schemaName: 's', schema: {}, effort: 'low' as const, maxOutputTokens: 100, timeoutMs: 5_000 };
+    expect(await callOpenAi({ ...req, fetchImpl: fail(200) })).toMatchObject({ ok: false, code: 'invalid_output', usage: expect.any(Object) });
+    expect(await callOpenAi({ ...req, fetchImpl: fail(500) })).toMatchObject({ ok: false, code: 'provider_unavailable', usage: null });
+    vi.unstubAllEnvs();
   });
 
   it('출력 상한에 잘리면 context_exceeded — 그래도 쓴 토큰은 센다', () => {

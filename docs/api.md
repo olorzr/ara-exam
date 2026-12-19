@@ -86,11 +86,11 @@
   - `task`: `print_ocr` · `passage_continue` · `page_orientation` · `print_qa_split` · `print_words` ·
     `print_qa_answers` · `passage_quiz` · `concept_pick` — 모델·노력·출력 스키마·시간 상한은 서버 표(`src/lib/ai/server/tasks.ts`)가 정한다(브라우저는 고르지 못한다)
   - `images`: 그림 작업만. `data:image/(jpeg|png|webp);base64,…` 최대 8장, 장당 170만 자, 본문 전체 440만 자(Vercel 4.5MB)
-- 흐름: 기능 스위치(`AI_TASK_GATE`) → 관리자센터 한도 확인(`check` — 기능 이름·모델을 싣는다, 비상 스위치면 `feature_disabled`) → 호출 → 응답 뒤(`after`) 사용량 기록(`record` — 멱등이 아니라 503 `provider_unavailable` 일 때만 한 번 다시 보낸다. 200 + `recorded: true` 일 때만 적힌 것, `check` 가 준 `counted` 를 그대로 싣는다). `check` 는 `blocked: false` 일 때만 허락. OpenAI 호출은 `longFetch`(300초 머리 시한 없음), 라우트는 Vercel `supportsCancellation`
+- 흐름: 기능 스위치(`AI_TASK_GATE`) → 관리자센터 한도 확인(`check` — 기능 이름·모델을 싣는다, 비상 스위치면 `feature_disabled`) → 호출 → 응답 앞에서 사용량 기록(`record` — 기다린 뒤에 응답한다, 다음 `check` 가 바로 보게. 취소로 응답이 끊겨도 돌도록 호출 전에 `after` 에도 건다 — 멱등이 아니라 503 `provider_unavailable` 일 때만 한 번 다시 보낸다. 200 + `recorded: true` 일 때만 적힌 것, `check` 가 준 `counted` 를 그대로 싣는다). `check` 는 `blocked: false` 일 때만 허락. OpenAI 호출은 `longFetch`(300초 머리 시한 없음), 라우트는 Vercel `supportsCancellation`
 - Response: `{ raw: string, model: string }` (`model` 은 실제로 답한 모델)
-- 에러: `{ error: AiErrorCode, message?: string }` — 401 로그인 · 403 `feature_disabled`/`access_denied` · 400 `invalid_request` ·
+- 에러: `{ error: AiErrorCode, message?: string }` — 401 로그인 · 403 `feature_disabled`/`access_denied` · 400 `request_rejected`(본문이 틀림 · 제공사가 요청을 거절) ·
   413 `context_exceeded` · 429 `usage_limit_exceeded`(message = 다음 충전 안내) · 402 `academy_credit_exhausted` · 504 `timeout` ·
-  499 `cancelled` · 502 `unauthorized`(학원 키 문제)·`request_rejected` · 503 `provider_unavailable`(관리자센터 못 닿음 포함)
+  499 `cancelled` · 502 `invalid_output` · 503 `unauthorized`(학원 키 문제)·`provider_unavailable`(관리자센터 못 닿음 포함)
 - 비고: 키·제공사 원문 오류는 브라우저에 안 나간다(코드로 좁힌다). 함수 상한 `maxDuration` 800초(Vercel Pro + Fluid, `vercel.json`) — 프린트 읽기·문답 나누기는 450초까지 기다린다. 출력 상한(생각 몫 포함)에 잘리면 413 `context_exceeded`
 
 ## GET /api/ai/usage

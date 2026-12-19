@@ -18,6 +18,18 @@ function abortError(): Error {
   return error;
 }
 
+/**
+ * 응답 머리는 받았는데 본문을 다 못 받았다. 상태를 실어 둔다 — 200 이면 제공사는 다 만들고 청구했다.
+ */
+export class BodyInterruptedError extends Error {
+  readonly status: number;
+  constructor(status: number) {
+    super('응답이 중간에 끊겼다');
+    this.name = 'BodyInterruptedError';
+    this.status = status;
+  }
+}
+
 function toResponse(res: IncomingMessage, body: Buffer): Response {
   const headers = new Headers();
   for (const [name, value] of Object.entries(res.headers)) {
@@ -45,11 +57,13 @@ export function longFetch(input: string | URL | Request, init: LongInit = {}): P
       return;
     }
     const req = send(url, { method: init.method ?? 'GET', headers: init.headers }, res => {
+      const cut = (): Error => (signal?.aborted ? abortError() : new BodyInterruptedError(res.statusCode ?? 0));
       const chunks: Buffer[] = [];
       let size = 0;
       res.on('data', (chunk: Buffer) => {
         size += chunk.length;
         if (size > MAX_BODY_BYTES) {
+          reject(cut());
           req.destroy(new Error('응답이 너무 크다'));
           return;
         }
@@ -60,12 +74,12 @@ export function longFetch(input: string | URL | Request, init: LongInit = {}): P
         signal?.removeEventListener('abort', onAbort);
         resolve(toResponse(res, Buffer.concat(chunks)));
       });
-      res.on('aborted', () => reject(signal?.aborted ? abortError() : new Error('응답이 중간에 끊겼다')));
+      res.on('aborted', () => reject(cut()));
       // 끝까지 못 받고 닫히면(어느 이벤트도 거절하지 않은 경우까지) 거절 — 이미 끝났으면 아무 일도 없다
       res.on('close', () => {
-        if (!res.complete) reject(signal?.aborted ? abortError() : new Error('응답이 중간에 끊겼다'));
+        if (!res.complete) reject(cut());
       });
-      res.on('error', error => reject(signal?.aborted ? abortError() : error));
+      res.on('error', () => reject(cut()));
     });
     function onAbort(): void {
       req.destroy(abortError());

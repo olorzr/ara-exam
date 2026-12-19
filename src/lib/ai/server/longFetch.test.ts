@@ -68,7 +68,8 @@ describe('longFetch', () => {
       res.write('{"part');
       setTimeout(() => res.destroy(), 20);
     });
-    await expect(longFetch(url, { method: 'POST', body: '{}' })).rejects.toBeInstanceOf(Error);
+    // 머리의 상태를 실어 거절한다 — 200 이면 부르는 쪽이 청구된 것으로 센다
+    await expect(longFetch(url, { method: 'POST', body: '{}' })).rejects.toMatchObject({ name: 'BodyInterruptedError', status: 200 });
   });
 
   it('빈 본문(204)도 Response 로 만든다', async () => {
