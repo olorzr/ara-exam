@@ -28,11 +28,35 @@ describe('지피티 응답 읽기', () => {
 
   it('200 머리 뒤 본문이 끊기면 어림으로 센다(제공사는 청구했다)', async () => {
     vi.stubEnv('OPENAI_API_KEY', 'k');
-    const fail = (status: number) => (async () => { throw new BodyInterruptedError(status); }) as unknown as typeof fetch;
+    const fail = (status: number) => (async () => { throw new BodyInterruptedError(status, false); }) as unknown as typeof fetch;
     const req = { model: 'm', prompt: 'p', schemaName: 's', schema: {}, effort: 'low' as const, maxOutputTokens: 100, timeoutMs: 5_000 };
     expect(await callOpenAi({ ...req, fetchImpl: fail(200) })).toMatchObject({ ok: false, code: 'invalid_output', usage: expect.any(Object) });
     expect(await callOpenAi({ ...req, fetchImpl: fail(500) })).toMatchObject({ ok: false, code: 'provider_unavailable', usage: null });
     vi.unstubAllEnvs();
+  });
+
+  it('머리를 받은 뒤 취소되면 상태가 셀지를 정한다(곧바로 취소해도 2xx 는 센다, 오류 머리는 안 센다)', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'k');
+    const req = { model: 'm', prompt: 'p', schemaName: 's', schema: {}, effort: 'low' as const, maxOutputTokens: 100, timeoutMs: 5_000 };
+    const cancelAfterHeaders = (status: number, ctrl: AbortController) => (async () => {
+      ctrl.abort();
+      throw new BodyInterruptedError(status, true);
+    }) as unknown as typeof fetch;
+    const a = new AbortController();
+    expect(await callOpenAi({ ...req, signal: a.signal, fetchImpl: cancelAfterHeaders(200, a) }))
+      .toMatchObject({ ok: false, code: 'cancelled', usage: expect.any(Object) });
+    const b = new AbortController();
+    expect(await callOpenAi({ ...req, signal: b.signal, fetchImpl: cancelAfterHeaders(429, b) }))
+      .toMatchObject({ ok: false, code: 'cancelled', usage: null });
+    vi.unstubAllEnvs();
+  });
+
+  it('토큰이 남은 실패에도 응답 모델을 남긴다', () => {
+    const r = readResponse({
+      status: 'incomplete', model: 'gpt-6.1-terra-2026-11-01', incomplete_details: { reason: 'max_output_tokens' },
+      usage: { input_tokens: 1, output_tokens: 9 },
+    }, 'gpt-6.1-terra');
+    expect(r).toMatchObject({ ok: false, code: 'context_exceeded', answeredModel: 'gpt-6.1-terra-2026-11-01' });
   });
 
   it('출력 상한에 잘리면 context_exceeded — 그래도 쓴 토큰은 센다', () => {

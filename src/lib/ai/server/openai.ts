@@ -99,17 +99,20 @@ export async function callOpenAi(req: AiCallRequest): Promise<AiCallResult> {
     }
     return readResponse(json, model);
   } catch (error: unknown) {
+    const elapsed = Date.now() - startedAt;
+    // 머리를 받은 뒤 끊겼으면 상태가 셀지를 정한다 — 2xx 면 OpenAI 는 다 만들고 청구했고, 아니면 만든 것이 없다
+    const status = error instanceof BodyInterruptedError ? error.status : null;
+    const paid = status !== null && status >= 200 && status < 300;
+    const unpaid = status !== null && !paid;
     if (req.signal?.aborted) {
-      const elapsed = Date.now() - startedAt;
       // 보내자마자 취소했으면(연결 중) OpenAI 가 받지도 않았을 가능성이 크다 — 세지 않는다
-      if (elapsed < CANCEL_GRACE_MS) return { ok: false, code: 'cancelled', model, usage: null };
+      if (unpaid || (!paid && elapsed < CANCEL_GRACE_MS)) return { ok: false, code: 'cancelled', model, usage: null };
       return abandoned('cancelled', req, elapsed);
     }
-    if (timeout.aborted) return abandoned('timeout', req, Date.now() - startedAt);
-    // 200 머리 뒤 본문이 끊겼으면 OpenAI 는 다 만들고 청구했다 — 본문을 못 읽은 200 과 같이 어림으로 센다
-    if (error instanceof BodyInterruptedError && error.status >= 200 && error.status < 300) {
-      return { ok: false, code: 'invalid_output', model, usage: estimateAbandonedUsage(req, Date.now() - startedAt) };
+    if (timeout.aborted) {
+      return unpaid ? { ok: false, code: 'timeout', model, usage: null } : abandoned('timeout', req, elapsed);
     }
+    if (paid) return { ok: false, code: 'invalid_output', model, usage: estimateAbandonedUsage(req, elapsed) };
     console.error('[ai/openai] 요청 실패', error instanceof Error ? error.name : '');
     return { ok: false, code: 'provider_unavailable', model, usage: null };
   }
@@ -123,8 +126,8 @@ function afterAbort(
   // 본문을 다 받은 뒤(읽는 끝자락)에 시한·취소가 걸렸으면 다 만든 결과다 — 버리지 않는다
   const done = readResponse(json, req.model);
   if (done.ok) return done;
-  const usage = readUsage(json);
-  return usage ? { ok: false, code, model: req.model, usage } : abandoned(code, req, elapsedMs);
+  // 실패여도 응답에 적힌 모델(answeredModel)·토큰은 지킨다 — 까닭만 취소·시한으로
+  return done.usage ? { ...done, code } : abandoned(code, req, elapsedMs);
 }
 
 function abandoned(code: 'cancelled' | 'timeout', req: AiCallRequest, elapsedMs: number): AiCallResult {
@@ -160,7 +163,9 @@ export function httpErrorCode(status: number, body: unknown): AiErrorCode {
  */
 export function readResponse(json: unknown, model: string): AiCallResult {
   const usage = readUsage(json);
-  const fail = (code: AiErrorCode): AiCallResult => ({ ok: false, code, model, usage });
+  const answeredModel = isRecord(json) ? answeredModelOf(json.model, model) : undefined;
+  const answered = answeredModel ? { answeredModel } : {};
+  const fail = (code: AiErrorCode): AiCallResult => ({ ok: false, code, model, ...answered, usage });
   if (!isRecord(json)) return fail('invalid_output');
   if (json.status !== 'completed') {
     const details = isRecord(json.incomplete_details) ? json.incomplete_details : {};
@@ -176,9 +181,8 @@ export function readResponse(json: unknown, model: string): AiCallResult {
     }
   }
   if (!text.trim()) return fail('invalid_output');
-  const answeredModel = answeredModelOf(json.model, model);
   return {
-    ok: true, text, model, ...(answeredModel ? { answeredModel } : {}),
+    ok: true, text, model, ...answered,
     usage: usage ?? { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 },
   };
 }

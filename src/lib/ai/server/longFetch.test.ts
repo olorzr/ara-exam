@@ -72,6 +72,17 @@ describe('longFetch', () => {
     await expect(longFetch(url, { method: 'POST', body: '{}' })).rejects.toMatchObject({ name: 'BodyInterruptedError', status: 200 });
   });
 
+  it('머리를 받은 뒤 취소되면 AbortError 이름에 상태를 싣는다', async () => {
+    const url = await serve((_req, res) => {
+      res.writeHead(200, { 'content-length': '100' });
+      res.write('{"part');
+    });
+    const ctrl = new AbortController();
+    const pending = longFetch(url, { method: 'POST', body: '{}', signal: ctrl.signal });
+    setTimeout(() => ctrl.abort(), 30);
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError', status: 200 });
+  });
+
   it('빈 본문(204)도 Response 로 만든다', async () => {
     const url = await serve((_req, res) => { res.writeHead(204); res.end(); });
     const res = await longFetch(url, { method: 'POST', body: '{}' });

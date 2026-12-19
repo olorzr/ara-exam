@@ -19,13 +19,14 @@ function abortError(): Error {
 }
 
 /**
- * 응답 머리는 받았는데 본문을 다 못 받았다. 상태를 실어 둔다 — 200 이면 제공사는 다 만들고 청구했다.
+ * 응답 머리는 받았는데 본문을 다 못 받았다. 상태를 실어 둔다 — 2xx 면 제공사는 다 만들고 청구했다.
+ * 취소·시한으로 끊겼으면 이름이 `AbortError` 다(상태는 그대로 — 쓴 토큰을 셀지는 상태가 정한다).
  */
 export class BodyInterruptedError extends Error {
   readonly status: number;
-  constructor(status: number) {
-    super('응답이 중간에 끊겼다');
-    this.name = 'BodyInterruptedError';
+  constructor(status: number, aborted: boolean) {
+    super(aborted ? 'This operation was aborted' : '응답이 중간에 끊겼다');
+    this.name = aborted ? 'AbortError' : 'BodyInterruptedError';
     this.status = status;
   }
 }
@@ -56,8 +57,15 @@ export function longFetch(input: string | URL | Request, init: LongInit = {}): P
       reject(abortError());
       return;
     }
+    // 머리를 받았으면 그 상태 — 그 뒤의 끊김은 무엇이든 상태를 실어 거절한다
+    let headerStatus: number | null = null;
+    const cut = (error?: Error): Error => {
+      const aborted = Boolean(signal?.aborted);
+      if (headerStatus !== null) return new BodyInterruptedError(headerStatus, aborted);
+      return aborted ? abortError() : error ?? new Error('요청이 끊겼다');
+    };
     const req = send(url, { method: init.method ?? 'GET', headers: init.headers }, res => {
-      const cut = (): Error => (signal?.aborted ? abortError() : new BodyInterruptedError(res.statusCode ?? 0));
+      headerStatus = res.statusCode ?? 0;
       const chunks: Buffer[] = [];
       let size = 0;
       res.on('data', (chunk: Buffer) => {
@@ -87,7 +95,7 @@ export function longFetch(input: string | URL | Request, init: LongInit = {}): P
     signal?.addEventListener('abort', onAbort, { once: true });
     req.on('error', error => {
       signal?.removeEventListener('abort', onAbort);
-      reject(signal?.aborted ? abortError() : error);
+      reject(cut(error));
     });
     req.end(init.body);
   });
