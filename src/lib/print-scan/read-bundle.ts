@@ -13,7 +13,7 @@ import { warningText } from '@/lib/problem-ocr/warnings';
 import type { PrintBundle, PrintOcrMeta } from '@/types/print-scan';
 import { PRINT_BATCH_OVERLAP, PRINT_MAX_MERGED_WARNINGS, PRINT_PAGES_PER_BATCH, PRINT_SPLIT_COLUMN_ROWS, PRINT_SPLIT_ROWS } from './constants';
 import { finalizePrintHtml, joinPageHtml, parsePrintOcrDraft } from './parse';
-import { buildPrintOcrPrompt } from './prompt';
+import { buildPrintOcrPrompt, printOcrPromptWithin } from './prompt';
 import { degradedPagesWarning } from './quality';
 import type { PrintRunEnv } from './run-env';
 import { type PrintOcrDraft } from './schema';
@@ -76,12 +76,14 @@ export async function readBundle(
       // PDF 에 글자가 박혀 있으면 함께 보낸다 — 글자 하나하나는 그쪽이 정확하다.
       // 스캔본에는 없는 게 정상이라, 없다고 읽기를 멈추지 않는다
       const pageTexts: PageText[] = await collectPageTexts(doc, pages);
-      for (const t of pageTexts) withText.add(t.page);
+      const { prompt, usedTexts } = printOcrPromptWithin(
+        texts => buildPrintOcrPrompt({ bundle, pages, rendered, pageTexts: texts, batch: { index, total } }),
+        pageTexts,
+      );
+      for (const t of usedTexts) withText.add(t.page);
       const { raw, model } = await requestDraftWithModel({
         task: 'print_ocr',
-        prompt: buildPrintOcrPrompt({
-          bundle, pages, rendered, pageTexts, batch: { index, total },
-        }),
+        prompt,
         images,
         signal: env.signal,
       });
@@ -184,3 +186,4 @@ function visibleText(html: string): string {
     .replace(/&#x(?:a0|20);/gi, ' ')
     .trim();
 }
+

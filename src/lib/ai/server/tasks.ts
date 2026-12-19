@@ -16,7 +16,7 @@ import { PRINT_QA_ANSWER_SCHEMA, PRINT_QA_SPLIT_SCHEMA } from '@/lib/print-qa/sc
 import { PRINT_OCR_SCHEMA } from '@/lib/print-scan/schema';
 import { PRINT_WORDS_SCHEMA } from '@/lib/print-words/schema';
 import { CONTINUATION_SCHEMA } from '@/lib/problem-ocr/continuation-schema';
-import { AI_TASK_TIMEOUT_MS, type AiTask } from '../tasks';
+import { AI_TASK_TIMEOUT_MS, IMAGE_PROMPT_MAX, type AiTask } from '../tasks';
 import type { AiProvider, Effort } from './callTypes';
 
 /** 지피티 — 그림·글자 옮기기 */
@@ -49,8 +49,6 @@ const claude = (effort: Effort, maxOutputTokens: number) => ({
 
 /** 텍스트 작업의 프롬프트 상한(지문 + 참고자료 묶음 상한보다 넉넉히) */
 const TEXT_PROMPT_MAX = 200_000;
-/** 그림 작업의 프롬프트 상한(PDF 글자 레이어 포함) */
-const IMAGE_PROMPT_MAX = 120_000;
 
 /** 작업마다 실행 설정 */
 export const TASK_RUN: Record<AiTask, TaskRun> = {

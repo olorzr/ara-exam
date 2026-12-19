@@ -1,3 +1,4 @@
+import { IMAGE_PROMPT_MAX } from '@/lib/ai/tasks';
 import { wrapUntrustedData } from '@/lib/ai/untrusted-data';
 import type { RenderedImage } from '@/lib/pdf/pdfPages';
 import { describeImages } from '@/lib/problem-ocr/describe-images';
@@ -171,4 +172,20 @@ export function buildPrintOcrPrompt(input: PrintOcrPromptInput): string {
       손글씨_포함: bundle.include_handwriting,
     }),
   ].join('\n');
+}
+
+/**
+ * 참고 글자(PDF 글자 레이어)를 실은 프롬프트가 서버 상한을 넘으면 글자를 빼고 그림만으로 읽는다 — 글자 레이어는 없어도
+ * 이미지로 읽을 수 있는데, 넘긴 채 보내면 서버가 413 으로 거절해 쪽마다 다시 읽어도 끝내 빠졌다(코덱스 16R).
+ * @param build - 참고 글자 목록으로 프롬프트를 짓는다
+ * @param pageTexts - 이번 묶음의 참고 글자
+ * @returns 보낼 프롬프트와 실제로 실은 참고 글자
+ */
+export function printOcrPromptWithin(
+  build: (texts: PageText[]) => string,
+  pageTexts: PageText[],
+): { prompt: string; usedTexts: PageText[] } {
+  const full = build(pageTexts);
+  if (full.length <= IMAGE_PROMPT_MAX || pageTexts.length === 0) return { prompt: full, usedTexts: pageTexts };
+  return { prompt: build([]), usedTexts: [] };
 }

@@ -87,6 +87,20 @@ export function isRecord(v: unknown): v is Record<string, unknown> {
  * @param v - 읽은 값
  * @returns 반올림한 양수 또는 0
  */
+/**
+ * 한쪽 합계만 빠졌으면 전체 합계(`total_tokens`)에서 다른 쪽을 빼 되살린다 — 뺀 값이 토큰 수 규칙을 지킬 때만(관리자센터 26R).
+ * 하한(캐시·추론) 확인은 `inputOf`·`outputOf` 가 그대로 한다.
+ * @param part - 이 쪽 합계(빠졌으면 null)
+ * @param other - 다른 쪽 합계
+ * @param total - 응답의 전체 합계 칸
+ * @returns 적힌 값 또는 되살린 값, 못 되살리면 null
+ */
+export function fromTotal(part: number | null, other: number | null, total: unknown): number | null {
+  if (part !== null || other === null) return part;
+  const sum = tokenCount(total);
+  return sum === null || sum < other ? null : tokenCount(sum - other);
+}
+
 /** 세부 토큰 칸(캐시·추론·생각) — 음이 아닌 정수만, 아니면 0(하한·모순 판정에서 뺀다, 관리자센터 22R) */
 export function detailCount(v: unknown): number {
   return tokenCount(v) ?? 0;
@@ -182,9 +196,10 @@ export function fillUsage(t: ReportedTokens | null, estimate: TokenUsage): Token
   // 입력 합계가 빠졌으면 적힌 캐시 몫·시도별 합이 하한(코덱스 관리자센터 17·22R), 상한을 넘은 합계는 상한으로(시험관리 13R)
   // 시도별 합으로 복원할 때는 시도별 캐시 읽기도 캐시로 — 일반 입력으로 세면 한도가 더 빨리 찬다(관리자센터 23R)
   const restoredCache = Math.max(t?.cached ?? 0, t?.floor?.cached ?? 0);
-  // 늘린 캐시 읽기에 확인된 캐시 만들기·그 밖의 적힌 몫(knownInput − 적힌 캐시)을 더한 것도 하한 — 안 그러면 만들기 몫이
-  // 싼 캐시 읽기에 묻힌다(관리자센터 25R)
-  const knownTotal = (t?.knownInput ?? 0) - (t?.cached ?? 0) + restoredCache;
+  // 늘린 캐시 읽기에 확인된 캐시 아닌 몫(맨 위: knownInput − 적힌 캐시, 시도별: floor.input − floor.cached 중 큰 쪽)을
+  // 더한 것도 하한 — 안 그러면 캐시 만들기·일반 입력이 싼 캐시 읽기에 묻힌다(관리자센터 25·26R)
+  const nonCache = Math.max((t?.knownInput ?? 0) - (t?.cached ?? 0), (t?.floor?.input ?? 0) - (t?.floor?.cached ?? 0));
+  const knownTotal = nonCache + restoredCache;
   const inputTokens = Math.min(MAX_CALL_TOKENS, Math.max(estimate.inputTokens, t?.knownInput ?? 0, t?.floor?.input ?? 0, t?.input ?? 0, knownTotal));
   const cached = Math.min(inputTokens, restoredCache);
   return { inputTokens, cachedInputTokens: cached, outputTokens };

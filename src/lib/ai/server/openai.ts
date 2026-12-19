@@ -13,7 +13,7 @@ import type { AiErrorCode } from '../types';
 import { BodyInterruptedError, longFetch } from './longFetch';
 import {
   answeredModelOf, failedBeforeSend, fillUsage, fullUsage, tokenCount, type ReportedTokens,
-  CANCEL_GRACE_MS, estimateAbandonedUsage, isRecord, detailCount,
+  CANCEL_GRACE_MS, estimateAbandonedUsage, isRecord, detailCount, fromTotal,
   type AiCallRequest, type AiCallResult, type TokenUsage,
 } from './callTypes';
 
@@ -223,8 +223,11 @@ function readTokens(json: unknown): ReportedTokens | null {
   const details = isRecord(u.input_tokens_details) ? u.input_tokens_details : {};
   const cached = detailCount(details.cached_tokens);
   const out = isRecord(u.output_tokens_details) ? u.output_tokens_details : {};
+  const input = tokenCount(u.input_tokens);
+  const output = tokenCount(u.output_tokens);
+  // 한쪽만 빠졌으면 전체 합계에서 되살린다 — 시간 어림보다 정확하다(관리자센터 26R)
   return {
-    input: tokenCount(u.input_tokens), cached, knownInput: cached,
-    output: tokenCount(u.output_tokens), knownOutput: detailCount(out.reasoning_tokens),
+    input: fromTotal(input, output, u.total_tokens), cached, knownInput: cached,
+    output: fromTotal(output, input, u.total_tokens), knownOutput: detailCount(out.reasoning_tokens),
   };
 }

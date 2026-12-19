@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { DATA_BEGIN } from '@/lib/ai/untrusted-data';
-import { buildPrintOcrPrompt, type PrintOcrPromptInput } from './prompt';
+import { buildPrintOcrPrompt, printOcrPromptWithin, type PrintOcrPromptInput } from './prompt';
 
 const base: PrintOcrPromptInput = {
   bundle: {
@@ -206,5 +206,22 @@ describe('옛한글', () => {
     const p = build();
     expect(p).toContain('못 읽은 글자는 □ 로 두고');
     expect(p).toContain('옛한글은 못 읽은 글자가 아니다');
+  });
+});
+
+describe('printOcrPromptWithin(코덱스 16R)', () => {
+  const text = (n: number) => ({ page: 1, text: '가'.repeat(n), source: 'layer' as const });
+  const build = (texts: { text: string }[]) => `규칙${texts.map((t) => t.text).join('')}`;
+
+  it('상한 안이면 참고 글자를 그대로 싣는다', () => {
+    const r = printOcrPromptWithin(build, [text(10)]);
+    expect(r.usedTexts).toHaveLength(1);
+    expect(r.prompt.length).toBe(12);
+  });
+
+  it('참고 글자 때문에 상한을 넘으면 글자를 빼고 그림만으로 읽는다', () => {
+    const r = printOcrPromptWithin(build, [text(130_000)]);
+    expect(r.usedTexts).toEqual([]);
+    expect(r.prompt).toBe('규칙');
   });
 });

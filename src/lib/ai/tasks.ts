@@ -41,6 +41,9 @@ export const AI_TASK_GATE: Record<AiTask, AiFeature> = {
   concept_pick: 'concept_pick',
 };
 
+/** 그림 작업의 프롬프트 상한(PDF 글자 레이어 포함) — 서버가 넘으면 거절한다. 화면은 참고 글자를 빼서 맞춘다(코덱스 16R) */
+export const IMAGE_PROMPT_MAX = 120_000;
+
 /** 한 번에 보낼 수 있는 이미지 장수 — 넘으면 서버가 거절한다(예전 코덱스 턴의 상한과 같은 값) */
 export const MAX_TURN_IMAGES = 8;
 

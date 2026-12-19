@@ -61,6 +61,11 @@ describe('지피티 응답 읽기', () => {
     const neg = await callOpenAi({ ...REQ, fetchImpl: res({ input_tokens: 40, output_tokens: -1 }) });
     expect(neg.usage?.inputTokens).toBe(40);
     expect(neg.usage?.outputTokens).toBeGreaterThan(0);
+    // 한쪽만 빠지면 전체 합계에서 되살린다(관리자센터 26R)
+    expect((await callOpenAi({ ...REQ, fetchImpl: res({ input_tokens: 900, total_tokens: 1_000 }) })).usage)
+      .toMatchObject({ inputTokens: 900, outputTokens: 100 });
+    expect((await callOpenAi({ ...REQ, fetchImpl: res({ output_tokens: 100, total_tokens: 1_000 }) })).usage)
+      .toMatchObject({ inputTokens: 900, outputTokens: 100 });
   });
 
   it('머리 없이 끊겨도 보낸 지 오래면 어림으로 센다 — 금방 실패면 세지 않는다(코덱스 9R)', async () => {
