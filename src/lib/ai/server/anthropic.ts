@@ -15,7 +15,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { AiErrorCode } from '../types';
 import {
-  answeredModelOf, CANCEL_GRACE_MS, estimateAbandonedUsage, failedBeforeSend, fillUsage, fullUsage, isRecord, nonNeg, tokenCount,
+  answeredModelOf, CANCEL_GRACE_MS, estimateAbandonedUsage, failedBeforeSend, fillUsage, fullUsage, isRecord, detailCount, tokenCount,
   type ReportedTokens,
   type AiCallRequest, type AiCallResult, type TokenUsage,
 } from './callTypes';
@@ -268,13 +268,26 @@ function readTokens(json: unknown): ReportedTokens | null {
   if (!isRecord(json) || !isRecord(json.usage)) return null;
   const u = json.usage;
   const input = tokenCount(u.input_tokens);
-  const cacheRead = nonNeg(u.cache_read_input_tokens);
-  const knownInput = nonNeg(u.cache_creation_input_tokens) + cacheRead;
+  const cacheRead = detailCount(u.cache_read_input_tokens);
+  const knownInput = detailCount(u.cache_creation_input_tokens) + cacheRead;
   return {
     input: input === null ? null : input + knownInput,
     cached: cacheRead,
     knownInput,
     output: tokenCount(u.output_tokens),
-    knownOutput: nonNeg(isRecord(u.output_tokens_details) ? u.output_tokens_details.thinking_tokens : null),
+    knownOutput: detailCount(isRecord(u.output_tokens_details) ? u.output_tokens_details.thinking_tokens : null),
+    floor: iterationFloor(u.iterations),
   };
+}
+
+/** 시도별(대체·압축) 토큰 합 — 맨 위 합계가 빠졌을 때 어림의 하한(관리자센터 22R) */
+function iterationFloor(iterations: unknown): { input: number; output: number } {
+  const floor = { input: 0, output: 0 };
+  if (!Array.isArray(iterations)) return floor;
+  for (const it of iterations) {
+    if (!isRecord(it)) continue;
+    floor.input += detailCount(it.input_tokens) + detailCount(it.cache_creation_input_tokens) + detailCount(it.cache_read_input_tokens);
+    floor.output += detailCount(it.output_tokens);
+  }
+  return floor;
 }

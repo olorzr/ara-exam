@@ -172,4 +172,23 @@ describe('클로드 SDK 호출', () => {
       else process.env.ANTHROPIC_API_KEY = prev;
     }
   });
+  it('합계가 빠지면 시도별 토큰 합이 하한 — 합계가 있으면 그대로(관리자센터 22R)', async () => {
+    const prev = process.env.ANTHROPIC_API_KEY;
+    process.env.ANTHROPIC_API_KEY = 'test-key';
+    const iterations = [{ type: 'message', input_tokens: 10, output_tokens: 12_000 }];
+    const call = (usage: object) => callClaude({
+      model: 'claude-sonnet-5-5', prompt: 'p', schemaName: 'passage_quiz', schema: { type: 'object' },
+      effort: 'medium', maxOutputTokens: 1_000, timeoutMs: 5_000,
+      fetchImpl: (async () => new Response(JSON.stringify({
+        model: 'claude-sonnet-5-5', stop_reason: 'end_turn', content: [{ type: 'text', text: '{}' }], usage,
+      }), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch,
+    });
+    try {
+      expect((await call({ input_tokens: 10, iterations })).usage?.outputTokens).toBe(12_000);
+      expect((await call({ input_tokens: 10, output_tokens: 50, iterations })).usage).toMatchObject({ inputTokens: 10, outputTokens: 50 });
+    } finally {
+      if (prev === undefined) delete process.env.ANTHROPIC_API_KEY;
+      else process.env.ANTHROPIC_API_KEY = prev;
+    }
+  });
 });

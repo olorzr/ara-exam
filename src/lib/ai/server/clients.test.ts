@@ -51,6 +51,9 @@ describe('지피티 응답 읽기', () => {
     }), { status: 200 })) as unknown as typeof fetch;
     const floor = await callOpenAi({ ...REQ, fetchImpl: res({ input_tokens: 40, output_tokens_details: { reasoning_tokens: 90_000 } }) });
     expect(floor.usage).toMatchObject({ inputTokens: 40, outputTokens: 90_000 });
+    // 소수 세부 값은 하한에서 뺀다 — 맞게 적힌 합계를 버리지 않게(관리자센터 22R)
+    const frac = await callOpenAi({ ...REQ, fetchImpl: res({ input_tokens: 40, output_tokens: 10, output_tokens_details: { reasoning_tokens: 10.6 } }) });
+    expect(frac.usage).toMatchObject({ inputTokens: 40, outputTokens: 10 });
     const neg = await callOpenAi({ ...REQ, fetchImpl: res({ input_tokens: 40, output_tokens: -1 }) });
     expect(neg.usage?.inputTokens).toBe(40);
     expect(neg.usage?.outputTokens).toBeGreaterThan(0);
@@ -68,6 +71,9 @@ describe('지피티 응답 읽기', () => {
       // 연결도 못 맺은 것이 확실하면(DNS 등) 오래 걸렸어도 세지 않는다(코덱스 10R)
       const dns = (async () => { vi.setSystemTime(Date.now() + 30_000); throw new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } }); }) as unknown as typeof fetch;
       expect(await callOpenAi({ ...REQ, fetchImpl: dns })).toMatchObject({ code: 'provider_unavailable', usage: null });
+      // TCP 연결 단계의 시한만 연결 전 실패(관리자센터 22R)
+      const connectTimeout = (async () => { vi.setSystemTime(Date.now() + 30_000); throw new TypeError('fetch failed', { cause: { code: 'ETIMEDOUT', syscall: 'connect' } }); }) as unknown as typeof fetch;
+      expect(await callOpenAi({ ...REQ, fetchImpl: connectTimeout })).toMatchObject({ usage: null });
       // 연결 중 취소·시한(longFetch 가 원인에 RequestNotSentError 를 싣는다)도 오래 걸렸어도 세지 않는다(코덱스 11R)
       const ctrl = new AbortController();
       const cutWhileConnecting = (async () => {

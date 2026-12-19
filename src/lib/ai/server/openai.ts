@@ -13,7 +13,7 @@ import type { AiErrorCode } from '../types';
 import { BodyInterruptedError, longFetch } from './longFetch';
 import {
   answeredModelOf, failedBeforeSend, fillUsage, fullUsage, tokenCount, type ReportedTokens,
-  CANCEL_GRACE_MS, estimateAbandonedUsage, isRecord, nonNeg,
+  CANCEL_GRACE_MS, estimateAbandonedUsage, isRecord, detailCount,
   type AiCallRequest, type AiCallResult, type TokenUsage,
 } from './callTypes';
 
@@ -221,10 +221,10 @@ function readTokens(json: unknown): ReportedTokens | null {
   if (!isRecord(json) || !isRecord(json.usage)) return null;
   const u = json.usage;
   const details = isRecord(u.input_tokens_details) ? u.input_tokens_details : {};
-  const cached = nonNeg(details.cached_tokens);
+  const cached = detailCount(details.cached_tokens);
   const out = isRecord(u.output_tokens_details) ? u.output_tokens_details : {};
   return {
     input: tokenCount(u.input_tokens), cached, knownInput: cached,
-    output: tokenCount(u.output_tokens), knownOutput: nonNeg(out.reasoning_tokens),
+    output: tokenCount(u.output_tokens), knownOutput: detailCount(out.reasoning_tokens),
   };
 }

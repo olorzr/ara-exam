@@ -87,6 +87,11 @@ export function isRecord(v: unknown): v is Record<string, unknown> {
  * @param v - 읽은 값
  * @returns 반올림한 양수 또는 0
  */
+/** 세부 토큰 칸(캐시·추론·생각) — 음이 아닌 정수만, 아니면 0(하한·모순 판정에서 뺀다, 관리자센터 22R) */
+export function detailCount(v: unknown): number {
+  return tokenCount(v) ?? 0;
+}
+
 export function nonNeg(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : 0;
 }
@@ -119,6 +124,11 @@ export interface ReportedTokens {
   output: number | null;
   /** 출력 합계가 빠져도 이미 적힌 출력 몫(지피티 추론·클로드 생각 토큰) — 출력 어림의 하한(관리자센터 21R) */
   knownOutput: number;
+  /**
+   * 어림할 때만 쓰는 하한(시도별 토큰 합 따위) — 적힌 합계가 있으면 쓰지 않고 모순 판정에도 안 쓴다
+   * (클로드 맨 위 합계는 압축 시도를 빼고 셀 수 있다, 관리자센터 22R)
+   */
+  floor?: { input: number; output: number };
 }
 
 /**
@@ -162,9 +172,9 @@ function inputOf(t: ReportedTokens | null): number | null {
 export function fillUsage(t: ReportedTokens | null, estimate: TokenUsage): TokenUsage {
   return {
     // 입력 합계만 빠졌어도 적힌 캐시 수는 지키고, 어림한 입력이 그보다 작지 않게(코덱스 관리자센터 17R)
-    inputTokens: inputOf(t) ?? Math.max(estimate.inputTokens, t?.knownInput ?? 0),
+    inputTokens: inputOf(t) ?? Math.max(estimate.inputTokens, t?.knownInput ?? 0, t?.floor?.input ?? 0),
     cachedInputTokens: t?.cached ?? 0,
-    outputTokens: outputOf(t) ?? Math.max(estimate.outputTokens, t?.knownOutput ?? 0),
+    outputTokens: outputOf(t) ?? Math.max(estimate.outputTokens, t?.knownOutput ?? 0, t?.floor?.output ?? 0),
   };
 }
 
@@ -191,6 +201,8 @@ export function failedBeforeSend(error: unknown): boolean {
     if (at.name === 'RequestNotSentError') return true;
     // 연결을 맺은 뒤의 오류라고 아는 쪽(longFetch)이 표시했으면 코드와 상관없이 보냈을 수 있다(코덱스 12R)
     if (at.requestMaybeSent === true) return false;
+    // TCP 연결 단계의 시한(syscall connect) — 응답 대기 중 시한과 가른다(관리자센터 22R)
+    if (at.code === 'ETIMEDOUT' && at.syscall === 'connect') return true;
     const code = typeof at.code === 'string' ? at.code : '';
     if (PRE_SEND_CODES.has(code) || PRE_SEND_PREFIXES.some(prefix => code.startsWith(prefix))) return true;
     at = at.cause;
