@@ -39,6 +39,8 @@ export const FATAL_CODES: ReadonlySet<AiErrorCode> = new Set<AiErrorCode>([
   'access_denied', 'sensitive_input_rejected',
   // 서버 응답을 못 받음 — 앞 호출의 사용량 기록이 끝났는지 모른다(코덱스 28R)
   'no_response',
+  // 제공사 429 — 바로 다시 보내도 같고, 본문이 끊겼으면 크레딧 소진일 수도 있다(코덱스 30R)
+  'provider_rate_limited',
 ]);
 
 /**

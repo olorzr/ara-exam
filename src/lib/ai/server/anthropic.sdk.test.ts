@@ -83,7 +83,9 @@ describe('클로드 SDK 호출', () => {
   });
 
   it.each([
-    [429, 'rate_limit_error', 'cancelled'],
+    [503, 'api_error', 'cancelled'],
+    // 속도 제한도 멈추는 코드(코덱스 30R)
+    [429, 'rate_limit_error', 'provider_rate_limited'],
     // 크레딧·권한이면 까닭을 상태로 — 취소로 뭉개면 일괄 읽기가 다음 묶음을 또 부른다(코덱스 5R)
     [402, 'billing_error', 'academy_credit_exhausted'],
     [401, 'authentication_error', 'unauthorized'],

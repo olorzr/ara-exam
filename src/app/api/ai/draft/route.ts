@@ -33,6 +33,7 @@ const STATUS: Partial<Record<AiErrorCode, number>> = {
   // 멈춰야 하는 까닭은 저마다 상태를 둔다 — 본문을 잃어도 화면이 상태로 되살린다(draftClient, 코덱스 29R)
   unauthorized: 424,
   sensitive_input_rejected: 422,
+  provider_rate_limited: 425,
   timeout: 504,
   cancelled: 499,
   invalid_output: 502,

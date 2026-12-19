@@ -27,18 +27,23 @@ describe('requestDraft', () => {
     expect(err).toMatchObject({ code: 'usage_limit_exceeded', message: '1월 1일에 다시 열려요' });
   });
 
-  it('모르는 코드는 provider_unavailable, 로그인 만료는 login_expired', async () => {
+  it('우리 코드가 없는 오류 응답은 기록을 마쳤는지 몰라 no_response, 로그인 만료는 login_expired', async () => {
     authFetch.mockResolvedValue(json(500, { error: 'boom' }));
+    await expect(requestDraft({ task: 'concept_pick', prompt: 'p' })).rejects.toMatchObject({ code: 'no_response' });
+    authFetch.mockResolvedValue(json(503, { error: 'provider_unavailable' }));
     await expect(requestDraft({ task: 'concept_pick', prompt: 'p' })).rejects.toMatchObject({ code: 'provider_unavailable' });
     authFetch.mockResolvedValue(json(401, {}));
     await expect(requestDraft({ task: 'concept_pick', prompt: 'p' })).rejects.toMatchObject({ code: 'login_expired' });
   });
 
-  it('Vercel 이 직접 답한 413·504(우리 코드 없음)는 너무 큼·시간 초과로 읽는다', async () => {
+  it('Vercel 이 직접 답한 413 은 너무 큼, 504(함수·게이트웨이 시한 — 기록을 마쳤는지 모름)는 no_response(코덱스 30R)', async () => {
     const text = (status: number) => ({ ok: false, status, json: async () => { throw new SyntaxError('not json'); } });
     authFetch.mockResolvedValue(text(413));
     await expect(requestDraft({ task: 'print_ocr', prompt: 'p' })).rejects.toMatchObject({ code: 'context_exceeded' });
     authFetch.mockResolvedValue(text(504));
+    await expect(requestDraft({ task: 'print_ocr', prompt: 'p' })).rejects.toMatchObject({ code: 'no_response' });
+    // 라우트가 보낸 504(본문에 timeout)는 기록을 마친 뒤라 다시 보내도 된다
+    authFetch.mockResolvedValue(json(504, { error: 'timeout' }));
     await expect(requestDraft({ task: 'print_ocr', prompt: 'p' })).rejects.toMatchObject({ code: 'timeout' });
   });
 
@@ -63,7 +68,7 @@ describe('requestDraft', () => {
   it('멈춰야 하는 상태의 머리를 받은 뒤 본문을 잃어도 그 까닭으로 읽는다(코덱스 29R)', async () => {
     const cut = (status: number) => ({ ok: false, status, json: async () => { throw new TypeError('network'); } });
     for (const [status, code] of [[402, 'academy_credit_exhausted'], [403, 'access_denied'], [422, 'sensitive_input_rejected'],
-      [424, 'unauthorized'], [429, 'usage_limit_exceeded']] as const) {
+      [424, 'unauthorized'], [425, 'provider_rate_limited'], [429, 'usage_limit_exceeded']] as const) {
       authFetch.mockResolvedValue(cut(status));
       await expect(requestDraft({ task: 'print_ocr', prompt: 'p' })).rejects.toMatchObject({ code });
     }

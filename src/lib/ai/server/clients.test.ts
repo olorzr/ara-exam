@@ -138,8 +138,12 @@ describe('지피티 응답 읽기', () => {
     expect(await callOpenAi({ ...req, signal: a.signal, fetchImpl: cancelAfterHeaders(200, a) }))
       .toMatchObject({ ok: false, code: 'cancelled', usage: expect.any(Object) });
     const b = new AbortController();
-    expect(await callOpenAi({ ...req, signal: b.signal, fetchImpl: cancelAfterHeaders(429, b) }))
+    expect(await callOpenAi({ ...req, signal: b.signal, fetchImpl: cancelAfterHeaders(503, b) }))
       .toMatchObject({ ok: false, code: 'cancelled', usage: null });
+    // 본문이 끊긴 429 는 크레딧 소진일 수도 있어 멈추는 코드로(코덱스 30R)
+    const b2 = new AbortController();
+    expect(await callOpenAi({ ...req, signal: b2.signal, fetchImpl: cancelAfterHeaders(429, b2) }))
+      .toMatchObject({ ok: false, code: 'provider_rate_limited', usage: null });
     // 권한 오류 머리 뒤의 취소·시한은 상태로 까닭을 고른다 — 일괄 읽기가 멈추게(코덱스 5R)
     const c = new AbortController();
     expect(await callOpenAi({ ...req, signal: c.signal, fetchImpl: cancelAfterHeaders(401, c) }))
@@ -204,9 +208,10 @@ describe('지피티 응답 읽기', () => {
     vi.unstubAllEnvs();
   });
 
-  it('크레딧 부족은 academy_credit_exhausted, 그 밖의 429 는 잠깐 안 됨', () => {
+  it('크레딧 부족은 academy_credit_exhausted, 그 밖의 429(본문을 못 읽은 것도)는 멈추는 provider_rate_limited(코덱스 30R)', () => {
     expect(httpErrorCode(429, { error: { code: 'insufficient_quota' } })).toBe('academy_credit_exhausted');
-    expect(httpErrorCode(429, { error: { code: 'rate_limit_exceeded' } })).toBe('provider_unavailable');
+    expect(httpErrorCode(429, { error: { code: 'rate_limit_exceeded' } })).toBe('provider_rate_limited');
+    expect(httpErrorCode(429, null)).toBe('provider_rate_limited');
     expect(httpErrorCode(401, {})).toBe('unauthorized');
     // 학원 키에 모델 권한이 없으면(404 model_not_found) 멈추는 코드(코덱스 22R)
     expect(httpErrorCode(404, { error: { code: 'model_not_found' } })).toBe('unauthorized');

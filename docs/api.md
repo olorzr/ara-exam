@@ -90,8 +90,8 @@
 - Response: `{ raw: string, model: string }` (`model` 은 실제로 답한 모델)
 - 에러: `{ error: AiErrorCode, message?: string }` — 403 `feature_disabled`/`access_denied` · 400 `request_rejected`(본문이 틀림 · 제공사가 요청을 거절) ·
   413 `context_exceeded` · 429 `usage_limit_exceeded`(message = 다음 충전 안내) · 402 `academy_credit_exhausted` · 504 `timeout` ·
-  499 `cancelled` · 502 `invalid_output` · 424 `unauthorized`(학원 키 문제) · 422 `sensitive_input_rejected` · 503 `provider_unavailable`(관리자센터 못 닿음 포함).
-  멈춰야 하는 까닭(402·403·422·424·429)은 상태가 저마다 달라 본문이 끊겨도 화면이 상태로 되살린다(`draftClient`).
+  499 `cancelled` · 502 `invalid_output` · 424 `unauthorized`(학원 키 문제) · 422 `sensitive_input_rejected` · 425 `provider_rate_limited`(제공사 429 — 크레딧 소진 아님·까닭 모름) · 503 `provider_unavailable`(관리자센터 못 닿음 포함).
+  멈춰야 하는 까닭(402·403·422·424·425·429)은 상태가 저마다 달라 본문이 끊겨도 화면이 상태로 되살린다(`draftClient`).
   로그인이 없거나 만료되면 401 `{ ok: false, reason: 'unauthorized' }`(`requireSession` 공통 — `error` 칸이 없다. `draftClient` 는 상태로 `login_expired` 를 고른다)
 - 비고: 키·제공사 원문 오류는 브라우저에 안 나간다(코드로 좁힌다). 함수 상한 `maxDuration` 800초(Vercel Pro + Fluid, `vercel.json`) — 프린트 읽기·문답 나누기는 450초까지 기다린다. 출력 상한(생각 몫 포함)에 잘리면 413 `context_exceeded`
 

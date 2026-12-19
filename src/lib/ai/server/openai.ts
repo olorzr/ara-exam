@@ -181,8 +181,10 @@ function classifyHttp(status: number, body: unknown): AiErrorCode {
   const type = typeof err.type === 'string' ? err.type : '';
   // 404 는 학원 키에 작업표 모델 권한이 없을 때(model_not_found) — 잠깐 안 됨으로 보면 일괄 읽기가 끝까지 보낸다(코덱스 22R)
   if (status === 401 || status === 403 || status === 404) return 'unauthorized';
+  // 크레딧 소진이 아닌 429(속도 제한·본문을 못 읽음)도 멈추는 코드다 — 곧바로 다시 보내도 같고, 본문이 끊긴 429 는
+  // 크레딧 소진일 수도 있다(코덱스 30R)
   if (status === 429) {
-    return /insufficient_quota|credit_balance|billing/.test(`${code} ${type}`) ? 'academy_credit_exhausted' : 'provider_unavailable';
+    return /insufficient_quota|credit_balance|billing/.test(`${code} ${type}`) ? 'academy_credit_exhausted' : 'provider_rate_limited';
   }
   if (status === 413) return 'context_exceeded';
   if (status === 400) return /context_length|too_large|max_tokens/.test(code) ? 'context_exceeded' : 'request_rejected';

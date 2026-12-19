@@ -57,9 +57,9 @@ export async function requestDraftWithModel(opts: DraftOptions): Promise<DraftRe
     return { raw: body.raw, model: typeof body.model === 'string' ? body.model : '' };
   }
   if (res.status === 401) throw new AiError('login_expired');
-  // 본문을 읽다 시한이 지났으면 json 이 null 이다 — 서버 오류(provider_unavailable)로 읽지 않는다.
-  // 단 멈춰야 하는 상태(한도·크레딧·권한)의 머리를 받았으면 그 까닭이 먼저다(코덱스 29R — 시간 초과로 읽으면 일괄 읽기가 다시 보냈다)
-  const lostBody = json === null && timeout.aborted && !STOP_STATUSES.has(res.status);
+  // 200 머리 뒤 본문을 읽다 시한이 지났으면 json 이 null 이다 — 라우트는 기록을 마친 뒤에만 200 을 보내니 시간 초과로 읽는다.
+  // 오류 머리면 우리 코드를 못 읽은 한 라우트가 기록을 마쳤는지 모른다 — `codeWithoutBody`(코덱스 29·30R)
+  const lostBody = res.ok && json === null && timeout.aborted;
   const code = isAiErrorCode(body.error) ? body.error : lostBody ? 'timeout' : codeWithoutBody(res);
   const message = typeof body.message === 'string' && body.message ? body.message : undefined;
   throw new AiError(code, message);
@@ -102,13 +102,13 @@ const STOP_STATUS_CODES: ReadonlyMap<number, AiErrorCode> = new Map<number, AiEr
   [403, 'access_denied'],
   [422, 'sensitive_input_rejected'],
   [424, 'unauthorized'],
+  [425, 'provider_rate_limited'],
   [429, 'usage_limit_exceeded'],
 ]);
-const STOP_STATUSES: ReadonlySet<number> = new Set(STOP_STATUS_CODES.keys());
-
 /**
- * 우리 코드를 못 읽은 응답(본문이 끊김 · Vercel 이 직접 답한 글·HTML)의 코드 — 멈춰야 하는 상태는 그 까닭,
- * 본문이 너무 크면 413, 함수 상한을 넘으면 504.
+ * 우리 코드를 못 읽은 응답(본문이 끊김 · Vercel·게이트웨이가 직접 답한 글·HTML)의 코드 — 멈춰야 하는 상태는 그 까닭,
+ * 본문이 너무 크면 413(함수 앞에서 거절 — 호출 없음). 그 밖의 오류 머리(504 함수 상한·게이트웨이 시한 등)는 라우트가
+ * 사용량 기록을 마쳤는지 모르므로 `no_response` — 일괄 읽기가 다시 보내지 않는다(코덱스 30R).
  * @param res - 응답
  * @returns 오류 코드
  */
@@ -117,6 +117,5 @@ function codeWithoutBody(res: Response): AiErrorCode {
   const stop = STOP_STATUS_CODES.get(res.status);
   if (stop) return stop;
   if (res.status === 413) return 'context_exceeded';
-  if (res.status === 504) return 'timeout';
-  return 'provider_unavailable';
+  return 'no_response';
 }

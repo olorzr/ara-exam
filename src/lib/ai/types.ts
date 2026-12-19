@@ -44,7 +44,12 @@ export type AiErrorCode =
    * 화면이 서버 응답(머리)을 받지 못함 — 화면 시한·연결 끊김. 서버는 아직 호출하거나 사용량을 적는 중일 수 있어
    * 일괄 작업은 이어 보내지 않는다(`FATAL_CODES`, 코덱스 28R). 서버는 이 코드를 보내지 않는다
    */
-  | 'no_response';
+  | 'no_response'
+  /**
+   * 제공사가 요청을 받지 않음(429 — 크레딧 소진이 아니거나 까닭을 못 읽음). 곧바로 다시 보내도 같고, 본문이 끊긴
+   * 429 는 크레딧 소진일 수도 있어 일괄 작업은 멈춘다(`FATAL_CODES`, 코덱스 30R)
+   */
+  | 'provider_rate_limited';
 
 /** 사용자에게 보여줄 수 있는 형태로 좁혀진 AI 오류 */
 export class AiError extends Error {
