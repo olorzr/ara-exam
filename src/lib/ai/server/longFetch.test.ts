@@ -104,6 +104,17 @@ describe('longFetch', () => {
     expect(failedBeforeSend(error)).toBe(false);
     expect(failedBeforeSend(Object.assign(new Error('x', { cause: { code: 'CERT_HAS_EXPIRED' } }), { requestMaybeSent: true }))).toBe(false);
     expect(failedBeforeSend(new Error('x', { cause: { code: 'CERT_HAS_EXPIRED' } }))).toBe(true);
+    // 여러 주소가 모두 연결 전에 실패한 AggregateError 만 연결 전 실패(관리자센터 23R)
+    const many = (errors: object[]) => new TypeError('fetch failed', { cause: { name: 'AggregateError', errors } });
+    expect(failedBeforeSend(many([{ code: 'ETIMEDOUT', syscall: 'connect' }, { code: 'ECONNREFUSED' }]))).toBe(true);
+    expect(failedBeforeSend(many([{ code: 'ECONNREFUSED' }, { code: 'ECONNRESET' }]))).toBe(false);
+    expect(failedBeforeSend(many([]))).toBe(false);
+  });
+
+  it('Response 가 받지 않는 응답(본문 붙은 205)이면 상태를 실어 거절한다 — 약속 밖으로 던지지 않는다(코덱스 13R)', async () => {
+    const url = await serve((_req, res) => { res.writeHead(205, { 'content-length': '2' }); res.end('{}'); });
+    const error = await longFetch(url, { method: 'POST', body: '{}' }).catch((e: unknown) => e);
+    expect(error).toMatchObject({ name: 'BodyInterruptedError', status: 205 });
   });
 
   it('빈 본문(204)도 Response 로 만든다', async () => {

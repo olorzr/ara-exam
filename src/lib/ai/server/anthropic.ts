@@ -281,12 +281,13 @@ function readTokens(json: unknown): ReportedTokens | null {
 }
 
 /** 시도별(대체·압축) 토큰 합 — 맨 위 합계가 빠졌을 때 어림의 하한(관리자센터 22R) */
-function iterationFloor(iterations: unknown): { input: number; output: number } {
-  const floor = { input: 0, output: 0 };
+function iterationFloor(iterations: unknown): { input: number; cached: number; output: number } {
+  const floor = { input: 0, cached: 0, output: 0 };
   if (!Array.isArray(iterations)) return floor;
   for (const it of iterations) {
     if (!isRecord(it)) continue;
     floor.input += detailCount(it.input_tokens) + detailCount(it.cache_creation_input_tokens) + detailCount(it.cache_read_input_tokens);
+    floor.cached += detailCount(it.cache_read_input_tokens);
     floor.output += detailCount(it.output_tokens);
   }
   return floor;

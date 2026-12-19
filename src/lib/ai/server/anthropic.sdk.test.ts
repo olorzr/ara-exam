@@ -185,6 +185,14 @@ describe('클로드 SDK 호출', () => {
     });
     try {
       expect((await call({ input_tokens: 10, iterations })).usage?.outputTokens).toBe(12_000);
+      // 시도별 합으로 복원하면 시도별 캐시 읽기도 캐시로(관리자센터 23R)
+      const cachedIt = [{ type: 'message', input_tokens: 100, cache_read_input_tokens: 9_000, output_tokens: 5 }];
+      const restored = (await call({ output_tokens: 5, iterations: cachedIt })).usage;
+      expect(restored).toMatchObject({ cachedInputTokens: 9_000, outputTokens: 5 });
+      expect(restored?.inputTokens).toBeGreaterThanOrEqual(9_100);
+      // 입력 + 캐시 합이 창구 상한을 넘으면 상한으로(시험관리 13R)
+      expect((await call({ input_tokens: 3_000_000, cache_read_input_tokens: 3_000_000, output_tokens: 5 })).usage)
+        .toMatchObject({ inputTokens: 5_000_000, cachedInputTokens: 3_000_000 });
       expect((await call({ input_tokens: 10, output_tokens: 50, iterations })).usage).toMatchObject({ inputTokens: 10, outputTokens: 50 });
     } finally {
       if (prev === undefined) delete process.env.ANTHROPIC_API_KEY;

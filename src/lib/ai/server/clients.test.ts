@@ -54,6 +54,10 @@ describe('지피티 응답 읽기', () => {
     // 소수 세부 값은 하한에서 뺀다 — 맞게 적힌 합계를 버리지 않게(관리자센터 22R)
     const frac = await callOpenAi({ ...REQ, fetchImpl: res({ input_tokens: 40, output_tokens: 10, output_tokens_details: { reasoning_tokens: 10.6 } }) });
     expect(frac.usage).toMatchObject({ inputTokens: 40, outputTokens: 10 });
+    // 창구 상한(5백만)을 넘는 수는 빠진 것 — 기록이 통째로 버려지지 않게 그 칸만 어림(코덱스 13R)
+    const huge = await callOpenAi({ ...REQ, fetchImpl: res({ input_tokens: 5_000_001, output_tokens: 7 }) });
+    expect(huge.usage?.outputTokens).toBe(7);
+    expect(huge.usage?.inputTokens).toBeLessThanOrEqual(5_000_000);
     const neg = await callOpenAi({ ...REQ, fetchImpl: res({ input_tokens: 40, output_tokens: -1 }) });
     expect(neg.usage?.inputTokens).toBe(40);
     expect(neg.usage?.outputTokens).toBeGreaterThan(0);

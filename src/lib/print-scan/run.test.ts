@@ -43,6 +43,8 @@ describe('runBundle — 읽다가 멈춘 묶음(코덱스 4R)', () => {
     expect(result.sheetId).toBe('sheet-1');
     expect(result.readFatal?.code).toBe('usage_limit_exceeded');
     expect(registerBundleWords).not.toHaveBeenCalled();
+    // 건너뛴 단어 등록도 알린다 — 알림이 단어 등록 안내를 내도록(코덱스 13R)
+    expect(result.otherWarned).toBe(true);
   });
 
   it('읽기 경고와 단어 경고가 함께 붙으면 둘 다 따로 알린다(코덱스 12R)', async () => {

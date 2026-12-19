@@ -115,6 +115,12 @@ export function answeredModelOf(value: unknown, requested: string): string | und
   return typeof value === 'string' && MODEL_NAME_RE.test(value) ? value : UNRECOGNIZED_MODEL;
 }
 
+/**
+ * 한 호출의 토큰 상한 — 관리자센터 창구(`usageIntake` MAX_TOKENS)와 같다. 넘는 수는 잘못 적힌 값이라 빠진 것으로 보고,
+ * 어림·합산한 값도 이 안으로 줄인다(넘으면 창구가 기록 전체를 400 으로 버린다, 시험관리 13R)
+ */
+export const MAX_CALL_TOKENS = 5_000_000;
+
 /** 응답이 적은 토큰 수 — 숫자가 아닌 칸은 null(한쪽만 빠져도 적힌 쪽은 지킨다, 코덱스 9R) */
 export interface ReportedTokens {
   input: number | null;
@@ -128,7 +134,7 @@ export interface ReportedTokens {
    * 어림할 때만 쓰는 하한(시도별 토큰 합 따위) — 적힌 합계가 있으면 쓰지 않고 모순 판정에도 안 쓴다
    * (클로드 맨 위 합계는 압축 시도를 빼고 셀 수 있다, 관리자센터 22R)
    */
-  floor?: { input: number; output: number };
+  floor?: { input: number; cached: number; output: number };
 }
 
 /**
@@ -138,7 +144,7 @@ export interface ReportedTokens {
  */
 export function tokenCount(v: unknown): number | null {
   // 음수·소수는 0 으로 다듬어 확정하지 않고 빠진 것으로 본다 — 그 칸만 어림한다(관리자센터 21R)
-  return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null;
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= MAX_CALL_TOKENS ? v : null;
 }
 
 /**
@@ -160,7 +166,7 @@ function outputOf(t: ReportedTokens | null): number | null {
 
 /** 입력 합계 — 이미 적힌 캐시 몫보다 작으면 모순이라 빠진 것으로 본다(창구가 400 으로 통째 버리지 않게, 관리자센터 19R) */
 function inputOf(t: ReportedTokens | null): number | null {
-  return t && t.input !== null && t.input >= t.knownInput ? t.input : null;
+  return t && t.input !== null && t.input >= t.knownInput && t.input <= MAX_CALL_TOKENS ? t.input : null;
 }
 
 /**
@@ -170,12 +176,14 @@ function inputOf(t: ReportedTokens | null): number | null {
  * @returns 채운 사용량
  */
 export function fillUsage(t: ReportedTokens | null, estimate: TokenUsage): TokenUsage {
-  return {
-    // 입력 합계만 빠졌어도 적힌 캐시 수는 지키고, 어림한 입력이 그보다 작지 않게(코덱스 관리자센터 17R)
-    inputTokens: inputOf(t) ?? Math.max(estimate.inputTokens, t?.knownInput ?? 0, t?.floor?.input ?? 0),
-    cachedInputTokens: t?.cached ?? 0,
-    outputTokens: outputOf(t) ?? Math.max(estimate.outputTokens, t?.knownOutput ?? 0, t?.floor?.output ?? 0),
-  };
+  const input = inputOf(t);
+  const outputTokens = outputOf(t) ?? Math.min(MAX_CALL_TOKENS, Math.max(estimate.outputTokens, t?.knownOutput ?? 0, t?.floor?.output ?? 0));
+  if (input !== null) return { inputTokens: input, cachedInputTokens: t?.cached ?? 0, outputTokens };
+  // 입력 합계가 빠졌으면 적힌 캐시 몫·시도별 합이 하한(코덱스 관리자센터 17·22R), 상한을 넘은 합계는 상한으로(시험관리 13R)
+  const inputTokens = Math.min(MAX_CALL_TOKENS, Math.max(estimate.inputTokens, t?.knownInput ?? 0, t?.floor?.input ?? 0, t?.input ?? 0));
+  // 시도별 합으로 복원할 때는 시도별 캐시 읽기도 캐시로 — 일반 입력으로 세면 한도가 더 빨리 찬다(관리자센터 23R)
+  const cached = Math.min(inputTokens, Math.max(t?.cached ?? 0, t?.floor?.cached ?? 0));
+  return { inputTokens, cachedInputTokens: cached, outputTokens };
 }
 
 /** 연결도 못 맺었다고 확실한 오류 코드 — 요청이 회사에 닿지 않았다(DNS·연결 거절·연결 시한·인증서) */
@@ -205,6 +213,8 @@ export function failedBeforeSend(error: unknown): boolean {
     if (at.code === 'ETIMEDOUT' && at.syscall === 'connect') return true;
     const code = typeof at.code === 'string' ? at.code : '';
     if (PRE_SEND_CODES.has(code) || PRE_SEND_PREFIXES.some(prefix => code.startsWith(prefix))) return true;
+    // 여러 주소에 연결하다 모두 실패하면 AggregateError — 하위 오류가 모두 연결 전 실패일 때만(관리자센터 23R)
+    if (Array.isArray(at.errors) && at.errors.length > 0 && at.errors.every(failedBeforeSend)) return true;
     at = at.cause;
   }
   return false;

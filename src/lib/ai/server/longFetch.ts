@@ -103,7 +103,13 @@ export function longFetch(input: string | URL | Request, init: LongInit = {}): P
       res.on('end', () => {
         if (!res.complete) return; // 중간에 끊긴 본문은 'error'/'aborted' 쪽이 거절한다
         signal?.removeEventListener('abort', onAbort);
-        resolve(toResponse(res, Buffer.concat(chunks)));
+        // Response 가 받지 않는 응답(본문 붙은 205 따위)이면 받은 상태를 실어 거절한다 — 던지면 약속 밖으로 새어
+        // 사용량 기록을 건너뛰고 프로세스를 죽인다(코덱스 13R)
+        try {
+          resolve(toResponse(res, Buffer.concat(chunks)));
+        } catch {
+          reject(cut());
+        }
       });
       res.on('aborted', () => reject(cut()));
       // 끝까지 못 받고 닫히면(어느 이벤트도 거절하지 않은 경우까지) 거절 — 이미 끝났으면 아무 일도 없다

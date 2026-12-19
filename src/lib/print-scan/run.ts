@@ -143,6 +143,10 @@ export async function runBundle(
   const words = bundle.register_words && !readFatal
     ? await registerWordsForBundle(bundle, html, { ...env, onWarnings: noteOther })
     : null;
+  // 단어 등록을 켰는데 읽기가 멈춰 건너뛰었으면 말한다 — 안 그러면 알림이 빠진 쪽만 안내한다(코덱스 13R)
+  if (bundle.register_words && readFatal) {
+    noteOther(['읽기가 멈춰 단어 등록은 하지 않았어요 — 빠진 쪽을 확인한 뒤 목록에서 단어 등록을 눌러 주세요.']);
+  }
 
   return {
     sheetId,
