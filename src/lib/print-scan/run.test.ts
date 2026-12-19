@@ -45,9 +45,11 @@ describe('runBundle — 읽다가 멈춘 묶음(코덱스 4R)', () => {
     const result = await runBundle(prior, doc, { ...env, onWarnings });
     expect(result.sheetId).toBe('sheet-1');
     // 건너뛴 사실을 영수증에도 남긴다 — 이미 올린 단어 수·카테고리는 그대로(코덱스 23R)
-    expect(updateBundle).toHaveBeenCalledWith('b1', { words_meta: expect.objectContaining({
+    // '읽기완료' 와 같은 쓰기로 — 따로 쓰면 그사이 다른 탭이 끝낸 등록을 덮는다(코덱스 24R)
+    expect(updateBundle).toHaveBeenCalledWith('b1', expect.objectContaining({ status: '읽기완료', words_meta: expect.objectContaining({
       status: 'failed', wordCount: 7, categoryId: 'cat-1', warnings: [STOPPED_WORDS_WARNING],
-    }) });
+    }) }));
+    expect(updateBundle.mock.calls.filter(([, patch]) => (patch as { words_meta?: unknown }).words_meta)).toHaveLength(1);
     expect(result.readFatal?.code).toBe('usage_limit_exceeded');
     expect(registerBundleWords).not.toHaveBeenCalled();
     // 건너뛴 단어 등록도 알린다 — 알림이 단어 등록 안내를 내도록(코덱스 13R)

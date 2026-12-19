@@ -81,7 +81,7 @@ function droppedWarnings(dropped: PrintWordsDropped): string[] {
  *    링크·삭제 안내가 한 번의 실패로 사라진다(코덱스 리뷰 P2). `wordCount` 는 줄지 않는다.
  */
 async function finish(
-  input: ReceiptTarget,
+  input: RegisterBundleWordsInput,
   meta: PrintWordsMeta,
   fatal: AiError | null,
 ): Promise<RegisterBundleWordsResult> {
@@ -107,19 +107,22 @@ async function finish(
   return { meta: saved, fatal };
 }
 
-/** 영수증을 남길 곳 — 지금까지의 영수증·저장 함수·경고 받기 */
-type ReceiptTarget = Pick<RegisterBundleWordsInput, 'previous' | 'persist' | 'onWarnings'>;
-
 /**
- * 단어 등록을 **건너뛴** 사실을 영수증에 남긴다(마지막 시도 = 못 했음). 이미 올려 둔 단어 수·카테고리는
- * 그대로다 — 업로드 뒤 진행 카드가 사라지면 어느 프린트가 건너뛰었는지 목록에서만 보인다(코덱스 23R).
- * 저장이 실패해도 던지지 않는다(경고로 말한다).
- * @param target - 지금까지의 영수증·저장 함수·경고 받기
+ * 단어 등록을 **건너뛴** 영수증(마지막 시도 = 못 했음). 이미 올려 둔 단어 수·카테고리는 그대로다 —
+ * 업로드 뒤 진행 카드가 사라지면 어느 프린트가 건너뛰었는지 목록에서만 보인다(코덱스 23R).
+ * 저장은 호출자가 '읽기완료' 와 **같은 쓰기**로 한다 — 따로 쓰면 그사이 다른 탭이 끝낸 등록을 덮는다(코덱스 24R).
+ * @param previous - 지금까지의 영수증
  * @param reason - 사람에게 보일 까닭
- * @returns 남긴 영수증
+ * @returns 남길 영수증
  */
-export async function recordSkippedWords(target: ReceiptTarget, reason: string): Promise<PrintWordsMeta> {
-  return (await finish(target, { status: 'failed', warnings: [reason] }, null)).meta;
+export function skippedWordsReceipt(previous: PrintWordsMeta | null | undefined, reason: string): PrintWordsMeta {
+  return {
+    status: 'failed',
+    wordCount: nextWordCount(previous?.wordCount ?? 0, 0, 0),
+    categoryId: previous?.categoryId ?? null,
+    warnings: [reason],
+    ranAt: new Date().toISOString(),
+  };
 }
 
 /**

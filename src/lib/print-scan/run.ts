@@ -3,7 +3,7 @@
 import { aiErrorMessage } from '@/lib/ai/errors';
 import { AiError, isAiError } from '@/lib/ai/types';
 import { FATAL_CODES } from '@/lib/problem-ocr/batch-run';
-import { recordSkippedWords, registerBundleWords } from '@/lib/print-words/register';
+import { registerBundleWords, skippedWordsReceipt } from '@/lib/print-words/register';
 import { probePageOrientation } from '@/lib/page-orientation';
 import type { OpenPdf } from '@/lib/pdf/pdfPages';
 import type { PrintBundle } from '@/types/print-scan';
@@ -108,11 +108,17 @@ export async function runBundle(
     // 못 올렸으면 **말한다** — 시험지는 멀쩡한데 트리에서만 안 보이는 것이 가장 찾기 어렵다
     await ensureSchoolMaterial(bundle, (warning) => noteOther([warning]));
 
+    // 단어 등록을 켰는데 읽기가 멈춰 건너뛰면 그 영수증도 **같은 쓰기**로 — '읽기완료' 가 목록의 단어 등록을 여는
+    // 순간과 따로 쓰면 그사이 다른 탭이 끝낸 등록을 덮는다(코덱스 24R). 이미 올린 단어 수·카테고리는 그대로
+    const skippedWords = bundle.register_words && readFatal
+      ? { words_meta: skippedWordsReceipt(bundle.words_meta, STOPPED_WORDS_WARNING) }
+      : {};
     await updateBundle(bundle.id, {
       status: '읽기완료',
       ocr_html: html,
       ocr_meta: meta,
       page_paths: bundle.page_paths,
+      ...skippedWords,
     });
     env.onProgress?.({ phase: 'save', done: 1, total: 1 });
   } catch (e) {
@@ -149,12 +155,8 @@ export async function runBundle(
   // 단어 등록을 켰는데 읽기가 멈춰 건너뛰었으면 말한다 — 안 그러면 알림이 빠진 쪽만 안내한다(코덱스 13R)
   if (bundle.register_words && readFatal) {
     // 목록의 단어 등록은 읽어 둔 원문(ocr_html)만 쓴다 — 시험지를 고쳐도 빠진 쪽 단어는 안 들어간다(코덱스 14R)
-    // 영수증에도 남겨 목록의 단어 칩이 '단어 등록 실패' 와 그 까닭을 보인다(코덱스 23R) — 경고는 영수증이 알린다
-    await recordSkippedWords({
-      previous: bundle.words_meta,
-      persist: async (meta) => { await updateBundle(bundle.id, { words_meta: meta }); },
-      onWarnings: noteOther,
-    }, STOPPED_WORDS_WARNING);
+    // 영수증은 위 '읽기완료' 쓰기에 실렸다 — 목록의 단어 칩이 '단어 등록 실패' 와 그 까닭을 보인다(코덱스 23·24R)
+    noteOther([STOPPED_WORDS_WARNING]);
   }
 
   return {
