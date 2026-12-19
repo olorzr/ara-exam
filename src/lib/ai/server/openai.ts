@@ -89,10 +89,16 @@ export async function callOpenAi(req: AiCallRequest): Promise<AiCallResult> {
       signal,
     });
     const json: unknown = await res.json().catch(() => null);
-    if (req.signal?.aborted || timeout.aborted) {
-      return afterAbort(req.signal?.aborted ? 'cancelled' : 'timeout', res.ok, json, req, Date.now() - startedAt);
+    const aborted = req.signal?.aborted || timeout.aborted;
+    // 오류 머리면 상태로 까닭을 먼저 고른다 — 한도·크레딧·권한을 취소·시한으로 뭉개면 일괄 읽기가 안 멈춘다
+    if (!res.ok) {
+      const code = httpErrorCode(res.status, json);
+      if (aborted && code === 'provider_unavailable') {
+        return { ok: false, code: req.signal?.aborted ? 'cancelled' : 'timeout', model, usage: null };
+      }
+      return { ok: false, code, model, usage: null };
     }
-    if (!res.ok) return { ok: false, code: httpErrorCode(res.status, json), model, usage: null };
+    if (aborted) return afterAbort(req.signal?.aborted ? 'cancelled' : 'timeout', json, req, Date.now() - startedAt);
     // 200 인데 본문을 못 읽었으면(읽는 중 연결 끊김) OpenAI 는 다 만들고 청구했다 — 어림으로라도 센다
     if (json === null) {
       return { ok: false, code: 'invalid_output', model, usage: estimateAbandonedUsage(req, Date.now() - startedAt) };
@@ -104,6 +110,11 @@ export async function callOpenAi(req: AiCallRequest): Promise<AiCallResult> {
     const status = error instanceof BodyInterruptedError ? error.status : null;
     const paid = status !== null && status >= 200 && status < 300;
     const unpaid = status !== null && !paid;
+    // 오류 머리를 받은 뒤 끊겼으면 상태로 까닭을 먼저 고른다(취소·시한이어도 401·크레딧 소진은 그대로 알린다)
+    if (unpaid && status !== null) {
+      const code = httpErrorCode(status, null);
+      if (code !== 'provider_unavailable') return { ok: false, code, model, usage: null };
+    }
     if (req.signal?.aborted) {
       // 보내자마자 취소했으면(연결 중) OpenAI 가 받지도 않았을 가능성이 크다 — 세지 않는다
       if (unpaid || (!paid && elapsed < CANCEL_GRACE_MS)) return { ok: false, code: 'cancelled', model, usage: null };
@@ -113,18 +124,13 @@ export async function callOpenAi(req: AiCallRequest): Promise<AiCallResult> {
       return unpaid ? { ok: false, code: 'timeout', model, usage: null } : abandoned('timeout', req, elapsed);
     }
     if (paid) return { ok: false, code: 'invalid_output', model, usage: estimateAbandonedUsage(req, elapsed) };
-    // 오류 머리를 받은 뒤 본문이 끊겼으면 상태로 까닭을 고른다(한도·크레딧 소진을 '일시 장애' 로 뭉개지 않게)
-    if (unpaid && status !== null) return { ok: false, code: httpErrorCode(status, null), model, usage: null };
     console.error('[ai/openai] 요청 실패', error instanceof Error ? error.name : '');
     return { ok: false, code: 'provider_unavailable', model, usage: null };
   }
 }
 
-function afterAbort(
-  code: 'cancelled' | 'timeout', ok: boolean, json: unknown, req: AiCallRequest, elapsedMs: number,
-): AiCallResult {
+function afterAbort(code: 'cancelled' | 'timeout', json: unknown, req: AiCallRequest, elapsedMs: number): AiCallResult {
   if (json === null) return abandoned(code, req, elapsedMs);
-  if (!ok) return { ok: false, code, model: req.model, usage: null };
   // 본문을 다 받은 뒤(읽는 끝자락)에 시한·취소가 걸렸으면 다 만든 결과다 — 버리지 않는다
   const done = readResponse(json, req.model);
   if (done.ok) return done;
@@ -193,8 +199,8 @@ export function readResponse(json: unknown, model: string): AiCallResult {
 const MODEL_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
 
 /**
- * 응답의 모델이 부른 모델과 다르면 그 이름(단가를 답한 모델로도 세게). 스냅샷 이름(gpt-…-2026-…)이 와도
- * 관리자센터는 모르는 모델을 가장 비싸게 세니 덜 세는 일은 없다.
+ * 응답의 모델이 부른 모델과 다르면 그 이름. 관리자센터는 원가를 **부른 모델·답한 모델 중 비싼 쪽**으로 센다
+ * (스냅샷 이름 gpt-…-YYYY-MM-DD 는 바탕 모델 값, 단가표에 없는 모델은 가장 비싸게) — 덜 세는 일은 없다.
  * @param value - 응답 json.model
  * @param requested - 부른 모델
  * @returns 다른 모델 이름 또는 undefined

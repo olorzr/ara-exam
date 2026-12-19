@@ -1,6 +1,8 @@
 'use client';
 
-import { AiError } from '@/lib/ai/types';
+import { aiErrorMessage } from '@/lib/ai/errors';
+import { AiError, isAiError } from '@/lib/ai/types';
+import { FATAL_CODES } from '@/lib/problem-ocr/batch-run';
 import { registerBundleWords } from '@/lib/print-words/register';
 import { probePageOrientation } from '@/lib/page-orientation';
 import type { OpenPdf } from '@/lib/pdf/pdfPages';
@@ -58,7 +60,8 @@ export interface PrintBundleRunResult {
  * @param doc - 열어 둔 PDF
  * @param env - 읽기 환경
  * @returns 시험지 id 와 단어 등록 결과
- * @throws AiError - 멈춰야 하는 오류(취소·한도·권한)일 때만 다시 던진다
+ * @throws 읽기·저장이 실패했을 때 — 읽기가 한도·권한·취소로 멈춘 뒤의 저장 실패면 **그 AI 까닭**을 던진다
+ *   (저장 오류는 묶음 경고에 남긴다). 저장 오류만 던지면 호출자가 다음 프린트를 또 부른다(코덱스 5R)
  */
 export async function runBundle(
   bundle: PrintBundle,
@@ -97,6 +100,9 @@ export async function runBundle(
     });
     env.onProgress?.({ phase: 'save', done: 1, total: 1 });
   } catch (e) {
+    // 읽기가 멈춰야 하는 까닭으로 끝난 뒤 저장이 실패했으면, 호출자에게는 그 까닭을 던진다 —
+    // 이 오류 자체가 멈춰야 하는 것이면 그대로
+    const stopWith = readFatal && !(isAiError(e) && FATAL_CODES.has(e.code)) ? readFatal : null;
     await updateBundle(bundle.id, {
       status: '실패',
       ocr_meta: {
@@ -106,13 +112,14 @@ export async function runBundle(
           e instanceof Error && e.message
             ? `읽기가 끝나지 못했어요: ${e.message}`
             : '읽기가 끝나지 못했어요.',
+          ...(stopWith ? [`읽기도 도중에 멈췄어요: ${aiErrorMessage(stopWith.code)}`] : []),
           '목록에서 다시 읽기를 누르면 올려 둔 원본으로 다시 시도합니다.',
         ],
       },
     }).catch(() => {
       // 상태 정리까지 실패하면 어쩔 수 없다 — 원래 오류를 가리지 않는다
     });
-    throw e;
+    throw stopWith ?? e;
   }
 
   // ⚠️ 단어 등록은 **위 try/catch 바깥**이다. 시험지는 이미 저장됐고 상태도 '읽기완료' 라,

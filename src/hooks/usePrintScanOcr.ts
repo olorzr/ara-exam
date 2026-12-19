@@ -175,7 +175,14 @@ function announce(result: PrintScanRunResult): void {
   // 만들어지긴 했으나 빠진 데가 있는 것 — 성공으로 뭉뚱그리면 그대로 인쇄된다
   if (result.warned > 0) parts.push(`${result.warned}장은 확인 필요`);
   if (result.words > 0) parts.push(`단어 ${result.words}개 등록`);
-  toast.warning(`${parts.join(' · ')} — 목록에서 다시 읽을 수 있어요.`);
+  toast.warning(`${parts.join(' · ')}${stopReason(result.stopped)} — 목록에서 다시 읽을 수 있어요.`);
+}
+
+/** 멈춘 까닭 한 줄(취소는 사람이 한 일이라 덧붙이지 않는다) */
+function stopReason(stopped: unknown): string {
+  if (!stopped) return '';
+  if (isAiError(stopped)) return stopped.code === 'cancelled' ? '' : ` (${aiErrorMessage(stopped.code)})`;
+  return stopped instanceof Error && stopped.message ? ` (${stopped.message})` : '';
 }
 
 function reportError(e: unknown, fallback: string): void {

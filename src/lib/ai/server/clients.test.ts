@@ -50,6 +50,18 @@ describe('지피티 응답 읽기', () => {
     const b = new AbortController();
     expect(await callOpenAi({ ...req, signal: b.signal, fetchImpl: cancelAfterHeaders(429, b) }))
       .toMatchObject({ ok: false, code: 'cancelled', usage: null });
+    // 권한 오류 머리 뒤의 취소·시한은 상태로 까닭을 고른다 — 일괄 읽기가 멈추게(코덱스 5R)
+    const c = new AbortController();
+    expect(await callOpenAi({ ...req, signal: c.signal, fetchImpl: cancelAfterHeaders(401, c) }))
+      .toMatchObject({ ok: false, code: 'unauthorized', usage: null });
+    // 본문까지 받은 오류 응답 뒤에 취소가 걸려도 같다
+    const d = new AbortController();
+    const errorThenCancel = (async () => {
+      d.abort();
+      return new Response(JSON.stringify({ error: { code: 'insufficient_quota' } }), { status: 429 });
+    }) as unknown as typeof fetch;
+    expect(await callOpenAi({ ...req, signal: d.signal, fetchImpl: errorThenCancel }))
+      .toMatchObject({ ok: false, code: 'academy_credit_exhausted', usage: null });
     vi.unstubAllEnvs();
   });
 

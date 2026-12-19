@@ -39,6 +39,19 @@ export interface PrintScanRunResult {
   warned: number;
   /** 이 스캔에서 등록된 단어 수 합계 */
   words: number;
+  /**
+   * 남은 묶음을 '대기' 로 둔 채 멈춘 까닭(한도·권한·취소·쪽 준비 실패 등) — 끝까지 돌았으면 null.
+   * 행은 이미 저장됐으므로 던지지 않고 여기로 알린다 — 화면이 목록으로 가서 '다시 읽기' 로 이어 가게(코덱스 5R)
+   */
+  stopped: unknown;
+}
+
+/** 읽기 결과 수(스캔 id 빼고) */
+type ReadCounts = Omit<PrintScanRunResult, 'scanId'>;
+
+/** 묶음을 하나도 시작하지 못하고 멈췄을 때 */
+function nothingStarted(count: number, stopped: unknown): ReadCounts {
+  return { ok: 0, failed: 0, pending: count, warned: 0, words: 0, stopped };
 }
 
 /** 저장까지 마친 묶음 행 */
@@ -115,8 +128,14 @@ export async function runPrintScan(
   });
   await insertBundles(bundles);
 
-  // 3) 읽기
-  const doc = await openPdfSource({ kind: 'file', file: input.file });
+  // 3) 읽기 — 행은 이미 있다. 여기서부터는 무엇이 던져져도 스캔 id 를 돌려준다
+  //    (null 을 돌려주면 화면이 목록으로 안 가고, 다시 올리면 같은 스캔이 하나 더 생긴다 — 코덱스 5R)
+  let doc: OpenPdf;
+  try {
+    doc = await openPdfSource({ kind: 'file', file: input.file });
+  } catch (e) {
+    return { scanId, ...nothingStarted(bundles.length, e) };
+  }
   try {
     const result = await readBundlesInOrder(scanId, bundles, doc, env);
     return { scanId, ...result };
@@ -131,21 +150,28 @@ async function readBundlesInOrder(
   rows: SavedRow[],
   doc: OpenPdf,
   env: RunEnv,
-): Promise<{ ok: number; failed: number; pending: number; warned: number; words: number }> {
+): Promise<ReadCounts> {
   // 쪽 이미지는 한 번에 올린다 — 묶음마다 열면 같은 캔버스를 여러 번 그린다
   const pages = [...new Set(rows.flatMap((r) => r.pages))].sort((a, b) => a - b);
 
   // 방향은 **저장하기 전에** 확인한다 — 올려 둔 원본 이미지도 바로 선 채로 저장되어야
-  // 편집 화면의 대조가 본문과 맞는다. 스캔 전체를 한 번에 물어 묶음마다 다시 묻지 않는다
-  const orientation = await probePageOrientation(doc, pages, {
-    signal: env.signal,
-    onProgress: (done, total) => env.onProgress?.({ phase: 'orient', done, total }),
-  });
+  // 편집 화면의 대조가 본문과 맞는다. 스캔 전체를 한 번에 물어 묶음마다 다시 묻지 않는다.
+  // 방향 확인이 한도·권한·취소로 던지거나 쪽 이미지를 못 올리면 묶음은 모두 '대기' 로 남긴다
+  let orientation: Awaited<ReturnType<typeof probePageOrientation>>;
+  let pagePaths: Map<number, string>;
+  try {
+    orientation = await probePageOrientation(doc, pages, {
+      signal: env.signal,
+      onProgress: (done, total) => env.onProgress?.({ phase: 'orient', done, total }),
+    });
+    pagePaths = await uploadPrintPageImages(doc, scanId, pages, env.signal, (done, total) => {
+      env.onProgress?.({ phase: 'page', done, total });
+    }, orientation.rotations);
+  } catch (e) {
+    return nothingStarted(rows.length, e);
+  }
 
-  const pagePaths = await uploadPrintPageImages(doc, scanId, pages, env.signal, (done, total) => {
-    env.onProgress?.({ phase: 'page', done, total });
-  }, orientation.rotations);
-
+  let stopped: unknown = null;
   let ok = 0;
   let failed = 0;
   let warned = 0;
@@ -175,16 +201,22 @@ async function readBundlesInOrder(
       if (sawWarnings) warned += 1;
       // 읽기 도중이나 단어 등록이 한도·권한·취소로 끝났으면 **다음 묶음도 같은 이유로 죽는다.**
       // 시험지는 이미 만들어졌으니 실패로 세지 않고, 남은 묶음만 '대기' 로 남긴다
-      if (result.readFatal || result.wordsFatal) break;
+      if (result.readFatal || result.wordsFatal) {
+        stopped = result.readFatal ?? result.wordsFatal;
+        break;
+      }
     } catch (e) {
       failed += 1;
       // 한도·권한·취소는 다음 묶음도 같은 이유로 죽는다 — 남은 것은 **손대지 않고** 멈춘다
       // ('대기' 로 남아야 정직하다: 시작도 안 했으니 실패가 아니다)
-      if (isAiError(e) && FATAL_CODES.has(e.code)) break;
+      if (isAiError(e) && FATAL_CODES.has(e.code)) {
+        stopped = e;
+        break;
+      }
     }
   }
 
-  return { ok, failed, pending: rows.length - ok - failed, warned, words };
+  return { ok, failed, pending: rows.length - ok - failed, warned, words, stopped };
 }
 
 /**

@@ -5,13 +5,14 @@ import type { PrintBundle } from '@/types/print-scan';
 
 const readBundle = vi.fn();
 const registerBundleWords = vi.fn();
+const createSheetForBundle = vi.fn();
 vi.mock('./read-bundle', () => ({ readBundle: (...args: unknown[]) => readBundle(...args) }));
 vi.mock('@/lib/print-words/register', () => ({
   registerBundleWords: (...args: unknown[]) => registerBundleWords(...args),
 }));
 vi.mock('@/lib/page-orientation', () => ({ probePageOrientation: vi.fn() }));
 vi.mock('./save', () => ({
-  createSheetForBundle: async () => 'sheet-1',
+  createSheetForBundle: (...args: unknown[]) => createSheetForBundle(...args),
   ensureSchoolMaterial: async () => undefined,
   updateBundle: async () => undefined,
 }));
@@ -26,6 +27,8 @@ describe('runBundle — 읽다가 멈춘 묶음(코덱스 4R)', () => {
   beforeEach(() => {
     readBundle.mockReset();
     registerBundleWords.mockReset();
+    createSheetForBundle.mockReset();
+    createSheetForBundle.mockResolvedValue('sheet-1');
   });
 
   it('한도로 남은 쪽을 못 읽었으면 시험지는 만들되 단어 등록을 부르지 않고 그 까닭을 돌려준다', async () => {
@@ -44,5 +47,19 @@ describe('runBundle — 읽다가 멈춘 묶음(코덱스 4R)', () => {
     registerBundleWords.mockResolvedValue({ meta: { registered: 2 }, fatal: null });
     const result = await runBundle({ ...bundle, register_words: false }, doc, env);
     expect(result.readFatal).toBeNull();
+  });
+
+  it('멈춘 뒤 시험지 저장이 실패하면 저장 오류가 아니라 AI 까닭을 던진다 — 호출자가 다음 프린트로 가지 않게(코덱스 5R)', async () => {
+    readBundle.mockResolvedValue({
+      html: '<p>가</p>', meta: { pages: [1, 2, 3] }, fatal: new AiError('academy_credit_exhausted'),
+    });
+    createSheetForBundle.mockRejectedValue(new Error('저장 실패'));
+    await expect(runBundle(bundle, doc, env)).rejects.toMatchObject({ code: 'academy_credit_exhausted' });
+  });
+
+  it('다 읽은 뒤 저장이 실패하면 저장 오류를 그대로 던진다', async () => {
+    readBundle.mockResolvedValue({ html: '<p>가</p>', meta: { pages: [1, 2, 3] }, fatal: null });
+    createSheetForBundle.mockRejectedValue(new Error('저장 실패'));
+    await expect(runBundle(bundle, doc, env)).rejects.toThrow('저장 실패');
   });
 });

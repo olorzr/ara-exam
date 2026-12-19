@@ -52,7 +52,12 @@ describe('클로드 SDK 호출', () => {
     }
   });
 
-  it('오류 머리(429)를 받은 뒤 취소가 걸리면 세지 않는다 — 클로드는 만든 것이 없다(코덱스 4R)', async () => {
+  it.each([
+    [429, 'rate_limit_error', 'cancelled'],
+    // 크레딧·권한이면 까닭을 상태로 — 취소로 뭉개면 일괄 읽기가 다음 묶음을 또 부른다(코덱스 5R)
+    [402, 'billing_error', 'academy_credit_exhausted'],
+    [401, 'authentication_error', 'unauthorized'],
+  ])('오류 머리(%i)를 받은 뒤 취소가 걸리면 세지 않는다 — 클로드는 만든 것이 없다(코덱스 4R)', async (status, type, code) => {
     const prev = process.env.ANTHROPIC_API_KEY;
     process.env.ANTHROPIC_API_KEY = 'test-key';
     const controller = new AbortController();
@@ -63,8 +68,8 @@ describe('클로드 SDK 호출', () => {
       // 오래 기다린 뒤(취소 유예를 넘겨) 오류 머리를 받고 그 순간 취소된 경우
       offset = 600_000;
       controller.abort();
-      return new Response(JSON.stringify({ type: 'error', error: { type: 'rate_limit_error', message: 'x' } }), {
-        status: 429, headers: { 'content-type': 'application/json' },
+      return new Response(JSON.stringify({ type: 'error', error: { type, message: 'x' } }), {
+        status, headers: { 'content-type': 'application/json' },
       });
     }) as typeof fetch;
     try {
@@ -72,7 +77,7 @@ describe('클로드 SDK 호출', () => {
         model: 'claude-sonnet-5-5', prompt: 'p', schemaName: 'passage_quiz', schema: { type: 'object' },
         effort: 'medium', maxOutputTokens: 32_000, timeoutMs: 900_000, fetchImpl, signal: controller.signal,
       });
-      expect(r).toMatchObject({ ok: false, code: 'cancelled', usage: null });
+      expect(r).toMatchObject({ ok: false, code, usage: null });
     } finally {
       now.mockRestore();
       if (prev === undefined) delete process.env.ANTHROPIC_API_KEY;

@@ -81,6 +81,7 @@ export async function POST(request: NextRequest) {
   // 쓴 토큰은 성공·실패와 상관없이 센다. 기록 약속은 호출을 기다리기 **전에** 만들고 after() 에 건다 —
   // 브라우저가 취소해 응답이 끊겨도 기록이 등록돼 있다. 그리고 응답 **앞에서** 기록을 기다린다 —
   // 프린트 읽기처럼 응답을 받자마자 다음 묶음을 부르면, 기록이 늦어 다음 check 가 한도를 못 본다(코덱스 리뷰).
+  // 원가는 관리자센터가 센다 — 답한 모델(answeredModel)이 다르면 부른 모델·답한 모델 중 비싼 쪽 단가로.
   const recorded = callPromise.then(async result => {
     if (!result.usage) return;
     await recordUsage({

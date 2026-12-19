@@ -139,8 +139,11 @@ export async function callClaude(req: AiCallRequest): Promise<AiCallResult> {
     return readClaudeMessage(json, model);
   } catch (error: unknown) {
     // 오류 머리(상태)를 받았으면 클로드는 만든 것이 없다 — 취소·시한이어도 세지 않는다(까닭만 취소·시한)
-    const status = error instanceof Anthropic.APIError && typeof error.status === 'number' ? error.status : null;
-    if (status !== null && (req.signal?.aborted || timeout.aborted)) {
+    const byStatus = error instanceof Anthropic.APIError && typeof error.status === 'number'
+      ? claudeErrorCode(error.status, error.type, error.message) : null;
+    if (byStatus !== null && (req.signal?.aborted || timeout.aborted)) {
+      // 상태로 고른 까닭이 한도·크레딧·권한이면 그대로 알린다(일괄 읽기가 멈추게) — '잠깐 안 됨' 만 취소·시한으로
+      if (byStatus !== 'provider_unavailable') return { ok: false, code: byStatus, model, usage: null };
       return { ok: false, code: req.signal?.aborted ? 'cancelled' : 'timeout', model, usage: null };
     }
     if (req.signal?.aborted) {
@@ -149,9 +152,7 @@ export async function callClaude(req: AiCallRequest): Promise<AiCallResult> {
       return abandoned('cancelled', req, elapsed);
     }
     if (timeout.aborted) return abandoned('timeout', req, Date.now() - startedAt);
-    if (error instanceof Anthropic.APIError && typeof error.status === 'number') {
-      return { ok: false, code: claudeErrorCode(error.status, error.type, error.message), model, usage: null };
-    }
+    if (byStatus !== null) return { ok: false, code: byStatus, model, usage: null };
     console.error('[ai/claude] 요청 실패', error instanceof Error ? error.name : '');
     return { ok: false, code: 'provider_unavailable', model, usage: null };
   }

@@ -33,6 +33,7 @@ export type UsageRecordInput = {
   provider: AiProvider;
   feature: string;
   model: string;
+  /** 답한 모델이 다르면 — 관리자센터가 부른 모델·답한 모델 중 비싼 쪽 단가로 센다 */
   answeredModel?: string;
   usage: TokenUsage;
   status: 'completed' | 'failed';
