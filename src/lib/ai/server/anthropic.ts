@@ -285,9 +285,9 @@ function readTokens(json: unknown): ReportedTokens | null {
   const input = tokenCount(u.input_tokens);
   // 맨 위 캐시 칸이 빠졌으면 시도별 기록(압축 빼고)에서 — 빠진 채 입력 합계를 확정하면 캐시 몫이 통째로 빠진다(관리자센터 24R)
   const cacheRead = tokenCount(u.cache_read_input_tokens) ?? iterationDetail(u.iterations, it => detailCount(it.cache_read_input_tokens));
-  // 캐시 만들기 합계가 빠졌으면 TTL별 내역(usage.cache_creation)·시도별 기록 중 큰 쪽(시험관리 15R)
-  const cacheCreate = tokenCount(u.cache_creation_input_tokens)
-    ?? Math.max(ttlCreation(u.cache_creation), iterationDetail(u.iterations, iterationCreated));
+  // 캐시 만들기 합계가 빠졌거나 TTL별 내역(usage.cache_creation)보다 작으면 내역·시도별 기록 중 큰 쪽(시험관리 15R·관리자센터 33R)
+  const createTotal = createdWithin(tokenCount(u.cache_creation_input_tokens), u.cache_creation);
+  const cacheCreate = createTotal ?? Math.max(ttlCreation(u.cache_creation), iterationDetail(u.iterations, iterationCreated));
   // 압축 시도의 토큰은 맨 위 usage 칸에 들지 않는다(SDK BetaIterationsUsage) — 늘 더한다(시험관리 19R)
   const compact = compactionUsage(u.iterations);
   const knownInput = cacheCreate + cacheRead + compact.cached + compact.created;
@@ -323,9 +323,14 @@ function ttlCreation(detail: unknown): number {
   return detailCount(detail.ephemeral_5m_input_tokens) + detailCount(detail.ephemeral_1h_input_tokens);
 }
 
-/** 시도 하나의 캐시 만들기 — 합계 칸이 없으면 그 시도의 TTL별 내역(관리자센터 28R) */
+/** 시도 하나의 캐시 만들기 — 합계 칸이 없거나 TTL별 내역보다 작으면 그 내역(관리자센터 28·33R) */
 function iterationCreated(it: Record<string, unknown>): number {
-  return tokenCount(it.cache_creation_input_tokens) ?? ttlCreation(it.cache_creation);
+  return createdWithin(tokenCount(it.cache_creation_input_tokens), it.cache_creation) ?? ttlCreation(it.cache_creation);
+}
+
+/** 캐시 만들기 합계 — 같은 usage 의 TTL별 내역 합보다 작으면 모순이라 빠진 것(null)으로 본다(관리자센터 33R) */
+function createdWithin(total: number | null, detail: unknown): number | null {
+  return total !== null && total >= ttlCreation(detail) ? total : null;
 }
 
 /** 압축이 아닌 시도의 세부 칸 합 — 맨 위 캐시 칸이 빠졌을 때만 쓴다(관리자센터 24R) */

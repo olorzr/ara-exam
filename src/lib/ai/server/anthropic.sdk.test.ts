@@ -235,6 +235,11 @@ describe('클로드 SDK 호출', () => {
       expect((await call({ input_tokens: 100, output_tokens: 5,
         iterations: [{ type: 'message', cache_creation: { ephemeral_5m_input_tokens: 6_000 } }] })).usage)
         .toMatchObject({ inputTokens: 6_100, cachedInputTokens: 0 });
+      // 합계가 TTL별 내역보다 작으면 모순 — 내역을 하한으로(관리자센터 33R, 맨 위·시도별 둘 다)
+      expect((await call({ input_tokens: 100, output_tokens: 5, cache_creation_input_tokens: 0,
+        cache_creation: { ephemeral_5m_input_tokens: 2_000 } })).usage).toMatchObject({ inputTokens: 2_100 });
+      expect((await call({ input_tokens: 100, output_tokens: 5, iterations: [{ type: 'message', cache_creation_input_tokens: 0,
+        cache_creation: { ephemeral_5m_input_tokens: 2_000 } }] })).usage).toMatchObject({ inputTokens: 2_100 });
       // 입력 + 캐시 합이 창구 상한을 넘으면 상한으로(시험관리 13R)
       expect((await call({ input_tokens: 3_000_000, cache_read_input_tokens: 3_000_000, output_tokens: 5 })).usage)
         .toMatchObject({ inputTokens: 5_000_000, cachedInputTokens: 3_000_000 });
