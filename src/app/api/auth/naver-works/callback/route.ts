@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { isAllowedEmailDomain } from '@/lib/constants';
 import { resolveAppOrigin } from '@/lib/app-origin';
+import { oauthCallbackRejection } from '@/lib/oauth-callback-reason';
 
 const TOKEN_URL = 'https://auth.worksmobile.com/oauth2/v2.0/token';
 const USER_API_URL = 'https://www.worksapis.com/v1.0/users/me';
@@ -42,7 +43,10 @@ export async function GET(request: Request) {
   const cookieStore = await cookies();
   const savedState = cookieStore.get('oauth_state')?.value;
 
-  if (!code || !state || state !== savedState) {
+  const rejection = oauthCallbackRejection(url.searchParams, savedState);
+  if (rejection || !code || !state || state !== savedState) {
+    // 값(code·state)은 찍지 않고 까닭만 남긴다 — 로그인을 다시 눌러야 하던 원인을 가르려고(2026-12-19).
+    console.warn(`[naver-works/callback] invalid_request: ${rejection ?? 'unknown'}`);
     return NextResponse.redirect(`${loginUrl}?error=invalid_request`);
   }
 

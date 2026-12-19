@@ -73,6 +73,9 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      // ⚠️ 옛 주소(ara-exam.vercel.app)의 화면을 정식 주소로 통째로 넘기지 말 것(2026-12-19 시도했다 걷음).
+      // 단어 임시저장·오류 신고 보관분·화면 설정이 주소별 브라우저 저장소(localStorage)에 있어 옛 주소에
+      // 남은 것을 못 찾게 된다(코덱스 2·3R). 로그인 실패는 로그인 시작 라우트가 정식 주소로 넘겨 막는다.
       // 카테고리 관리가 단어 관리 하위에서 최상위 메뉴로 올라갔다. 북마크·옛 링크 보호용.
       // permanent:false — 브라우저가 영구 캐시하지 않게 해서 되돌릴 여지를 남긴다.
       { source: '/words/categories', destination: '/categories', permanent: false },

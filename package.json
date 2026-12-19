@@ -1,6 +1,6 @@
 {
   "name": "ara-exam",
-  "version": "0.9.114",
+  "version": "0.9.116",
   "private": true,
   "scripts": {
     "dev": "next dev",
