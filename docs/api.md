@@ -99,7 +99,7 @@
 - 인증: 위와 같다
 - Response: `{ counted: boolean, providers: { provider: 'openai' | 'claude', percent: number, blocked: boolean, resetsOn: string | null }[] }`
   (관리자센터 `status` 를 좁힌 것 — 원장은 `counted: false`)
-- 에러: 404 기능 꺼짐 · 503 관리자센터 못 닿음
+- 에러: 403 `access_denied`(관리자센터가 재직 직원으로 확인하지 못한 계정 — 다시 해도 안 된다) · 404 기능 꺼짐 · 503 관리자센터 못 닿음
 
 ## POST /api/sync-to-grades
 - 설명: 만들어진 단어 시험지를 ara-system(학원 관리 시스템) 성적에 **회차로 자동 등록**한다.

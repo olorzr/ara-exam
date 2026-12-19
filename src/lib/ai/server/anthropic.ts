@@ -54,7 +54,8 @@ const SDK_LOG_LEVEL = 'off';
 /** 호출마다 새로 만든다(가볍다) — fetch 를 감싸 요청이 닿았는지 본다 */
 function clientFor(key: string, probe: SendProbe, fetchImpl?: typeof fetch): Anthropic {
   const fetch = probingFetch(fetchImpl ?? globalThis.fetch, probe);
-  return new Anthropic({ apiKey: key, maxRetries: 0, timeout: SDK_TIMEOUT_MS, logLevel: SDK_LOG_LEVEL, fetch });
+  // 트레이싱도 끈다 — logLevel 과 따로라, OpenTelemetry 수집기가 있으면 제공사 오류 글자·프롬프트를 span 에 남긴다(코덱스 27R)
+  return new Anthropic({ apiKey: key, maxRetries: 0, timeout: SDK_TIMEOUT_MS, logLevel: SDK_LOG_LEVEL, openTelemetry: false, fetch });
 }
 
 /** 구조화 출력이 받지 않는 숫자·길이 제약 — 길이·개수는 화면의 파서가 그대로 본다 */
