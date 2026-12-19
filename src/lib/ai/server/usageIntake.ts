@@ -132,10 +132,11 @@ export async function recordUsage(input: UsageRecordInput, send: Post = post): P
  * 설정 화면의 사용률.
  * @param userId - 로그인 계정 id
  * @param send - 테스트용 대역
- * @returns 사용률, 못 읽으면 null
+ * @returns 사용률 · 재직 직원이 아니면 'access_denied'(다시 해도 안 된다, 코덱스 26R) · 못 읽으면 null
  */
-export async function readUsageStatus(userId: string, send: Post = post): Promise<UsageStatus | null> {
+export async function readUsageStatus(userId: string, send: Post = post): Promise<UsageStatus | 'access_denied' | null> {
   const res = await send({ action: 'status', userId }, STATUS_TIMEOUT_MS);
+  if (res?.status === 403) return 'access_denied';
   if (!res || res.status !== 200 || !isRecord(res.json) || res.json.ok !== true) return null;
   const list = Array.isArray(res.json.providers) ? res.json.providers : [];
   const providers: ProviderUsage[] = [];

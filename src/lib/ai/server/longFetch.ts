@@ -90,7 +90,10 @@ export function longFetch(input: string | URL | Request, init: LongInit = {}): P
       if (aborted) return connected ? abortError() : abortError(new RequestNotSentError(error));
       return connected ? markMaybeSent(error ?? new Error('요청이 끊겼다')) : new RequestNotSentError(error);
     };
-    const req = send(url, { method: init.method ?? 'GET', headers: init.headers }, res => {
+    // 압축하지 말라고 밝힌다 — 받은 바이트를 풀지 않고 Response 에 넣으므로, 압축된 2xx 면 정상 결과도
+    // json() 에서 실패해 다시 부른다(코덱스 26R)
+    const headers = { ...init.headers, 'accept-encoding': 'identity' };
+    const req = send(url, { method: init.method ?? 'GET', headers }, res => {
       headerStatus = res.statusCode ?? 0;
       const chunks: Buffer[] = [];
       let size = 0;

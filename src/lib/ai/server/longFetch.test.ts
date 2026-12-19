@@ -27,7 +27,7 @@ describe('longFetch', () => {
       req.on('data', c => { body += c; });
       req.on('end', () => {
         res.writeHead(201, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ method: req.method, auth: req.headers.authorization, body: JSON.parse(body) }));
+        res.end(JSON.stringify({ method: req.method, auth: req.headers.authorization, enc: req.headers['accept-encoding'], body: JSON.parse(body) }));
       });
     });
     const res = await longFetch(url, {
@@ -35,7 +35,8 @@ describe('longFetch', () => {
     });
     expect(res.status).toBe(201);
     expect(res.ok).toBe(true);
-    expect(await res.json()).toEqual({ method: 'POST', auth: 'Bearer k', body: { a: 1 } });
+    // 압축하지 말라고 밝힌다 — 받은 바이트를 풀지 않는다(코덱스 26R)
+    expect(await res.json()).toEqual({ method: 'POST', auth: 'Bearer k', enc: 'identity', body: { a: 1 } });
   });
 
   it('머리가 늦게 와도 signal 이 끊기 전까지 기다린다', async () => {

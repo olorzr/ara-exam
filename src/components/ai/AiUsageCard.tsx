@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { authFetch } from '@/lib/auth-fetch';
+import { aiErrorMessage } from '@/lib/ai/errors';
 
 /** 회사별 사용률 */
 interface ProviderUsage {
@@ -14,6 +15,7 @@ interface ProviderUsage {
 type UsageState =
   | { kind: 'loading' }
   | { kind: 'failed' }
+  | { kind: 'denied' }
   | { kind: 'ready'; counted: boolean; providers: ProviderUsage[] };
 
 const PROVIDER_LABEL: Record<ProviderUsage['provider'], string> = {
@@ -42,6 +44,11 @@ export default function AiUsageCard() {
     let alive = true;
     authFetch('/api/ai/usage')
       .then(async (res) => {
+        // 재직 직원이 아니면 새로 고쳐도 안 된다 — 따로 알린다(코덱스 26R)
+        if (res.status === 403) {
+          if (alive) setState({ kind: 'denied' });
+          return;
+        }
         if (!res.ok) throw new Error(String(res.status));
         const json = await res.json() as { counted?: unknown; providers?: unknown };
         const providers = Array.isArray(json.providers) ? json.providers as ProviderUsage[] : [];
@@ -52,6 +59,9 @@ export default function AiUsageCard() {
   }, []);
 
   if (state.kind === 'loading') return <p className="text-sm text-gray-500" role="status">사용량을 읽는 중…</p>;
+  if (state.kind === 'denied') {
+    return <p className="text-sm text-gray-500" role="status">{aiErrorMessage('access_denied')}</p>;
+  }
   if (state.kind === 'failed') {
     return <p className="text-sm text-gray-500" role="status">사용량을 읽지 못했어요. 잠시 뒤 새로 고쳐 주세요.</p>;
   }

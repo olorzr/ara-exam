@@ -14,7 +14,7 @@ type AnyFn = (signals: AbortSignal[]) => AbortSignal;
 export function eitherSignal(
   a: AbortSignal,
   b: AbortSignal,
-  anyImpl: AnyFn | undefined = (AbortSignal as { any?: AnyFn }).any?.bind(AbortSignal),
+  anyImpl: AnyFn | null = (AbortSignal as { any?: AnyFn }).any?.bind(AbortSignal) ?? null,
 ): AbortSignal {
   if (anyImpl) return anyImpl([a, b]);
   const controller = new AbortController();

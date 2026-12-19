@@ -110,5 +110,7 @@ describe('readUsageStatus', () => {
 
   it('실패하면 null', async () => {
     expect(await readUsageStatus('u', reply(503, {}))).toBeNull();
+    // 재직 직원이 아니면 다시 해도 안 된다 — 따로 알린다(코덱스 26R)
+    expect(await readUsageStatus('u', reply(403, { code: 'access_denied' }))).toBe('access_denied');
   });
 });

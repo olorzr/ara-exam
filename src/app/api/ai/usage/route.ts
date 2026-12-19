@@ -10,13 +10,14 @@ import { readUsageStatus } from '@/lib/ai/server/usageIntake';
 
 /**
  * GET /api/ai/usage
- * @returns `{ counted, providers: [{ provider, percent, blocked, resetsOn }] }` · 못 읽으면 503 · 꺼져 있으면 404
+ * @returns `{ counted, providers: [{ provider, percent, blocked, resetsOn }] }` · 재직 직원이 아니면 403 · 못 읽으면 503 · 꺼져 있으면 404
  */
 export async function GET(request: NextRequest) {
   const session = await requireSession(request);
   if (!session.ok) return session.response;
   if (!isAiOcrEnabled()) return NextResponse.json({ error: 'feature_disabled' }, { status: 404 });
   const status = await readUsageStatus(session.user.id);
+  if (status === 'access_denied') return NextResponse.json({ error: 'access_denied' }, { status: 403 });
   if (!status) return NextResponse.json({ error: 'provider_unavailable' }, { status: 503 });
   return NextResponse.json(status);
 }
