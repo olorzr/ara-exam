@@ -39,7 +39,12 @@ export type AiErrorCode =
   | 'cancelled'
   | 'feature_disabled'
   /** 학원 API 크레딧이 바닥남(회사 쪽 청구 한도) — 원장님이 충전해야 풀린다 */
-  | 'academy_credit_exhausted';
+  | 'academy_credit_exhausted'
+  /**
+   * 화면이 서버 응답(머리)을 받지 못함 — 화면 시한·연결 끊김. 서버는 아직 호출하거나 사용량을 적는 중일 수 있어
+   * 일괄 작업은 이어 보내지 않는다(`FATAL_CODES`, 코덱스 28R). 서버는 이 코드를 보내지 않는다
+   */
+  | 'no_response';
 
 /** 사용자에게 보여줄 수 있는 형태로 좁혀진 AI 오류 */
 export class AiError extends Error {

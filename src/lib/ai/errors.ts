@@ -26,6 +26,7 @@ const MESSAGES: Record<AiErrorCode, string> = {
   access_denied: '학원 AI 를 쓸 수 없는 계정이에요. 원장님께 알려 주세요.',
   cancelled: 'AI 생성을 취소했습니다.',
   feature_disabled: '지금은 사용할 수 없는 기능입니다.',
+  no_response: '학원 서버의 답을 받지 못했어요. 아직 처리 중일 수 있어 이어 보내지 않았어요 — 잠시 뒤 다시 시도해 주세요.',
 }
 
 /**

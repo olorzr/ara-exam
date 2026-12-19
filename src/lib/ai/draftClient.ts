@@ -45,8 +45,10 @@ export async function requestDraftWithModel(opts: DraftOptions): Promise<DraftRe
     }), signal);
   } catch {
     if (opts.signal?.aborted) throw new AiError('cancelled');
-    if (timeout.aborted) throw new AiError('timeout');
-    throw new AiError('provider_unavailable');
+    // 응답 머리를 못 받았다(화면 시한·연결 끊김) — 서버는 아직 호출하거나 사용량을 적는 중일 수 있다.
+    // 서버의 504·'시간 초과' 와 같은 코드로 내면 일괄 읽기가 곧바로 다시 보내 앞 호출의 기록보다 먼저
+    // 다음 한도 확인을 지나간다(코덱스 28R) — 따로 가르고 일괄 작업은 여기서 멈춘다(FATAL_CODES)
+    throw new AiError('no_response');
   }
   const json: unknown = await res.json().catch(() => null);
   if (opts.signal?.aborted) throw new AiError('cancelled');

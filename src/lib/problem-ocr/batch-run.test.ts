@@ -81,15 +81,16 @@ describe('runOcrBatches', () => {
     expect(toWarningObject(res.warnings[0]).targets).toEqual([{ kind: 'page', page: 2, label: '2쪽' }]);
   });
 
-  it('한도 초과처럼 반복해도 같은 결과인 오류는 즉시 멈춘다', async () => {
-    const runBatch = vi.fn().mockRejectedValue(new AiError('usage_limit_exceeded'));
+  // 응답을 못 받은 호출(no_response)도 — 앞 호출의 기록보다 다음 한도 확인이 먼저 갈 수 있다(코덱스 28R)
+  it.each(['usage_limit_exceeded', 'no_response'] as const)('%s 는 다시 보내지 않고 즉시 멈춘다', async (code) => {
+    const runBatch = vi.fn().mockRejectedValue(new AiError(code));
     const res = await runOcrBatches({
       batches: [[1], [2], [3]],
       renderBatch: ok(),
       runBatch,
     });
     expect(runBatch).toHaveBeenCalledTimes(1);
-    expect(res.fatal).toBe('usage_limit_exceeded');
+    expect(res.fatal).toBe(code);
   });
 
   it('렌더 실패는 AI 를 부르지 않고 건너뛴다', async () => {

@@ -43,9 +43,20 @@ describe('requestDraft', () => {
   });
 
   it('본문을 읽다 시한이 지나면 provider_unavailable 이 아니라 timeout', async () => {
-    const spy = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort());
-    authFetch.mockResolvedValue({ ok: true, status: 200, json: async () => { throw new DOMException('aborted', 'AbortError'); } });
+    // 머리는 받았고(서버가 기록까지 마쳤다) 본문을 읽는 사이 시한이 지난다
+    const clock = new AbortController();
+    const spy = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(clock.signal);
+    authFetch.mockResolvedValue({ ok: true, status: 200, json: async () => { clock.abort(); throw new DOMException('aborted', 'AbortError'); } });
     await expect(requestDraft({ task: 'print_ocr', prompt: 'p' })).rejects.toMatchObject({ code: 'timeout' });
+    spy.mockRestore();
+  });
+
+  it('응답 머리를 못 받으면(화면 시한·연결 끊김) 서버의 시간 초과와 갈라 no_response(코덱스 28R)', async () => {
+    authFetch.mockRejectedValue(new TypeError('Failed to fetch'));
+    await expect(requestDraft({ task: 'print_ocr', prompt: 'p' })).rejects.toMatchObject({ code: 'no_response' });
+    const spy = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort());
+    authFetch.mockReturnValue(new Promise(() => undefined));
+    await expect(requestDraft({ task: 'print_ocr', prompt: 'p' })).rejects.toMatchObject({ code: 'no_response' });
     spy.mockRestore();
   });
 
