@@ -3,6 +3,8 @@ import { claudeErrorCode, readClaudeMessage, toClaudeSchema } from './anthropic'
 import { BodyInterruptedError } from './longFetch';
 import { callOpenAi, httpErrorCode, readResponse, requestBody } from './openai';
 
+const REQ = { model: 'm', prompt: 'p', schemaName: 's', schema: {}, effort: 'low' as const, maxOutputTokens: 100, timeoutMs: 5_000 };
+
 describe('지피티 응답 읽기', () => {
   it('완료면 마지막 output_text, 토큰은 캐시 포함', () => {
     const json = {
@@ -24,7 +26,32 @@ describe('지피티 응답 읽기', () => {
     expect(done('gpt-6.1-terra')).not.toHaveProperty('answeredModel');
     // 규칙에 안 맞는 이름은 버리지 않고 대신 이름으로 — 버리면 부른 모델 값으로 싸게 센다(코덱스 8R)
     expect(done('bad model!')).toMatchObject({ answeredModel: 'unrecognized-model' });
-    expect(done(42)).not.toHaveProperty('answeredModel');
+    // 관리자센터 창구와 같은 판정 — 칸이 없을 때만 부른 모델, 글자 아님·앞뒤 공백도 대신 이름(관리자센터 16R)
+    expect(done(42)).toMatchObject({ answeredModel: 'unrecognized-model' });
+    expect(done(' gpt-6.1-terra ')).toMatchObject({ answeredModel: 'unrecognized-model' });
+    expect(done(undefined)).not.toHaveProperty('answeredModel');
+  });
+
+  it('토큰 수가 한쪽만 적혔으면 적힌 쪽은 그대로, 캐시 수도 지킨다(코덱스 9R)', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'k');
+    const body = { status: 'completed', usage: { output_tokens: 20, input_tokens_details: { cached_tokens: 9_000 } }, output: [{ type: 'message', content: [{ type: 'output_text', text: 'x' }] }] };
+    const fetchImpl = (async () => new Response(JSON.stringify(body), { status: 200 })) as unknown as typeof fetch;
+    const r = await callOpenAi({ ...REQ, fetchImpl });
+    expect(r.usage).toEqual({ inputTokens: 9_000, cachedInputTokens: 9_000, outputTokens: 20 });
+  });
+
+  it('머리 없이 끊겨도 보낸 지 오래면 어림으로 센다 — 금방 실패면 세지 않는다(코덱스 9R)', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'k');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const drop = (waitMs: number) => (async () => { vi.setSystemTime(Date.now() + waitMs); throw new TypeError('fetch failed'); }) as unknown as typeof fetch;
+      const slow = await callOpenAi({ ...REQ, fetchImpl: drop(30_000) });
+      expect(slow).toMatchObject({ ok: false, code: 'provider_unavailable' });
+      expect(slow.usage?.outputTokens).toBeGreaterThan(0);
+      expect(await callOpenAi({ ...REQ, fetchImpl: drop(0) })).toMatchObject({ code: 'provider_unavailable', usage: null });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('200 머리 뒤 본문이 끊기면 어림으로 센다(제공사는 청구했다)', async () => {

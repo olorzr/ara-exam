@@ -6,6 +6,7 @@ import type { PrintBundle } from '@/types/print-scan';
 const readBundle = vi.fn();
 const registerBundleWords = vi.fn();
 const createSheetForBundle = vi.fn();
+const updateBundle = vi.fn<(id: unknown, patch: unknown) => Promise<undefined>>(async () => undefined);
 vi.mock('./read-bundle', () => ({ readBundle: (...args: unknown[]) => readBundle(...args) }));
 vi.mock('@/lib/print-words/register', () => ({
   registerBundleWords: (...args: unknown[]) => registerBundleWords(...args),
@@ -14,7 +15,7 @@ vi.mock('@/lib/page-orientation', () => ({ probePageOrientation: vi.fn() }));
 vi.mock('./save', () => ({
   createSheetForBundle: (...args: unknown[]) => createSheetForBundle(...args),
   ensureSchoolMaterial: async () => undefined,
-  updateBundle: async () => undefined,
+  updateBundle: (id: unknown, patch: unknown) => updateBundle(id, patch),
 }));
 
 const { runBundle } = await import('./run');
@@ -29,6 +30,8 @@ describe('runBundle — 읽다가 멈춘 묶음(코덱스 4R)', () => {
     registerBundleWords.mockReset();
     createSheetForBundle.mockReset();
     createSheetForBundle.mockResolvedValue('sheet-1');
+    updateBundle.mockReset();
+    updateBundle.mockResolvedValue(undefined);
   });
 
   it('한도로 남은 쪽을 못 읽었으면 시험지는 만들되 단어 등록을 부르지 않고 그 까닭을 돌려준다', async () => {
@@ -55,6 +58,20 @@ describe('runBundle — 읽다가 멈춘 묶음(코덱스 4R)', () => {
     });
     createSheetForBundle.mockRejectedValue(new Error('저장 실패'));
     await expect(runBundle(bundle, doc, env)).rejects.toMatchObject({ code: 'academy_credit_exhausted' });
+  });
+
+  it('시험지는 저장됐는데 뒤 기록만 실패해도 읽기 경고(빠진 쪽)를 실패 경고에 남긴다(코덱스 9R)', async () => {
+    readBundle.mockResolvedValue({
+      html: '<p>가</p>', meta: { pages: [1, 2, 3], warnings: ['멈춰서 읽지 않은 쪽이 있어요(2쪽)'] },
+      fatal: new AiError('usage_limit_exceeded'),
+    });
+    updateBundle.mockImplementation(async (_id: unknown, patch: unknown) => {
+      if ((patch as { status?: string }).status === '읽기완료') throw new Error('기록 실패');
+    });
+    await expect(runBundle(bundle, doc, env)).rejects.toMatchObject({ code: 'usage_limit_exceeded' });
+    const failed = updateBundle.mock.calls.map(c => c[1] as { status?: string; ocr_meta?: { warnings?: string[] } })
+      .find(p => p.status === '실패');
+    expect(failed?.ocr_meta?.warnings).toContain('멈춰서 읽지 않은 쪽이 있어요(2쪽)');
   });
 
   it('다 읽은 뒤 저장이 실패하면 저장 오류를 그대로 던진다', async () => {

@@ -72,6 +72,8 @@ export async function runBundle(
   let sheetId: string;
   let html: string;
   let readFatal: AiError | null = null;
+  // 읽기 경고(빠진 쪽 등) — 시험지는 저장됐는데 뒤 기록만 실패해도 실패 경고에 남긴다(코덱스 9R)
+  let readWarnings: string[] = [];
   try {
     // 읽기 전에 종이를 바로 세운다. 스캔 전체를 한 번에 확인한 값이 있으면 그것을 쓴다.
     const orientation = env.orientation ?? await probePageOrientation(doc, bundle.pages, {
@@ -82,6 +84,7 @@ export async function runBundle(
     readFatal = read.fatal;
     html = read.html;
     const meta = read.meta;
+    readWarnings = meta.warnings ?? [];
 
     // 저장보다 **먼저** 알린다 — 뒤에서 저장이 실패해도 무엇이 모자랐는지는 남아야 한다
     if (meta.warnings && meta.warnings.length > 0) env.onWarnings?.(meta.warnings);
@@ -113,6 +116,7 @@ export async function runBundle(
             ? `읽기가 끝나지 못했어요: ${e.message}`
             : '읽기가 끝나지 못했어요.',
           ...(stopWith ? [`읽기도 도중에 멈췄어요: ${aiErrorMessage(stopWith.code)}`] : []),
+          ...readWarnings,
           '목록에서 다시 읽기를 누르면 올려 둔 원본으로 다시 시도합니다.',
         ],
       },

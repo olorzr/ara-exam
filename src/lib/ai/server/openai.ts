@@ -12,7 +12,7 @@
 import type { AiErrorCode } from '../types';
 import { BodyInterruptedError, longFetch } from './longFetch';
 import {
-  answeredModelOf, hasTokenCounts,
+  answeredModelOf, fillUsage, fullUsage, tokenCount, type ReportedTokens,
   CANCEL_GRACE_MS, estimateAbandonedUsage, isRecord, nonNeg,
   type AiCallRequest, type AiCallResult, type TokenUsage,
 } from './callTypes';
@@ -127,6 +127,9 @@ export async function callOpenAi(req: AiCallRequest): Promise<AiCallResult> {
     }
     if (paid) return { ok: false, code: 'invalid_output', model, usage: estimateAbandonedUsage(req, elapsed) };
     console.error('[ai/openai] 요청 실패', error instanceof Error ? error.name : '');
+    // 머리 없이 끊겼는데 보낸 지 오래면 OpenAI 가 받아 만들고 청구했을 수 있다 — 시한과 같게 어림으로 센다.
+    // 금방 실패했으면(연결·DNS) 받지도 않았다(취소 유예와 같은 기준, 코덱스 9R)
+    if (status === null && elapsed >= CANCEL_GRACE_MS) return abandoned('provider_unavailable', req, elapsed);
     return { ok: false, code: 'provider_unavailable', model, usage: null };
   }
 }
@@ -138,19 +141,20 @@ function afterAbort(code: 'cancelled' | 'timeout', json: unknown, req: AiCallReq
   if (done.ok) return countedOrEstimated(done, json, req, elapsedMs);
   // 실패여도 응답에 적힌 모델(answeredModel)·토큰은 지킨다 — 까닭만 취소·시한으로.
   // 토큰이 없어 어림으로 셀 때도 답한 모델을 실어 관리자센터가 비싼 쪽 단가로 세게(관리자센터 코덱스 10R)
-  return done.usage ? { ...done, code } : abandoned(code, req, elapsedMs, done.answeredModel);
+  return done.usage ? { ...done, code } : abandoned(code, req, elapsedMs, done.answeredModel, readTokens(json));
 }
 
-/** 응답에 토큰 수가 없으면 결과는 그대로 두고 사용량만 어림으로 바꾼다 */
+/** 응답에 토큰 수가 (다) 없으면 결과는 그대로 두고 빠진 칸만 어림으로 채운다(코덱스 9R) */
 function countedOrEstimated(done: AiCallResult, json: unknown, req: AiCallRequest, elapsedMs: number): AiCallResult {
-  return readUsage(json) ? done : { ...done, usage: estimateAbandonedUsage(req, elapsedMs) };
+  const tokens = readTokens(json);
+  return fullUsage(tokens) ? done : { ...done, usage: fillUsage(tokens, estimateAbandonedUsage(req, elapsedMs)) };
 }
 
 function abandoned(
-  code: 'cancelled' | 'timeout', req: AiCallRequest, elapsedMs: number, answeredModel?: string,
+  code: AiErrorCode, req: AiCallRequest, elapsedMs: number, answeredModel?: string, reported: ReportedTokens | null = null,
 ): AiCallResult {
   const answered = answeredModel ? { answeredModel } : {};
-  return { ok: false, code, model: req.model, ...answered, usage: estimateAbandonedUsage(req, elapsedMs) };
+  return { ok: false, code, model: req.model, ...answered, usage: fillUsage(reported, estimateAbandonedUsage(req, elapsedMs)) };
 }
 
 /**
@@ -207,12 +211,12 @@ export function readResponse(json: unknown, model: string): AiCallResult {
 }
 
 function readUsage(json: unknown): TokenUsage | null {
-  if (!isRecord(json) || !isRecord(json.usage) || !hasTokenCounts(json.usage)) return null;
+  return fullUsage(readTokens(json));
+}
+
+function readTokens(json: unknown): ReportedTokens | null {
+  if (!isRecord(json) || !isRecord(json.usage)) return null;
   const u = json.usage;
   const details = isRecord(u.input_tokens_details) ? u.input_tokens_details : {};
-  return {
-    inputTokens: nonNeg(u.input_tokens),
-    cachedInputTokens: nonNeg(details.cached_tokens),
-    outputTokens: nonNeg(u.output_tokens),
-  };
+  return { input: tokenCount(u.input_tokens), cached: nonNeg(details.cached_tokens), output: tokenCount(u.output_tokens) };
 }

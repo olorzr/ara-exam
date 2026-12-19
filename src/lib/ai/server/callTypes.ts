@@ -99,24 +99,54 @@ export const UNRECOGNIZED_MODEL = 'unrecognized-model';
 /**
  * 응답의 모델이 부른 모델과 다르면 그 이름. 관리자센터는 원가를 **부른 모델·답한 모델 중 비싼 쪽**으로 센다
  * (스냅샷 이름 gpt-…-YYYY-MM-DD 는 바탕 모델 값, 단가표에 없는 모델은 가장 비싸게) — 덜 세는 일은 없다.
- * 규칙에 안 맞는 이름(공백·제어 문자·100자 초과)은 버리지 않고 UNRECOGNIZED_MODEL 로 — 버리면 부른 모델 값으로 싸게 센다(코덱스 8R).
+ * 칸이 없으면(null·undefined) 부른 모델이다. 그 밖에 규칙에 안 맞으면(빈 글자·앞뒤 공백·글자 아님·100자 초과)
+ * 다듬지 않고 UNRECOGNIZED_MODEL 로 — 관리자센터 창구·관리자센터 AI 와 같은 판정이다(코덱스 8R, 관리자센터 16R).
  * @param value - 응답이 적은 모델
  * @param requested - 부른 모델
  * @returns 다른 모델 이름 또는 undefined
  */
 export function answeredModelOf(value: unknown, requested: string): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const name = value.trim();
-  if (!name || name === requested) return undefined;
-  return MODEL_NAME_RE.test(name) ? name : UNRECOGNIZED_MODEL;
+  if (value == null || value === requested) return undefined;
+  return typeof value === 'string' && MODEL_NAME_RE.test(value) ? value : UNRECOGNIZED_MODEL;
+}
+
+/** 응답이 적은 토큰 수 — 숫자가 아닌 칸은 null(한쪽만 빠져도 적힌 쪽은 지킨다, 코덱스 9R) */
+export interface ReportedTokens {
+  input: number | null;
+  cached: number;
+  output: number | null;
 }
 
 /**
- * 응답 usage 에 입력·출력 토큰 수가 숫자로 있는가 — 빠진 usage(`{}`)를 0 토큰으로 세면 어림을 건너뛰어
- * 청구된 호출이 공짜로 적힌다(코덱스 8R).
- * @param usage - 응답의 usage
- * @returns 둘 다 숫자면 true
+ * 토큰 칸 하나 → 숫자. 빠진 usage 를 0 토큰으로 세면 어림을 건너뛰어 청구된 호출이 공짜로 적힌다(코덱스 8R).
+ * @param v - 읽은 값
+ * @returns 음이 아닌 정수, 숫자가 아니면 null
  */
-export function hasTokenCounts(usage: Record<string, unknown>): boolean {
-  return [usage.input_tokens, usage.output_tokens].every((v) => typeof v === 'number' && Number.isFinite(v));
+export function tokenCount(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? nonNeg(v) : null;
+}
+
+/**
+ * 입력·출력이 다 적혔으면 그 사용량.
+ * @param t - 응답이 적은 토큰 수
+ * @returns 사용량, 하나라도 빠졌으면 null
+ */
+export function fullUsage(t: ReportedTokens | null): TokenUsage | null {
+  if (!t || t.input === null || t.output === null) return null;
+  return { inputTokens: t.input, cachedInputTokens: t.cached, outputTokens: t.output };
+}
+
+/**
+ * 빠진 칸만 어림으로 채운다 — 적힌 수는 그대로 쓴다(코덱스 9R).
+ * @param t - 응답이 적은 토큰 수(없으면 null)
+ * @param estimate - 걸린 시간으로 어림한 사용량
+ * @returns 채운 사용량
+ */
+export function fillUsage(t: ReportedTokens | null, estimate: TokenUsage): TokenUsage {
+  return {
+    // 입력 합계만 빠졌어도 적힌 캐시 수는 지키고, 어림한 입력이 그보다 작지 않게(코덱스 관리자센터 17R)
+    inputTokens: t?.input ?? Math.max(estimate.inputTokens, t?.cached ?? 0),
+    cachedInputTokens: t?.cached ?? 0,
+    outputTokens: t?.output ?? estimate.outputTokens,
+  };
 }

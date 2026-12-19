@@ -15,7 +15,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { AiErrorCode } from '../types';
 import {
-  answeredModelOf, CANCEL_GRACE_MS, estimateAbandonedUsage, hasTokenCounts, isRecord, nonNeg,
+  answeredModelOf, CANCEL_GRACE_MS, estimateAbandonedUsage, fillUsage, fullUsage, isRecord, nonNeg, tokenCount,
+  type ReportedTokens,
   type AiCallRequest, type AiCallResult, type TokenUsage,
 } from './callTypes';
 
@@ -134,7 +135,7 @@ export async function callClaude(req: AiCallRequest): Promise<AiCallResult> {
       // 다 받은 결과면 버리지 않는다. 실패 결과면 쓴 토큰은 남기고 까닭은 취소·시한으로(지피티 afterAbort 와 같다)
       if (done.ok) return countedOrEstimated(done, json, req, elapsed);
       // 토큰이 없어 어림으로 셀 때도 답한 모델(대체 모델)을 실어 관리자센터가 비싼 쪽 단가로 세게(코덱스 7R)
-      return done.usage ? { ...done, code } : abandoned(code, req, elapsed, done.answeredModel);
+      return done.usage ? { ...done, code } : abandoned(code, req, elapsed, done.answeredModel, readTokens(json));
     }
     if (json === null) return { ok: false, code: 'invalid_output', model, usage: estimateAbandonedUsage(req, elapsed) };
     // 2xx 인데 토큰이 안 적혔으면(실패도, 성공도) 만든 만큼 청구됐다 — 결과·응답 모델은 지키고 어림으로 센다(지피티와 같다)
@@ -156,20 +157,24 @@ export async function callClaude(req: AiCallRequest): Promise<AiCallResult> {
     if (timeout.aborted) return abandoned('timeout', req, Date.now() - startedAt);
     if (byStatus !== null) return { ok: false, code: byStatus, model, usage: null };
     console.error('[ai/claude] 요청 실패', error instanceof Error ? error.name : '');
+    // 머리 없이 끊겼는데 보낸 지 오래면 클로드가 받아 만들고 청구했을 수 있다 — 시한과 같게 어림(지피티와 같다, 코덱스 9R)
+    const elapsed = Date.now() - startedAt;
+    if (elapsed >= CANCEL_GRACE_MS) return abandoned('provider_unavailable', req, elapsed);
     return { ok: false, code: 'provider_unavailable', model, usage: null };
   }
 }
 
-/** 응답에 토큰 수가 없으면 결과는 그대로 두고 사용량만 어림으로 바꾼다 */
+/** 응답에 토큰 수가 (다) 없으면 결과는 그대로 두고 빠진 칸만 어림으로 채운다(코덱스 9R) */
 function countedOrEstimated(done: AiCallResult, json: unknown, req: AiCallRequest, elapsedMs: number): AiCallResult {
-  return readUsage(json) ? done : { ...done, usage: estimateAbandonedUsage(req, elapsedMs) };
+  const tokens = readTokens(json);
+  return fullUsage(tokens) ? done : { ...done, usage: fillUsage(tokens, estimateAbandonedUsage(req, elapsedMs)) };
 }
 
 function abandoned(
-  code: 'cancelled' | 'timeout', req: AiCallRequest, elapsedMs: number, answeredModel?: string,
+  code: AiErrorCode, req: AiCallRequest, elapsedMs: number, answeredModel?: string, reported: ReportedTokens | null = null,
 ): AiCallResult {
   const answered = answeredModel ? { answeredModel } : {};
-  return { ok: false, code, model: req.model, ...answered, usage: estimateAbandonedUsage(req, elapsedMs) };
+  return { ok: false, code, model: req.model, ...answered, usage: fillUsage(reported, estimateAbandonedUsage(req, elapsedMs)) };
 }
 
 /** 크레딧이 모자라면 402 billing_error 말고도 400 'credit balance is too low' 로 알린다 */
@@ -233,17 +238,22 @@ function servedModelOf(json: unknown): unknown {
   if (!isRecord(json)) return undefined;
   const iterations = isRecord(json.usage) && Array.isArray(json.usage.iterations) ? json.usage.iterations : [];
   const fallback = iterations.filter((it): it is Record<string, unknown> => isRecord(it) && it.type === 'fallback_message').at(-1);
-  return typeof fallback?.model === 'string' && fallback.model.trim() ? fallback.model : json.model;
+  return fallback && fallback.model != null ? fallback.model : json.model;
 }
 
 /** 클로드 usage 의 input_tokens 는 캐시를 뺀 값이다 — 지피티처럼 '캐시 포함 전체'로 맞춘다 */
 function readUsage(json: unknown): TokenUsage | null {
-  if (!isRecord(json) || !isRecord(json.usage) || !hasTokenCounts(json.usage)) return null;
+  return fullUsage(readTokens(json));
+}
+
+function readTokens(json: unknown): ReportedTokens | null {
+  if (!isRecord(json) || !isRecord(json.usage)) return null;
   const u = json.usage;
+  const input = tokenCount(u.input_tokens);
   const cacheRead = nonNeg(u.cache_read_input_tokens);
   return {
-    inputTokens: nonNeg(u.input_tokens) + nonNeg(u.cache_creation_input_tokens) + cacheRead,
-    cachedInputTokens: cacheRead,
-    outputTokens: nonNeg(u.output_tokens),
+    input: input === null ? null : input + nonNeg(u.cache_creation_input_tokens) + cacheRead,
+    cached: cacheRead,
+    output: tokenCount(u.output_tokens),
   };
 }
