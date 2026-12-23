@@ -92,6 +92,7 @@ describe('문제 은행 메뉴', () => {
     const sheets = findItem(sections, '/problems/sets');
     for (const path of [
       '/problems/sets', '/problems/sets/view', '/problems/sets/exam/abc-123', '/problems/sources', '/problems/sources/abc-123',
+      '/problems/auto-ingest', '/problems/auto-ingest/abc-123',
     ]) {
       expect(isNavItemActive(path, sheets)).toBe(true);
       expect(isNavItemActive(path, findItem(sections, '/problems/archive'))).toBe(false);

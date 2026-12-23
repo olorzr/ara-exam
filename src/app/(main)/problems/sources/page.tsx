@@ -15,6 +15,7 @@ import {
   sourceListFiltersToQueryString, toSourceListQuery, type SourceListFilters,
 } from '@/lib/problem-bank/source-list-filters';
 import ExamSheetTabs from '@/components/problem-sets/ExamSheetTabs';
+import AutoIngestPendingBanner from '@/components/auto-ingest/AutoIngestPendingBanner';
 
 /** 제목을 치는 동안 글자마다 묻지 않도록 잠깐 기다린다 */
 const SEARCH_DEBOUNCE_MS = 300;
@@ -74,6 +75,8 @@ function SourcesContent() {
       <ExamSheetTabs current="sources">
         올라간 기출 시험지 전부예요. 제목을 누르면 원본과 나란히 보며 틀린 곳을 고칠 수 있어요.
       </ExamSheetTabs>
+
+      <AutoIngestPendingBanner />
 
       <SourceFilterBar
         filters={filters}

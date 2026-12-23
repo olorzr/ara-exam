@@ -159,7 +159,11 @@ export function buildNavSections(isAdmin: boolean): NavSection[] {
         // 화면 위 탭(ExamSheetTabs)으로 세트로 보기(/problems/sets) ↔ 목록으로 보기(/problems/sources)를 오간다.
         // 세트 한 장(/problems/sets/view)·읽기 전용 시험 보기(/problems/sets/exam/[id])·원본 대조 고치기
         // (/problems/sources/[id] — 기출은 원장님이 적재 스크립트로 올린다, 앱 업로드 화면은 2026-09-30 에 없앴다)가 다 이 항목 아래다
-        { href: '/problems/sets', label: '기출 시험지', icon: LayoutGrid, extraPrefixes: ['/problems/sources'] },
+        // 사진 전사 확인(/problems/auto-ingest — 내신 분석 사진으로 만든 초안을 확인해 넣는다, 2026-12-23)도 이 항목 아래다
+        {
+          href: '/problems/sets', label: '기출 시험지', icon: LayoutGrid,
+          extraPrefixes: ['/problems/sources', '/problems/auto-ingest'],
+        },
         // 저장된 문제지 보기(/problems/papers/[id])도 이 항목 아래다
         { href: '/problems/papers', label: '문제지 조합', icon: Layers },
         // 매주 미니 모의고사 — 교육청 고1 학평에서 회차마다 조립하고 선생님 한 분이 확인한다(sql/138, 2026-12-15)

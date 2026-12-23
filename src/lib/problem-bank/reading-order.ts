@@ -11,6 +11,7 @@ import type { Passage } from '@/types/problem-bank';
  *
  * 기준은 크롭이 쓰는 좌표와 같다: 쪽 → 단(전체 폭 → 왼쪽 → 오른쪽) → 위에서 아래.
  * 좌표가 없는 지문은 맨 뒤로 보낸다(어디인지 모르니 남의 차례를 흔들지 않게).
+ * 그래도 같으면 `bbox.order`(사진 자동 적재가 적는 초안 차례 — 선생님이 확인한 차례, sql/145, 코덱스 30R).
  */
 
 /** 좌표를 못 읽은 지문의 자리 — 맨 뒤 */
@@ -33,10 +34,16 @@ function topOf(passage: Pick<Passage, 'bbox'>): number {
   return bbox ? bbox.y : UNKNOWN;
 }
 
+/** 적재 때 적어 둔 차례(사진 자동 적재만) — 없으면 맨 뒤 */
+function orderOf(passage: Pick<Passage, 'bbox'>): number {
+  const raw = passage.bbox as { order?: unknown } | null;
+  return raw && typeof raw.order === 'number' ? raw.order : UNKNOWN;
+}
+
 /**
  * 읽는 순서로 정렬한 새 배열.
  * @param passages - 조회해 온 지문들
- * @returns 쪽 → 단 → 위에서 아래 순서
+ * @returns 쪽 → 단 → 위에서 아래 → 적재 때 차례 순서
  */
 export function sortByReadingOrder<T extends Pick<Passage, 'page_no' | 'bbox'>>(
   passages: readonly T[],
@@ -45,5 +52,7 @@ export function sortByReadingOrder<T extends Pick<Passage, 'page_no' | 'bbox'>>(
     (a.page_no - b.page_no)
     || (columnOf(a) - columnOf(b))
     || (topOf(a) - topOf(b))
+    || (orderOf(a) - orderOf(b))
+    || 0
   ));
 }

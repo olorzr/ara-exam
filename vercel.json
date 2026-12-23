@@ -4,6 +4,12 @@
   "functions": {
     "src/app/api/ai/draft/route.ts": {
       "supportsCancellation": true
+    },
+    "src/app/api/cron/auto-ingest/route.ts": {
+      "maxDuration": 800
     }
-  }
+  },
+  "crons": [
+    { "path": "/api/cron/auto-ingest", "schedule": "* * * * *" }
+  ]
 }

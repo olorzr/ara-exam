@@ -49,7 +49,12 @@ export type AiErrorCode =
    * 제공사가 요청을 받지 않음(429 — 크레딧 소진이 아니거나 까닭을 못 읽음). 곧바로 다시 보내도 같고, 본문이 끊긴
    * 429 는 크레딧 소진일 수도 있어 일괄 작업은 멈춘다(`FATAL_CODES`, 코덱스 30R)
    */
-  | 'provider_rate_limited';
+  | 'provider_rate_limited'
+  /**
+   * 문제은행 자동 적재 전용 — 그 회사 학원 크레딧 사용이 90% 에 닿아 자동 적재만 멈췄다(관리자센터 창구가 알린다).
+   * 브라우저에는 나가지 않는다(크론이 작업을 '대기' 로 두고 다음 충전 뒤 다시 본다)
+   */
+  | 'auto_ingest_paused';
 
 /** 사용자에게 보여줄 수 있는 형태로 좁혀진 AI 오류 */
 export class AiError extends Error {

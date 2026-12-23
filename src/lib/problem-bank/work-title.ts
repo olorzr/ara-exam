@@ -181,16 +181,17 @@ export function normalizeWorkTitles(titles: readonly string[]): string[] {
  * 표기를 맞추고, 제목 없는 줄은 버리고, 제목 안에 남은 이음 기호는 쪼개고, 같은 제목은
  * 첫 줄만 남긴다. 한쪽만 바꾸면 앱이 보낸 값과 DB 가 저장한 값이 갈라진다.
  * @param works - 화면에서 친 목록
- * @returns 표준 표기 목록 (최대 `WORKS_MAX`)
+ * @param max - 편 수 상한(기본 `WORKS_MAX` — 자동 적재는 동의어 합치기 전 후보를 더 들고 온다, 코덱스 6R)
+ * @returns 표준 표기 목록 (최대 `max`)
  */
-export function normalizePassageWorks(works: readonly PassageWork[]): PassageWork[] {
+export function normalizePassageWorks(works: readonly PassageWork[], max: number = WORKS_MAX): PassageWork[] {
   const out: PassageWork[] = [];
   for (const work of works) {
     const label = normalizeWorkLabel(work.label);
     const author = normalizeWorkTitle(work.author ?? '');
     // 제목 칸에 '봄봄 · 동백꽃' 을 통째로 친 경우 여기서 쪼갠다
     for (const title of splitWorkTitles(work.title ?? '')) {
-      if (out.length >= WORKS_MAX) return out;
+      if (out.length >= max) return out;
       if (out.some((w) => w.title === title)) continue;
       out.push({ label, title, author });
     }

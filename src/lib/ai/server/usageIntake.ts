@@ -19,7 +19,8 @@ const STATUS_TIMEOUT_MS = 5_000;
 export type UsageCheck =
   /** counted — 관리자센터가 정한 '선생님 몫인가'. record 에 그대로 돌려보낸다(옛 관리자센터는 안 준다) */
   | { ok: true; counted?: boolean }
-  | { ok: false; code: AiErrorCode; message?: string };
+  /** resetsOn — `auto_ingest_paused` 일 때만: 다음 충전일(YYYY-MM-DD, 모르면 null) */
+  | { ok: false; code: AiErrorCode; message?: string; resetsOn?: string | null };
 
 /** 회사별 사용률(설정 화면) */
 export type ProviderUsage = { provider: AiProvider; percent: number; blocked: boolean; resetsOn: string | null };
@@ -92,6 +93,11 @@ export async function checkUsage(input: UsageCheckInput, send: Post = post): Pro
   if (res.json.blocked !== true) return { ok: false, code: 'provider_unavailable' };
   // 관리자센터 비상 스위치(원장도 막힌다) — 한도 문구가 아니라 '쓸 수 없는 기능' 으로 알린다
   if (res.json.code === 'feature_disabled') return { ok: false, code: 'feature_disabled' };
+  // 문제은행 자동 적재 전용 — 학원 크레딧 90% 에서 자동 적재만 멈춘다(크론이 다음 충전 뒤 다시 본다)
+  if (res.json.code === 'auto_ingest_paused') {
+    const resetsOn = typeof res.json.resetsOn === 'string' ? res.json.resetsOn : null;
+    return { ok: false, code: 'auto_ingest_paused', resetsOn };
+  }
   const message = typeof res.json.message === 'string' ? res.json.message.slice(0, 200) : undefined;
   return { ok: false, code: 'usage_limit_exceeded', message };
 }

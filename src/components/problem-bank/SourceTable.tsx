@@ -85,6 +85,11 @@ export default function SourceTable({ rows, refreshing, deleting, onDelete }: So
                   >
                     {row.title || '제목 없는 시험지'}
                   </Link>
+                  {row.ocr_meta?.auto_ingest && (
+                    <Badge variant="info" className="ml-2 align-middle" title="내신 분석 사진으로 만든 초안을 확인해 넣은 시험지예요">
+                      사진 전사
+                    </Badge>
+                  )}
                   {warnings > 0 && (
                     <Badge
                       variant="warn"

@@ -104,6 +104,12 @@ export const OCR_SPLIT_COLUMNS = true;
 export const OCR_MAX_FIGURES_PER_ITEM = 3;
 
 /**
+ * 선지 하나의 글자 상한(스키마 maxLength·파서 자르기가 같이 쓴다). 넘친 선지는 사진 자동 적재가 막는다(코덱스 15R —
+ * `auto-ingest/completeness-scan.ts`).
+ */
+export const OCR_CHOICE_MAX = 600;
+
+/**
  * 한 항목에서 받아들일 작품 수.
  *
  * `(가)~(마)` 다섯 편이 실린 시조 묶음 지문이 실제로 있다. DB 의 상한(6, sql/33)보다

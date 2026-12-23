@@ -320,3 +320,57 @@
 - 설명: 이 문제지가 확정한 미니 모의고사 문제지인가 — 문제지 보기 화면이 인쇄 처음 값(수능형 + 묻는 작품만)을 정할 때 **문제지 id 로** 묻는다(`src/lib/mini-mock/paper-identity.ts`, 제목으로 가르지 않는다)
 - 권한: `service_role` 만(브라우저 롤 없음, 코덱스 r41). 화면은 `GET /api/mini-mock/paper/[id]`(세션 확인 뒤 `{ ok, miniMock }`)로 묻는다. id 가 NULL 이면 false
 - 반환: `exam.mini_mock_papers` 에 그 문제지가 있으면 true. 라우트는 RPC 오류이거나 답이 참·거짓이 아니면 500 `{ ok: false, reason: 'failed' }`. 앱은 오류·8초 기한이면 null(모름)로 보고, 보기 화면은 인쇄를 잠근 채 [다시 확인]·[이대로 인쇄] 를 낸다 — 주소가 디자인·묻는 작품만을 둘 다 정해 주면 잠그지 않는다(코덱스 r66·r67)
+
+## 문제은행 자동 적재(사진 전사) — `/api/auto-ingest/*` · `/api/cron/auto-ingest` (sql/145, 2026-12-23 · 0.9.117)
+- 공통: 확인 라우트는 `Authorization: Bearer <supabase access_token>`(도메인 검사 포함) + **작업을 올린 선생님 또는 원장**(`isAdminEmail`)만. 작업 id 는 소문자 UUID.
+  표·함수는 service_role 전용이라 라우트가 `supabaseAdmin` 으로 부른다. 응답 머리 `Cache-Control: private, no-store`.
+- 실패 본문: `{ ok: false, code, part?, suspects? }` — 코드 → 상태는 `REVIEW_HTTP_STATUS`(src/lib/auto-ingest/review-view.ts) 한 표:
+  401 `unauthorized` · 400 `bad_id`·`bad_body`·`bad_page`·`invalid_argument` · 403 `forbidden`·`denied` · 404 `not_found`·`missing_row` ·
+  409 `not_ready`·`stale_rev`·`blocked`·`busy`(DB 교착·직렬화 실패 40P01·40001 도 이것)·`already_in_bank`·`similar_title`·`lease_lost`·`analysis_changed`·`confirm_lost`·`assets_publishing`(같은 시험의 다른 작업이 아직 그림을 올리는 중 — '잠시 뒤 다시', 코덱스 5R) ·
+  410 `expired`·`photos_unavailable`·`analysis_gone`(분석이 지워짐 — 코덱스 11R, 이미 닫힌 작업을 열어 둔 화면의 확인·고치기도 — 29R)·`photo_changed`(분석의 사진 칸이 비거나 바뀌어 작업을 닫음 — 코덱스 26R, 이미 닫힌 작업을 열어 둔 화면의 확인·고치기도 — 27R) · 422 `bad_draft`(+`part`)·`bad_edit`·`duplicate_work`·`split_work`(작품명 하나가 은행 규칙 `·•・` 로 여러 작품 — '작품명 하나에 여러 작품을 넣을 수 없어요', 코덱스 5R) · 500 `failed`·`db_error` · 502 `bad_response`·`commit_unknown` · 503 `missing_function`
+
+## GET /api/auto-ingest/mine
+- 설명: 살아 있는 작업(대기·진행중·확인대기) 목록, 만든 순서 거꾸로 100개. 선생님은 자기 것, 원장은 모두
+- Response: `{ ok: true, jobs: [{ id, mine, schoolName, year, grade, semester, examType, subject, status, expiresAt, createdAt }], isAdmin }` — 표가 아직 없으면(sql/145 전) `{ ok: true, jobs: [], unavailable: true }`
+- 에러: 401 · 500 `db_error`
+
+## GET · PATCH /api/auto-ingest/[jobId]
+- GET → `{ ok: true, job: { id, mine, schoolName, year, grade, semester, examType, subject, status, skipReason, draftRev, draftInvalid, assets, expiresAt, createdAt }, draft }`(`assets` — 넣은 뒤 쪽 사진·그림 올리기: `'pending'` 곧 채워짐 · `'stuck'` 다섯 번(`ASSETS_MAX_ATTEMPTS`) 다 쓰고 **올리기 임대(`assets_after`)도 끝나** 멈춤(다섯째 시도 중엔 아직 `'pending'`, 코덱스 5R) · `'abandoned'` 원장이 포기함(`auto_ingest_assets_abandon`) · `null` 끝남·해당 없음) — 임대 토큰·묶음 결과는 싣지 않는다. `draft` 는 상태가 '확인대기' 일 때만 싣고 닫힌 작업(완료·버림·취소·만료·건너뜀)은 `null`(sql/145 `close` 도 취소·만료·버림이면 draft·묶음 결과를 지운다).
+  문항 `DraftProblem` 에는 `workTitles`(그 문항이 묻는 작품 — 지문 작품의 부분집합, 최대 8)가 있고, 문항 자리는 (구역, 번호) — 서술형과 서답형 구역 문항(선택 칸 `essaySection: true`, 있으면 참·거짓만 — 유형과 따로 든 인쇄된 구역)은 `'서술형 N'` 열쇠로 본 문항 번호와 겹쳐도 된다(같은 자리 둘이면 막는 경고 `number_duplicate`)
+- PATCH Body: `{ rev: number, edits: DraftEdit[] }`(1~500개) — **초안 전체가 아니라 고친 것만** 받는다(막는 경고를 지운 초안으로 잠금을 건너뛰지 못하게).
+  `DraftEdit` = `{op:'answer', problemId, answer: string|null}` · `{op:'points', problemId, points: 0~100|null}` · `{op:'type', problemId, type:'객관식'|'서술형'|'주관식'}` · `{op:'work', passageId, index, title, author}`.
+  라우트가 지금 초안에 적용(`applyDraftEdits` — 정답을 바꾸면 근거 '선생님 입력', 비우면 '비움', 유형을 바꾸면 정답을 비우고(근거 '비움') 객관식이 아니면 선지 지움 — 화면의 편집 합치기는 유형이 한 번이라도 바뀐 문항에 '정답 비우기' 를 명시적으로 싣는다(그 뒤 입력한 정답만 남는다, 코덱스 3R), 작품명을 바꾸면 그 지문 문항들의 `workTitles` 도 같이 바꾼다 — 연결은 편집 전 초안의 작품 차례로 들고 끝에 제목으로 푼다)한 뒤 `auto_ingest_update_draft(…, rev, draft)`
+- Response: `{ ok: true, rev: <새 판>, draft }`
+- 분석이 지워진 확인 전 작업(대기·진행중·확인대기인데 `analysis_id` 가 NULL)이면 GET·PATCH 둘 다 **410 `analysis_gone`**(코덱스 11R — sql/145 트리거가 분석 삭제와 같은 트랜잭션에서 '취소'로 닫으므로 보통은 트리거 전 옛 행뿐. `auto_ingest_update_draft`·넣기도 같은 코드로 거절)
+- 에러: 400 `bad_body` · 422 `bad_edit`(모양·규칙 어긋남) · 422 `too_many_edits`(한 번에 `MAX_DRAFT_EDITS` 500개 넘게 — 화면은 그 앞에서 더 받지 않고 먼저 저장하게 한다, 코덱스 13R) · 422 `duplicate_work`(적용한 초안의 한 지문에 같은 작품명이 둘 — 한 번에 둘 다 바꾸는 저장은 된다. 코덱스 3R. 은행 열쇠로 견준다(코덱스 4R): 라우트는 `workTitleKey`(띄어쓰기·NFC·한자 괄호·옛 글자)로 미리 거르고, 정본인 SQL `draft_error` 의 `work_dupes` 는 `work_title_key(canonical_work_title(…))`(동의어 대장까지) — SQL 이 `bad_draft`+`work_dupes` 로 거절해도 같은 422 `duplicate_work`) · 409 `not_ready`·`stale_rev`(다른 곳에서 먼저 고침 — 화면은 다시 불러오라고 알린다) · 그 밖 RPC 코드 · 422 `split_work`(작품명 하나가 은행 규칙(`splitWorkTitles` · sql/33 `split_work_titles`)으로 여러 작품 — 미리 거르고, SQL `draft_error` 의 `work_split` 도 같은 코드, 코덱스 5R)
+
+## GET /api/auto-ingest/[jobId]/pages/[n]
+- 설명: n쪽(1~30) 사진 — 학생 이름 칸을 가리고 긴 변 2000px 로 줄인 JPEG(`image/jpeg`, `private, no-store`). 사진은 작업에 묶인 분석의 올림 묶음에서 한 쪽씩 읽는다
+- 에러: 400 `bad_page`(숫자 아님·쪽 수 넘음) · 410 `photos_unavailable`(묶음이 정리됐거나 다른 분석에 묶임)
+
+## GET /api/auto-ingest/[jobId]/figure?page=&x=&y=&w=&h=
+- 설명: 초안 그림 미리보기 — 그 쪽에서 비율 좌표(0~1)로 잘라 이름 칸을 가린 JPEG(넣을 때와 같은 `cropFigure`)
+- 에러: 400 `bad_page`(칸이 없거나 범위 밖) · 410 `photos_unavailable`
+
+## POST /api/auto-ingest/[jobId]/confirm  (`maxDuration` 300)
+- Body: `{ rev: number }` — 화면이 본 판
+- 차례(코덱스 3R — **먼저 커밋, 그다음 올리기**): 미리 거르기(상태 '확인대기'·판·기한·막는 경고) → **넣기 임대 잡기**(`auto_ingest_begin_confirm(job, rev)` → `{ok, token}` — 6분(`CONFIRM_LEASE_MINUTES`)) → **아무것도 올리지 않고** `auto_ingest_commit(…, p_token)`(임대 토큰이 맞을 때만 — 아니면 `confirm_lost`; 분석의 학교·시험이 작업 때와 다르면 `analysis_changed`). 성공하면 작업은 '완료' + `assets_pending = true`(올리기 묶음은 아직 쥔다, 출처는 '검수중') → 같은 요청 안에서 **은행 버킷 `exam-problem-bank` 에 올림**(`storage-paths.sourcePagePath` = `sources/{sourceId}/pages/{n}.jpg` 이름 가림·긴 변 2400px, `passages|problems/{id}/figure-{n}.jpg` n=1부터 — sql/145 write_bank 와 같은 열쇠, 덮어쓰기 허용: 이 작업이 커밋한 출처의 열쇠이고 같은 시험은 다시 커밋되지 않는다) → 다 되면 `auto_ingest_assets_done(job, token)`(assets_pending 끔 + 사진 정리 미루기 되돌림 + `release_exam_paper_upload`). commit 은 확인 임대 토큰을 올리기 토큰(`assets_token`)으로 옮겨 두고, 사진 묶음의 `purge_retry_after` 를 지금 + 7일로 미룬다(분석 삭제·다시 묶기로 묶음이 풀려도 관리자센터 하루 정리가 안 지운다). `assets_done` 은 지금 올리기 토큰을 쥔 쪽만(토큰 없으면 22023, 다르면 false) — 크론이 집으면 토큰이 바뀌어 늦게 끝난 라우트는 끝내지 못한다(코덱스 4R).
+  **같은 작업이나 같은 시험의 다른 작업**(정체 열쇠 — 학교 이름 띄어쓰기를 걷은 학교·학년도·학년·학기·시험 — 또는 초안 `sourceId` 가 같음)에 살아 있는 넣기 임대가 있으면 임대 잡기가 409 `busy`(동시 넣기를 줄 세운다). 확인 전에는 버킷에 파일이 생기는 길이 없다.
+  commit 이 확정 실패면 `auto_ingest_end_confirm(job, token)` 으로 임대를 놓는다. `confirm_lost` 면 아무것도 하지 않는다. 결과를 모르는 실패(연결·응답 모양)면 작업을 다시 읽어 '완료' 면 성공(올리기가 남았으면 올린다), 아니면 502 `commit_unknown`(임대는 6분 뒤 풀린다)
+- 같은 출처 id·정체의 **다른** 작업에 `assets_pending` 이 남아 있으면(은행에서 그 출처를 지운 뒤라도, 그 작업이 멈췄어도) commit 이 409 `assets_publishing` 으로 거절한다 — 같은 쪽 열쇠를 두 작업이 덮지 않게. 멈춘 올리기는 `auto_ingest_assets_abandon(job)`(service_role · 올리기 임대 `assets_after`·`confirm_until` 이 끝난 뒤에만 · `{ok}` | `not_found`·`not_pending`·`busy`)으로만 푼다 — 사진 정리 미루기 되돌림·묶음 풀기 + `assets_abandoned_at`(화면 `assets` = `'abandoned'`). 코덱스 5R
+- commit 의 거절 차례(코덱스 6R): `assets_publishing` 검사가 `already_in_bank` 보다 **먼저**다 — 같은 시험의 앞 작업이 아직 올리는 중이면 은행에 출처가 있어도 다시 시도할 수 있는 409 `assets_publishing` 을 받는다(앞 작업이 끝난 뒤 다시 누르면 `already_in_bank` 로 작업을 닫는다).
+- 출처 `page_count` 는 commit 때 **0** 으로 들어가고 `assets_done` 이 실제 쪽 수(초안 `pages` 길이)로 올린다(코덱스 6R). 은행 화면(원본 탭 `sourcePagePaths`·신고 원본 쪽 `fetchProblemOrigin`·검수 화면 `loadReviewData` 의 `sourcePagesPublished`)은 그때까지 쪽 사진을 서명하지 않는다 — 같은 열쇠에 남은 앞 시도의 옛 쪽 사진이 보이지 않게. 포기한 작업(`assets_abandon`)은 0 그대로라 원본 칸이 비어 보인다(받아들인 한계 — '올리는 중' 안내는 하지 않는다). 그림(`figure_paths`)은 새 행 id 열쇠라 해당 없다.
+- 작품명 검사(코덱스 6R): 선생님 저장·commit 은 작품명에 은행 구분자 글자(`·•・`)가 **하나라도** 있으면 갈린 개수와 상관없이 `work_split`('동백꽃 ·' 도), `work_dupes` 는 은행 나누기 결과의 정본 열쇠로 센다. 파이프라인 초안(finish_draft)은 지문마다 전사 후보 **16편**(`WORK_CANDIDATES_MAX`)까지 받고, SQL `canon_works` 가 동의어를 합친 **뒤에** 8편 상한·`work_overflow` 를 건다.
+- Response: `{ ok: true, sourceId, assetsPending, warning? }` — 올리기를 못 다 했으면 `assetsPending: true` + `warning: '그림·쪽 사진은 곧 채워져요…'`(넣기는 성공 — 크론이 다시 올린다)
+- 에러: 409 `similar_title`(+`suspects: [{title, similar, author, reason}]` — 은행의 작품명과 닮음, sql/145 P0001 DETAIL) · 409 `blocked`·`stale_rev`·`not_ready`·`busy`·`already_in_bank`·`analysis_changed`·`confirm_lost` · 410 `expired` · 502 `commit_unknown` · 500 `failed`
+
+## POST /api/auto-ingest/[jobId]/discard
+- 설명: 초안 버리기(`auto_ingest_discard` — '버림' + 사진 묶음 보관 풀기). 은행에는 아무것도 안 들어갔다
+- Response: `{ ok: true, status }`
+
+## GET /api/cron/auto-ingest  (Vercel 크론, 매분 · `maxDuration` 800)
+- 인증: `Authorization: Bearer <CRON_SECRET>` — 비밀이 없으면 503 `not_configured`, 틀리면 401
+- `AUTO_INGEST_ENABLED` 가 '1' 이 아니면 `{ ok: true, skipped: 'off' }`. 켜져 있으면 한 번에 작업 하나(`CRON_CLAIM_LIMIT`)를 임대해 700초 예산 안에서 읽고(묶음 전사 동시 3), 남은 몫은 진행을 저장하고 다음 실행에 넘긴다. 교정(클로드)은 8쪽씩 나눠 부르고(`PROOF_CHUNK_PAGES`, 진행 열쇠 `proof-<차례>-<첫 쪽>-<끝 쪽>`, 한 번 270초 — SDK 가 응답 머리를 300초까지만 기다린다), 빠진 조각이 있으면 경고 `proof_partial`. 조각 결과는 그 조각이 덮는 쪽에서 시작하는 문항·지문만 받고, 두 조각이 같은 자리에 다른 채점 표식을 내면 비우고 `proof_mark_conflict`. 겹쳐 읽은 쪽에서 같은 번호를 묶음마다 다른 구역(객관식·서술형)으로만 읽으면 막는 경고 `section_conflict`. 사용량 기록이 실패한 호출 뒤에는 결과를 쓰되 다시 보내지 않고 그 회차의 남은 호출을 다음 실행으로 미룬다(병렬 전사는 한도 확인 뒤·호출 직전에 한 번 더 본다).
+  넣은 뒤 쪽 사진·그림을 못 다 올린 작업은 `auto_ingest_claim_assets(2)`(SKIP LOCKED, 집는 순간 시도 수 + 1 · 다음 시도 15분 뒤 — 넣기 라우트 창 6분이 지난 것만)로 집어 같은 올리기를 다시 한다(멱등, `assets`). 집을 때 새 올리기 토큰(`assets_token`)을 받아 그것으로 `assets_done` 을 부른다. 사진은 분석 묶임이 아니라 작업의 `upload_id` 로 읽는다(`openCommittedPhotos` — 사진 행이 없으면 실패로 남고 다섯 번 뒤 'stuck', 코덱스 4R). 다섯 번(`ASSETS_MAX_ATTEMPTS`) 못 올리면 더 집지 않고 남긴다(확인 화면 머리에 '원장님께 알려 주세요'). 출처가 다른 적재로 바뀌었으면 SQL 이 올리기를 끝난 것으로 치고 묶음을 놓는다.
+  초안이 되면 관리자센터 `/api/integrations/bank-draft-ready` 로 알린다(`ARA_SYSTEM_URL` 또는 `ARA_SYSTEM_INTAKE_URL`) — 보낼 작업은 `auto_ingest_claim_notify`(SKIP LOCKED, 실패하면 시도 수 × 10분 뒤 다시, 5번(`NOTIFY_MAX_ATTEMPTS`)에서 멈춤 — `notify_attempts`·`notify_after` 칸). 알림 주소·비밀이 없으면 집지 않는다(시도 수가 그대로 남는다). 은행 표에는 쓰지 않는다(버킷에는 넣은 작업의 쪽 사진·그림만)
+- Response: `{ ok: true, …요약 }` · 500 `{ ok: false, reason: 'failed' }`

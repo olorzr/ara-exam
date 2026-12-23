@@ -905,3 +905,18 @@
 - 코드에서의 사용: `MiniMockSlot`, `MiniMockGrade`, `MINI_MOCK_EDITION_SLOTS`, `MiniMockPreview`, `MiniMockGroup`(fresh = 지금도 후보인가), `miniMockRoundLabel`('27-03회'), 표 `exam.mini_mock_detached`(지문에서 떨어져 나간 문항 — 단독 문법 후보에서 뺀다)·`exam.mini_mock_sets`·`mini_mock_set_groups`·`mini_mock_papers`
 - 만든 날짜: 문제지 머리글의 'N학년도'는 문제지를 만든 날짜(`problem_papers.created_at`)의 연도로 찍힌다. 그래서 확정할 때 이 날짜를 그 학원연도 안으로 맞춘다 — 전해 12월에 확정하면 1월 1일, 해를 넘겨 확정하면 12월 31일로 남고 문제지 목록에도 그 날짜 자리에 선다. 실제로 확정한 때는 `mini_mock_sets.confirmed_at` 이다
 - 관련 파일: sql/138_mini_mock.sql, src/lib/mini-mock/, src/components/mini-mock/, src/app/(main)/problems/mini-mock/page.tsx, src/app/api/mini-mock/
+
+## 자동 적재 작업 (auto-ingest job)
+- 정의: 관리자센터 내신 분석에 올린 시험지 사진 한 벌을 기출 초안으로 만들어 문제은행에 넣기까지의 작업 하나(분석마다 살아 있는 작업은 하나). 상태는 대기 → 진행중 → 확인대기 → 완료 이고, 그 밖에 건너뜀·보류(머리글이 분석과 다름)·실패(세 번 못 읽음)·취소(분석이 지워짐·올린 선생님 퇴직)·만료(확인 30일 지남)·버림(선생님이 버림)으로 끝난다. 화면 이름은 '사진 전사'
+- 코드에서의 사용: 표 `exam.auto_ingest_jobs`, `AutoIngestJob`, `AutoIngestState`, `AutoIngestReason`, `AutoIngestJobView`(화면에 보내는 모양 — 임대 토큰·묶음 결과 없음), `AutoIngestListItem`, `stateLabel`, 스위치 `AUTO_INGEST_ENABLED`, 은행 출처 표시 `ocr_meta.auto_ingest`({job, confirmedBy, answerSources} — 이 열쇠가 있으면 기출 공유가 가져가지 않는다)
+- 관련 파일: sql/145_auto_ingest_jobs.sql, src/lib/auto-ingest/, src/app/api/auto-ingest/, src/app/api/cron/auto-ingest/route.ts, src/app/(main)/problems/auto-ingest/
+
+## 초안 (draft)
+- 정의: 자동 적재 작업이 사진으로 만든, 아직 문제은행에 넣지 않은 시험 한 벌(출처·쪽·지문·문항·경고). 선생님이 확인 화면에서 정답·배점·유형·작품명만 고칠 수 있고, 고칠 때마다 판 번호(`draft_rev`)가 오른다 — 다른 곳에서 먼저 고쳤으면 저장이 `stale_rev` 로 거절된다. 경고 단계 `block`(넣기 막음)이 하나라도 있으면 넣을 수 없다
+- 코드에서의 사용: `AutoIngestDraft`, `DraftPassage`, `DraftProblem`, `DraftFigure`(쪽 비율 좌표), `AutoIngestWarning`(level info·warn·block), `DraftEdit`(answer·points·type·work — 화면은 초안 전체가 아니라 고친 것만 보낸다), `applyDraftEdits`, `draftRev`, `confirmBlockReasons`
+- 관련 파일: src/lib/auto-ingest/types.ts, src/lib/auto-ingest/draft-schema.ts(sql/145 거울), src/lib/auto-ingest/draft-edits.ts, src/lib/auto-ingest/review-edits.ts
+
+## 정답 근거 (answer source)
+- 정의: 초안 문항의 정답을 어디서 정했는가. 넷뿐이다 — '맞은 문항의 고른 번호'(채점 표시가 맞은 문항에 학생이 고른 번호) · '고쳐 적은 답'(틀린 문항 옆에 고쳐 적은 답) · '비움'(못 찾음 — 서술형은 늘 비움) · '선생님 입력'(확인 화면에서 고친 값). 정답이 비면 근거는 반드시 '비움'(그 역도). 확인 화면은 정답 칸 옆에 꼬리표(채점 표시·고쳐 적은 답·정답 없음·선생님 입력)로 글과 함께 보인다
+- 코드에서의 사용: `AnswerSource`, `ANSWER_SOURCES`, `DraftProblem.answerSource`, `AnswerSourceBadge`, 은행에 넣으면 `ocr_meta.auto_ingest.answerSources`(문항 번호 → 근거)
+- 관련 파일: src/lib/auto-ingest/answers.ts, src/lib/auto-ingest/types.ts, src/components/auto-ingest/AnswerSourceBadge.tsx

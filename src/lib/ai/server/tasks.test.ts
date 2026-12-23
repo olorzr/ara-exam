@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AI_TASKS, AI_TASK_TIMEOUT_MS, DRAFT_CLIENT_GRACE_MS } from '../tasks';
 import { TASK_RUN, usageFeatureOf } from './tasks';
+import { AUTO_INGEST_FEATURES } from '@/lib/auto-ingest/runs';
 
 /** 관리자센터 사본 — 있으면 회사 나눔을 글자로 대조한다(같은 맥에서만 돈다) */
 const ARA_EXAM_FEATURES = join(process.cwd(), '..', 'Ara-system', 'app', 'lib', 'ai', 'examFeatures.ts');
@@ -57,6 +58,9 @@ describe('작업표', () => {
     const ara = araSystemProviders();
     if (!ara) return; // 관리자센터 저장소가 없는 곳(CI)에서는 건너뛴다
     for (const task of AI_TASKS) expect(ara[usageFeatureOf(task)]).toBe(TASK_RUN[task].provider);
-    expect(Object.keys(ara).sort()).toEqual(AI_TASKS.map(usageFeatureOf).sort());
+    // 문제은행 자동 적재 기능(exam_bank_*)은 화면 작업이 아니라 크론 전용 — 대조는 auto-ingest/runs.test 가 맡는다
+    const autoIngest = new Set<string>(Object.values(AUTO_INGEST_FEATURES));
+    const screenKeys = Object.keys(ara).filter((k) => !autoIngest.has(k));
+    expect(screenKeys.sort()).toEqual(AI_TASKS.map(usageFeatureOf).sort());
   });
 });

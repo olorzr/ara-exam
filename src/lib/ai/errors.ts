@@ -28,6 +28,7 @@ const MESSAGES: Record<AiErrorCode, string> = {
   feature_disabled: '지금은 사용할 수 없는 기능입니다.',
   provider_rate_limited: 'AI 회사가 지금 요청을 받지 않아요. 잠시 뒤 다시 시도해 주시고, 계속되면 원장님께 알려 주세요.',
   no_response: '학원 서버의 답을 받지 못했어요. 아직 처리 중일 수 있어 이어 보내지 않았어요 — 잠시 뒤 다시 시도해 주세요.',
+  auto_ingest_paused: '학원 AI 크레딧이 90%에 닿아 문제은행 자동 적재를 잠시 멈췄어요.',
 }
 
 /**

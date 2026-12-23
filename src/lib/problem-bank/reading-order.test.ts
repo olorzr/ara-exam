@@ -51,6 +51,12 @@ describe('sortByReadingOrder', () => {
     ])).toEqual(['known', 'unknown']);
   });
 
+  it('좌표가 없으면 적재 때 적은 차례(order)를 따른다 — 자동 적재 지문(코덱스 30R)', () => {
+    expect(order([
+      at('c', 3, { order: 2 }), at('b', 3, { order: 1 }), at('none', 3, null), at('a', 3, { order: 0 }), at('first', 2, { order: 9 }),
+    ])).toEqual(['first', 'a', 'b', 'c', 'none']);
+  });
+
   it('원본 배열을 건드리지 않는다', () => {
     const rows = [at('b', 4, null), at('a', 3, null)];
     sortByReadingOrder(rows);

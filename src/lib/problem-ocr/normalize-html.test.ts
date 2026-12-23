@@ -49,8 +49,9 @@ describe('normalizeBlankParagraphs', () => {
     expect(normalizeBlankParagraphs('<p>&nbsp;</p>')).toBe('<p></p>');
   });
 
-  it('속성이 붙은 빈 문단도 통일한다', () => {
-    expect(normalizeBlankParagraphs('<p style="text-align: center"> </p>')).toBe('<p></p>');
+  it('속성이 붙은 빈 문단도 속은 비우되 속성은 그대로 둔다(코덱스 29R)', () => {
+    expect(normalizeBlankParagraphs('<p style="text-align: center"> </p>')).toBe('<p style="text-align: center"></p>');
+    expect(normalizeBlankParagraphs('<p style="background-color:yellow">&nbsp;</p>')).toBe('<p style="background-color:yellow"></p>');
   });
 
   it('내용이 있으면 건드리지 않는다', () => {

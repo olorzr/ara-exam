@@ -1,8 +1,8 @@
 import type { PassageWork, QuestionType } from '@/types/problem-bank';
 import {
-  OCR_HTML_MAX, OCR_MAX_FIGURES_PER_ITEM, OCR_MAX_ITEMS_PER_BATCH, OCR_MAX_WARNINGS,
-  OCR_MAX_WORKS_PER_ITEM,
+  OCR_CHOICE_MAX, OCR_HTML_MAX, OCR_MAX_FIGURES_PER_ITEM, OCR_MAX_ITEMS_PER_BATCH, OCR_MAX_WARNINGS, OCR_MAX_WORKS_PER_ITEM,
 } from './constants';
+import type { OcrItemFlags } from './ocr-item-flags';
 import type { DraftWarning } from './warnings';
 
 /**
@@ -68,8 +68,8 @@ export interface OcrWork {
   title_source: 'printed' | 'inferred' | null;
 }
 
-/** 모델이 읽어 낸 항목 하나 (지문 또는 문항) */
-export interface OcrItem {
+/** 모델이 읽어 낸 항목 하나 (지문 또는 문항) — 파서가 단 표시는 `OcrItemFlags`(`ocr-item-flags.ts`) */
+export interface OcrItem extends OcrItemFlags {
   kind: 'passage' | 'problem';
   /** 이 묶음 안에서만 유효한 참조 이름 ('P1', 'Q3') */
   ref: string;
@@ -219,7 +219,7 @@ export const PROBLEM_OCR_SCHEMA = {
           choices: {
             type: 'array',
             maxItems: 5,
-            items: { type: 'string', maxLength: 600 },
+            items: { type: 'string', maxLength: OCR_CHOICE_MAX },
           },
           answer: { ...nullableString, maxLength: 200 },
           has_figure: { type: 'boolean' },

@@ -376,6 +376,10 @@ src/
 - 남은 쓰임: 학교 프린트 읽기(`lib/print-scan` 이 batch-plan·batch-run·batch-attempt·constants·
   page-text·describe-images·normalize-html·warnings·crop-dom 을 쓴다), 시험지 화면의 '다음 쪽 이어 읽기'
   (continue-passage·prompt·schema·merge-keys), 그림 영역 좌표(crop)
+- **【2026-12-23 · 0.9.117】 되살린 것**: 자동 적재(`lib/auto-ingest`)가 사진 전사 결과를 합치려고 parse·parse-values·merge·
+  merge-fill·verify-structure·yet-hangul-pages 를 git 이력에서 되살렸다(지운 그 판 그대로 — merge·merge-fill·parse 는 300줄을 넘는
+  원본 그대로 두었다). run·run-images·verify-text·answer-key* 와 업로드 화면은 되살리지 않았다. 적재 스크립트(`ingest-exam.js`)와는
+  두 벌이 아니다 — 그쪽은 원장님 손 적재, 이쪽은 내신 분석 사진 → 초안(확인한 뒤에만 은행)이다
 - 의존: lib/ai, lib/pdf, lib/sanitize-problem
 
 ## lib/problem-bank
@@ -575,3 +579,23 @@ src/
 - 역할: 교육청 고1 학평에서 회차마다 지문을 뽑아 중1~중3 판을 조립하고, 선생님 확인으로 확정한다. 뽑기·확정은 전부 DB 함수(sql/138, service_role)이고 앱은 라우트(`/api/mini-mock`)로 부른다. 확정 함수가 같은 트랜잭션에서 학원 시스템의 `public.register_mini_mock_exam`(그쪽 mig645 · 같은 내용 재전송만 받게 잠그는 mig646 — sql/138 머리 가드가 둘 다 요구한다)을 불러 회차·정답표·영역을 등록한다 — HTTP 브릿지가 없다(두 앱이 같은 DB)
 - 의존: `ProblemPaperView`(미리보기·확정 문제지 모두 수능형), `useLookFonts`·`useSignedImageUrls`, `authFetch`, 학원 시스템 아침 브리핑(3주 앞 회차를 `mini_mock_generate`, 5일 전 미확인이면 `mini_mock_confirm(NULL)`)
 - 주요 파일: `src/lib/mini-mock/editions.ts`(자리·학년판 — SQL 거울), `preview.ts`(미리보기 읽기·학년판 문항), `request.ts`·`errors.ts`(라우트 본문·거절), `next-round.ts`, `src/hooks/useMiniMockSets.ts`, `src/components/mini-mock/`, `src/app/(main)/problems/mini-mock/page.tsx`
+
+## lib/auto-ingest (문제은행 자동 적재 — 사진 전사, 2026-12-23 · 0.9.117)
+- 역할: 관리자센터 내신 분석에 올린 시험지 사진으로 기출 **초안**을 만들고(크론), 올린 선생님이 확인 화면에서 고쳐 넣는다.
+  확인 전에는 은행에 아무것도 안 쓴다. 표·함수는 `exam.auto_ingest_*`(sql/145, service_role 전용) — 정본은 sql/145, 앱 거울은 `draft-schema.ts`
+- 흐름: 관리자센터 분석 저장 → `auto_ingest_enqueue`(그쪽 mig669) → 크론 `/api/cron/auto-ingest`(매분, `AUTO_INGEST_ENABLED`, 한 번에 하나) →
+  `pipeline`(머리글 대조·전사(지피티, 묶음 동시 3)·교정(클로드)·정답 규칙·합치기·검사) → `auto_ingest_finish_draft`('확인대기') + 관리자센터 웍스 알림 →
+  확인 화면 `/problems/auto-ingest/[jobId]`(고친 것만 PATCH, 판 번호 `draft_rev` 로 겹침 막기) → 넣기 `confirm`(**먼저** `auto_ingest_commit` 으로
+  은행 표에 커밋(사진 정리 7일 미룸, `assets_pending`) → 그다음 쪽 사진·그림을 은행 버킷에 올림 — 못 올리면 크론이 다시 집어
+  올리고(`auto_ingest_claim_assets`, 다섯 번까지) 끝나면 `auto_ingest_assets_done` 이 정리 미루기를 되돌리고 묶음을 푼다) →
+  기출 시험지 목록에 '사진 전사' 꼬리표(`ocr_meta.auto_ingest`). 분석을 지우면 확인 전 작업은 같은 트랜잭션에서 '취소'(트리거)
+- 의존: lib/ai/server(호출만 — 작업은 `AI_TASKS` 에 넣지 않는다), lib/problem-ocr(parse·merge 등), sharp(사진 줄이기·이름 가리기·그림 자르기),
+  supabase-admin, require-session, 관리자센터(사용량 창구·알림), 화면은 문제 은행 읽기 전용 그리개(`PassageBodyView`·`ProblemBodyView`)
+- 주요 파일:
+  - 계약·모양: `types.ts`·`draft-schema.ts`·`json-guards.ts`·`job-row.ts`·`rpc.ts`·`jobs.ts`
+  - 크론·파이프라인: `cron.ts`·`cron-deps.ts`·`runs.ts`·`usage.ts`·`pipeline*.ts`·`transcribe.ts`·`proof.ts`·`answers.ts`·`assemble.ts`·`checks.ts`·`draft*.ts`·`photos.ts`·`image-fit.ts`·`photo-marks.ts`·`figures.ts`
+  - 확인 라우트(서버): `route-access.ts`(세션 + 주인·원장 판정, 오류 JSON) · `job-photos.ts`(쪽 사진 한 장씩 · 그림 쿼리) · `bank-assets.ts`(은행 버킷 올리기·되돌리기) · `confirm.ts`(올리기 → 확정 → 결과 모름 다시 읽기)
+  - 확인 화면(브라우저에서도 가져오는 순수 파일): `draft-edits.ts`(고친 것 적용 — 라우트와 같은 함수) · `review-view.ts`(코드 → 상태·화면 글, 목록·작업 모양) · `review-edits.ts`(고친 것 묶기·넣기 잠금 까닭) · `review-render.ts`(초안 → 그리개 모양·그림 열쇠) · `review-client.ts`(authFetch 래퍼 — index 에서 내보내지 않는다)
+  - 라우트: `src/app/api/auto-ingest/{mine, [jobId], [jobId]/pages/[n], [jobId]/figure, [jobId]/confirm, [jobId]/discard}/route.ts`, `src/app/api/cron/auto-ingest/route.ts`
+  - 화면: `src/app/(main)/problems/auto-ingest/{page.tsx, [jobId]/page.tsx}`, `src/components/auto-ingest/`, 훅 `useAutoIngestList`·`useAutoIngestReview`·`useAuthedImages`(Bearer 사진 → blob, 동시 3)·`useCommitField`
+  - `/problems/sources` 띠(`AutoIngestPendingBanner`) · 사이드바는 '기출 시험지' 의 `extraPrefixes`

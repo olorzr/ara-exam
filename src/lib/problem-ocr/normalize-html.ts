@@ -14,21 +14,25 @@ import { finalizeYetHangul } from '@/lib/yet-hangul';
  * `(3.4점)` `[3점]` `（3점）` `【3점】` — 뒤에 태그나 글 끝이 오는 것만 지운다.
  * 그래야 '다음 중 (3점)짜리 문항은?' 같은 본문 속 표기를 건드리지 않는다.
  */
-const PRINTED_SCORE_RE = /\s*[([（［【]\s*\d+(?:\.\d+)?\s*점\s*[)\]）］】](?=\s*(?:<|$))/g;
+export const PRINTED_SCORE_RE = /\s*[([（［【]\s*\d+(?:\.\d+)?\s*점\s*[)\]）］】](?=\s*(?:<|$))/g;
 
 /** 내용이 없는 문단 — 공백만 있거나 `<br>` 하나뿐인 것도 빈 문단이다 */
 const BLANK_PARAGRAPH_RE = /<p(\s[^>]*)?>(?:\s|&nbsp;|<br\s*\/?>)*<\/p>/gi;
 
 /**
- * 빈 문단의 모양을 `<p></p>` 하나로 통일한다.
+ * 빈 문단의 모양을 `<p></p>` 하나로 통일한다 — **속성은 그대로 둔다**(`<p style="background-color:yellow">&nbsp;</p>` →
+ * `<p style="background-color:yellow"></p>`, 코덱스 29R — 예전엔 `<p></p>` 로 바꿔 색 띠 빈 줄의 속성이 사라졌다).
  *
  * 인쇄 CSS 가 `p:empty` 로 한 줄 높이를 주는데, `:empty` 는 **공백 한 칸만 들어 있어도
  * 맞지 않는다**. 모델은 `<p> </p>`·`<p><br></p>` 를 섞어 내므로 여기서 맞춘다.
  * @param html - 본문 HTML
+ * @param keepBreaks - 줄바꿈이 둘 이상인 빈 문단은 그대로 둔다 — 인쇄된 세로 간격(시의 연 사이)이라 한 줄로 줄이면
+ *   사라진다(시험지 전사, 코덱스 30R). 기본은 예전대로 모두 맞춘다(출력물 스캔)
  * @returns 빈 문단이 `<p></p>` 로 통일된 HTML
  */
-export function normalizeBlankParagraphs(html: string): string {
-  return html.replace(BLANK_PARAGRAPH_RE, '<p></p>');
+export function normalizeBlankParagraphs(html: string, keepBreaks = false): string {
+  return html.replace(BLANK_PARAGRAPH_RE, (whole: string, attrs: string | undefined) =>
+    (keepBreaks && (whole.match(/<br/gi)?.length ?? 0) > 1 ? whole : `<p${attrs ?? ''}></p>`));
 }
 
 /**
@@ -53,7 +57,7 @@ export function normalizeOcrPassageHtml(html: string): string {
   // ⚠️ 저장 형태로 굳히는 것(`finalizeYetHangul`)은 **정화 뒤**다 — 정화가 HTML 실체 참조를
   //    풀기 때문이다(코덱스 리뷰 4R). 여기서 미리 바꿔 두는 까닭은 상자 말머리 다듬기가
   //    괄호 표기에 걸리지 않게 하려는 것뿐이라, 두 번 돌아도 같은 결과다(멱등)
-  return normalizeBlankParagraphs(normalizeBoxAttributes(finalizeYetHangul(html)));
+  return normalizeBlankParagraphs(normalizeBoxAttributes(finalizeYetHangul(html)), true);
 }
 
 /**

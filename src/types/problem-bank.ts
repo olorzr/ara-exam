@@ -58,6 +58,11 @@ export interface OcrMeta {
   answerKeyFiles?: number;
   /** 실행 시각 (ISO) */
   ranAt?: string;
+  /**
+   * 내신 분석 사진으로 만든 초안을 선생님이 확인해 넣은 출처(sql/145 auto_ingest_commit, 2026-12-23) — 작업 id·확인한 사람·
+   * 문항 번호 → 정답 근거. 이 열쇠가 있으면 기출 공유가 가져가지 않는다. 목록은 '사진 전사' 꼬리표를 단다.
+   */
+  auto_ingest?: { job: string; confirmedBy: string; answerSources?: Record<string, string> | null };
 }
 
 /** 업로드한 원본 문서 1건 */

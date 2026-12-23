@@ -79,8 +79,12 @@ export function passageKeyIn(item: OcrItem, seenInBatch: Map<string, number>): s
  *    같은 키를 받아 하나가 통째로 사라진다(코덱스 리뷰 14R).
  */
 export function problemKeyBase(item: OcrItem): string {
+  // ⚠️ 번호 키에는 구역(서술형인가)을 싣는다(2026-12-23 자동 적재 코덱스 2R) — 서술형 번호를 따로 세는 시험에서 겹쳐 읽은 쪽의
+  //    객관식 1번과 서술형 1번이 같은 키를 받아 하나로 합쳐졌다. 묶음마다 구역을 달리 읽은 경우는 자동 적재가 막는 경고로 잡는다
+  //    (auto-ingest/section-overlap.ts)
+  //    구역은 유형과 따로 든 essay_section 도 본다(코덱스 12R — 서답형 구역의 단답형 1번이 객관식 1번과 합쳐졌다)
   return item.number !== null
-    ? `${item.page}|N|${item.number}`
+    ? `${item.page}|N|${item.question_type === '서술형' || item.essay_section === true ? 'E' : 'M'}|${item.number}`
     : `${item.page}|S|${textOf(item.stem_html).slice(0, 40)}`;
 }
 

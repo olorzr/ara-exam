@@ -5,7 +5,7 @@ import { useReviewMountKeys } from './useReviewMountKeys';
 import { useSignedImageUrls } from './useSignedImageUrls';
 import { toast } from 'sonner';
 import { fetchProblemsOfSource } from '@/lib/problem-bank/source-queries';
-import { loadReviewData } from '@/lib/problem-bank/review-data';
+import { autoIngestJobOf, loadReviewData, signSourcePages } from '@/lib/problem-bank/review-data';
 import {
   ConflictError, deletePassage, deleteProblem, mergePassages,
   updatePassage, updateProblem,
@@ -13,7 +13,6 @@ import {
 } from '@/lib/problem-bank/mutations';
 import { countTaggedUnits, setSourceTextbook } from '@/lib/problem-bank/mutations-source';
 import { sourcePagePath } from '@/lib/problem-bank/storage-paths';
-import { signProblemFiles } from '@/lib/problem-bank/storage';
 import { passageShapeChanged } from '@/lib/problem-bank/passage-shape';
 import type { Passage, Problem, ProblemSource } from '@/types/problem-bank';
 
@@ -289,14 +288,15 @@ export function useProblemReview(sourceId: string) {
    *
    * 서명은 한 시간이면 만료되는데(`SIGN_TTL_SECONDS`) 검수는 그보다 오래 걸린다 —
    * 그때부터 원본이 안 뜨고, 새로고침 말고는 되살릴 길이 없었다. 화면 전체를 다시 읽지
-   * 않고 그 쪽 하나만 새로 서명한다(고치던 입력을 잃지 않는다).
+   * 않고 그 쪽 하나만 새로 서명한다(고치던 입력을 잃지 않는다). 출처 행을 다시 읽어 처음 읽기와 같은 막기를 거친다
+   * (`signSourcePages` — 쪽 사진을 다 올리기 전인 자동 적재 출처의 옛 사진을 보이지 않게, 코덱스 7R).
    * @param page - 쪽 번호
    * @returns 다시 받았는가
    */
   const reloadPageUrl = useCallback(async (page: number): Promise<boolean> => {
     const path = sourcePagePath(sourceId, page);
     try {
-      const signed = await signProblemFiles([path]);
+      const signed = await signSourcePages(sourceId, [page], undefined, autoIngestJobOf(source));
       const url = signed.get(path);
       if (!url) return false;
       setPageUrls((prev) => new Map(prev).set(path, url));
@@ -304,7 +304,7 @@ export function useProblemReview(sourceId: string) {
     } catch {
       return false;
     }
-  }, [sourceId]);
+  }, [sourceId, source]);
 
   return {
     source, passages, problems, loading, busy, error, reloadSeq, mountKey,

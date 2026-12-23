@@ -95,3 +95,20 @@ describe('passageKeyIn — 머리글 표기', () => {
     expect(a).toBe(b);
   });
 });
+
+describe('problemKeyIn — 구역', () => {
+  it('같은 쪽의 객관식 1번과 서술형 1번은 다른 키(겹쳐 읽어도 합치지 않는다)', () => {
+    const m = problemKeyIn(item({ kind: 'problem', page: 3, number: 1, question_type: '객관식' }), new Map());
+    const e = problemKeyIn(item({ kind: 'problem', page: 3, number: 1, question_type: '서술형' }), new Map());
+    expect(m).not.toBe(e);
+    expect(problemKeyIn(item({ kind: 'problem', page: 3, number: 1, question_type: '주관식' }), new Map())).toBe(m);
+  });
+
+  it('서답형 구역 표시가 있으면 주관식도 서술형 구역 열쇠(코덱스 12R)', () => {
+    const m = problemKeyIn(item({ kind: 'problem', page: 3, number: 1, question_type: '객관식' }), new Map());
+    const e = problemKeyIn(item({ kind: 'problem', page: 3, number: 1, question_type: '서술형' }), new Map());
+    const s = problemKeyIn(item({ kind: 'problem', page: 3, number: 1, question_type: '주관식', essay_section: true }), new Map());
+    expect(s).not.toBe(m);
+    expect(s).toBe(e);
+  });
+});

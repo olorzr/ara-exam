@@ -27,6 +27,18 @@ describe('checkUsage', () => {
     }
   });
 
+  it('자동 적재 90% 멈춤은 auto_ingest_paused + 다음 충전일', async () => {
+    const send = reply(200, { ok: true, blocked: true, code: 'auto_ingest_paused', resetsOn: '2027-01-05' });
+    expect(await checkUsage(check(), send)).toEqual({ ok: false, code: 'auto_ingest_paused', resetsOn: '2027-01-05' });
+  });
+
+  it('auto_ingest_paused 의 resetsOn 이 없거나 글자가 아니면 null', async () => {
+    for (const extra of [{}, { resetsOn: 5 }, { resetsOn: null }]) {
+      const send = reply(200, { ok: true, blocked: true, code: 'auto_ingest_paused', ...extra });
+      expect(await checkUsage(check(), send)).toEqual({ ok: false, code: 'auto_ingest_paused', resetsOn: null });
+    }
+  });
+
   it('관리자센터 비상 스위치는 feature_disabled 로 막는다', async () => {
     const send = reply(200, { ok: true, blocked: true, code: 'feature_disabled', message: '학원 AI 가 잠시 꺼져 있어요.' });
     expect(await checkUsage(check(), send)).toEqual({ ok: false, code: 'feature_disabled' });

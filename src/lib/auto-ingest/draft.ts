@@ -1,0 +1,203 @@
+/**
+ * 합친 전사 + 정답 결정 → 초안(agent A 의 draft 모양, `draft-schema` 가 정본).
+ *
+ * 모양만 맞춘다 — 글 다듬기·검사는 checks.ts 가 한다. 문항 자리는 (구역, 번호)다 — 서술형 구역은 번호를 다시 셀 수
+ * 있어 객관식 1번과 서술형 1번이 함께 남는다(problem-slot). 번호를 못 읽은 문항은 빼고 경고, 같은 자리가 두 번 읽히면
+ * 뒤의 것을 빼고 **block** 경고(선생님이 시험지와 견주기 전엔 넣지 못한다). 지문 열쇠는 `p1`, `p2`… 차례.
+ */
+import type { MergeResult, PassageDraft, ProblemDraft } from '@/lib/problem-ocr/merge';
+import { workTitleKey } from '@/lib/problem-bank/work-title';
+import type { PassageWork } from '@/types/problem-bank';
+import type { AnswerDecision } from './answers';
+import { fromOcrWarning, ingestWarning, passageTarget, problemTarget } from './draft-warnings';
+import { regionToFigure } from './figures';
+import { inEssaySection, problemSlotKey, problemSlotLabel } from './problem-slot';
+import { examSourceId } from './source-id';
+import {
+  DRAFT_LIMITS as L, WORK_CANDIDATES_MAX, type AutoIngestDraft, type AutoIngestWarning, type DraftPage, type DraftPassage, type DraftProblem,
+  type DraftWork, type JobIdentity,
+} from './types';
+
+/** 초안을 만들 재료 */
+export interface DraftInput {
+  identity: JobIdentity;
+  subject: string | null;
+  textbook: string | null;
+  pages: DraftPage[];
+  merged: Pick<MergeResult, 'passages' | 'problems' | 'warnings'>;
+  /** 문항 자리 열쇠(problemSlotKey) → 정답 결정 */
+  answers: ReadonlyMap<string, AnswerDecision>;
+}
+
+/** 정답 경고 글 */
+const ANSWER_WARNING_TEXT: Record<NonNullable<AnswerDecision['warning']>, string> = {
+  answer_marks_differ: '채점 표식을 두 번 읽은 결과가 달라 정답을 비웠어요. 시험지를 보고 넣어 주세요.',
+  answer_marks_unchecked: '채점 표식을 한 번만 읽어 정답을 비웠어요. 시험지를 보고 넣어 주세요.',
+  answer_correction_unclear: '고쳐 적은 답을 그대로 믿기 어려워(선지 번호가 애매하거나(예: 12) 답이 여럿(또는·빗금·쉼표)이거나 너무 길어) 정답을 비웠어요. 시험지를 보고 넣어 주세요.',
+};
+
+const cut = (s: string, max: number): string => [...s].slice(0, max).join('');
+
+/**
+ * 작품 목록을 초안 모양으로(제목 없는 것·앞서 나온 제목은 뺀다 — 한 지문에 같은 작품명 둘은 초안 규칙 위반, 코덱스 3R).
+ * @param works - 전사의 작품
+ * @returns 초안 작품(후보 16편까지 — 서버가 동의어를 합친 뒤 8편으로 자른다, 코덱스 6R)
+ */
+export function toDraftWorks(works: readonly PassageWork[]): DraftWork[] {
+  const out: DraftWork[] = [];
+  for (const w of works) {
+    const title = cut(w.title.trim(), L.workTitle);
+    // 은행 열쇠로 같은 이름(띄어쓰기만 다름 등)은 하나만 — 둘이면 초안 검사(work_dupes)가 거절한다
+    if (!title || out.length >= WORK_CANDIDATES_MAX || out.some((o) => workTitleKey(o.title) === workTitleKey(title))) continue;
+    out.push({ label: cut(w.label.trim(), L.workLabel), title, author: cut(w.author.trim(), L.workAuthor) });
+  }
+  return out;
+}
+
+/**
+ * 영역 경로를 상한에 맞춘다.
+ * @param path - 경로
+ * @returns 4마디 · 마디 60자 이하, 빈 마디는 뺀다
+ */
+export function clampAreaPath(path: readonly string[]): string[] {
+  return path.map((s) => cut(s.trim(), L.areaSegment)).filter(Boolean).slice(0, L.areaPath);
+}
+
+/** 합친 뒤에도 OCR 상한에서 잘린 본문이 남았을 때 — 확인 화면은 본문을 못 고친다(코덱스 13R) */
+const BODY_CUT_TEXT = '본문이 너무 길어 뒷부분을 읽지 못했어요. 이 화면에서는 본문을 고칠 수 없어요 — 버리고 사진을 다시 올리거나 원장님께 알려 주세요.';
+
+function pageOf(n: number, pageCount: number): number {
+  return Math.min(Math.max(1, n), pageCount);
+}
+
+function toPassage(p: PassageDraft, order: number, pageCount: number): DraftPassage {
+  return {
+    id: p.id, key: `p${order + 1}`, order, label: cut(p.label.trim(), L.label), html: p.html, pageNo: pageOf(p.page_no, pageCount),
+    areaPath: clampAreaPath(p.area_path), works: toDraftWorks(p.works),
+    figures: p.figures.filter((f) => f.page <= pageCount).slice(0, L.figures).map(regionToFigure),
+  };
+}
+
+/**
+ * 문항이 묻는 작품 — 전사의 작품명 중 그 문항 지문의 작품에 있는 것만(다듬고 겹침 없이 후보 16편까지 — 서버가 합친 뒤 8편, 코덱스 6R).
+ * 은행 열쇠로 견주어 지문 쪽 표기로 적는다(띄어쓰기만 다르게 읽어도 그 작품을 가리킨다).
+ * @param titles - 전사가 읽은 작품명
+ * @param passage - 문항의 지문(없으면 빈 목록)
+ * @returns 초안의 workTitles
+ */
+export function problemWorkTitles(titles: readonly string[], passage: DraftPassage | undefined): string[] {
+  if (!passage) return [];
+  const known = new Map(passage.works.map((w) => [workTitleKey(w.title), w.title]));
+  const out: string[] = [];
+  for (const t of titles) {
+    const title = known.get(workTitleKey(cut(t.trim(), L.workTitle)));
+    if (title !== undefined && !out.includes(title)) out.push(title);
+  }
+  return out.slice(0, WORK_CANDIDATES_MAX);
+}
+
+function toProblem(q: ProblemDraft & { number: number }, passage: DraftPassage | undefined, decision: AnswerDecision | undefined, pageCount: number): DraftProblem {
+  const objective = q.question_type === '객관식';
+  return {
+    id: q.id, number: q.number, passageKey: passage?.key ?? null, type: q.question_type, html: q.stem_html,
+    choices: objective ? q.choices.slice(0, L.choices) : [],
+    answer: decision?.answer ?? null, answerSource: decision?.answer ? decision.source : '비움',
+    workTitles: problemWorkTitles(q.work_titles, passage), points: null, areaPath: clampAreaPath(q.area_path), pageNo: pageOf(q.page_no, pageCount),
+    figures: q.figures.filter((f) => f.page <= pageCount).slice(0, L.figures).map(regionToFigure),
+    // 인쇄된 서답형 구역(유형과 따로) — 참일 때만 싣는다(구역이 하나뿐인 시험의 초안 모양은 예전 그대로, 코덱스 12R)
+    ...(q.essay_section ? { essaySection: true } : {}),
+  };
+}
+
+const validNumber = (n: number | null): n is number => n !== null && n >= 1 && n <= L.number;
+
+/**
+ * 번호를 못 읽어 뺀 문항의 경고 — 늘 **넣기를 막는다**(코덱스 15·16R — '같은 발문의 번호 있는 문항이 남았으면 참고로' 예외가
+ * 다른 문항을 같은 문항으로 보고 말없이 빠뜨렸다).
+ * @param q - 뺀 문항
+ * @returns 경고
+ */
+export function numberMissingWarning(q: ProblemDraft): AutoIngestWarning {
+  return ingestWarning('number_unread', 'block',
+    `${q.page_no}쪽에서 번호를 못 읽은 문항이 있어 넣을 수 없어요 — 버리고 사진을 다시 올리거나 원장님께 알려 주세요.`);
+}
+
+/**
+ * 문항을 고른다 — 번호 없음·범위 밖은 빼고 block 경고, 같은 자리(구역·번호)의 두 번째는 빼고 block 경고.
+ * @param problems - 합친 문항
+ * @param warnings - 경고를 더할 곳
+ * @returns 남길 문항(서술형 구역은 뒤, 구역 안은 번호 차례)
+ */
+export function pickProblems(problems: readonly ProblemDraft[], warnings: AutoIngestWarning[]): Array<ProblemDraft & { number: number }> {
+  const seen = new Set<string>();
+  const kept: Array<ProblemDraft & { number: number }> = [];
+  for (const q of problems) {
+    if (!validNumber(q.number)) {
+      warnings.push(numberMissingWarning(q));
+      continue;
+    }
+    const slot = problemSlotKey(q.question_type, q.number, q.essay_section);
+    if (seen.has(slot)) {
+      const label = problemSlotLabel(q.question_type, q.number, q.essay_section);
+      warnings.push(ingestWarning('number_duplicate', 'block', `${label}이 두 번 읽혀 뒤의 것을 뺐어요. 시험지와 견줘 빠진 문항이 없는지 봐 주세요.`));
+      continue;
+    }
+    seen.add(slot);
+    kept.push({ ...q, number: q.number });
+  }
+  const essay = (q: ProblemDraft) => (inEssaySection(q.question_type, q.essay_section) ? 1 : 0);
+  return kept.sort((a, b) => essay(a) - essay(b) || a.number - b.number);
+}
+
+/**
+ * 초안 상한(지문 80·문항 200 — sql/145 draft_error 와 같다)을 넘었으면 **넣기를 막는** 경고를 단다. 상한에서 잘라 낸 채
+ * 말없이 넘기면 81번째 지문·201번째 문항이 빠진 초안이 검사를 통과했다(코덱스 11R). 자르기는 그대로 한다(초안 모양을 지킨다).
+ * @param what - '지문' · '문항'
+ * @param count - 읽은 수
+ * @param max - 상한
+ * @returns 경고(넘지 않으면 빈 목록)
+ */
+export function overflowWarnings(what: '지문' | '문항', count: number, max: number): AutoIngestWarning[] {
+  if (count <= max) return [];
+  const code = what === '지문' ? 'passage_overflow' : 'problem_overflow';
+  return [ingestWarning(code, 'block',
+    `${what}을 ${count}개 읽었는데 한 시험에 ${max}개까지라 뒤의 ${count - max}개를 넣지 못했어요. 이 초안은 넣을 수 없어요 — 원장님께 알려 주세요.`)];
+}
+
+/**
+ * 초안을 만든다.
+ * @param input - 재료
+ * @returns 초안(검사 전)
+ */
+export function buildDraft(input: DraftInput): AutoIngestDraft {
+  const pageCount = input.pages.length;
+  const warnings: AutoIngestWarning[] = [...overflowWarnings('지문', input.merged.passages.length, L.passages)];
+  const kept = input.merged.passages.slice(0, L.passages);
+  const passages = kept.map((p, i) => toPassage(p, i, pageCount));
+  kept.forEach((p, i) => { if (p.truncated) warnings.push(ingestWarning('body_cut', 'block', BODY_CUT_TEXT, passageTarget(passages[i]))); });
+  const byId = new Map(passages.map((p) => [p.id, p]));
+  const picked = pickProblems(input.merged.problems, warnings);
+  warnings.push(...overflowWarnings('문항', picked.length, L.problems));
+  const problems = picked.slice(0, L.problems).map((q) => {
+    const decision = input.answers.get(problemSlotKey(q.question_type, q.number, q.essay_section));
+    const built = toProblem(q, q.passage_id ? byId.get(q.passage_id) : undefined, decision, pageCount);
+    if (q.truncated) warnings.push(ingestWarning('body_cut', 'block', BODY_CUT_TEXT, problemTarget(built)));
+    if (decision?.warning) warnings.push(ingestWarning(decision.warning, 'warn', ANSWER_WARNING_TEXT[decision.warning], problemTarget(built)));
+    return built;
+  });
+  const ids = new Set([...passages.map((p) => p.id), ...problems.map((q) => q.id)]);
+  const ocr = input.merged.warnings.map((w) => fromOcrWarning(w, ids, pageCount));
+  return {
+    version: 1,
+    source: {
+      school: input.identity.schoolName, year: input.identity.year, grade: input.identity.grade,
+      semester: input.identity.semester, examType: input.identity.examType,
+      subject: input.subject ? cut(input.subject, L.subject) : null, textbook: input.textbook,
+      sourceId: examSourceId(input.identity, input.subject),
+    },
+    pages: input.pages,
+    passages,
+    problems,
+    warnings: [...ocr, ...warnings],
+  };
+}
