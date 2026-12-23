@@ -103,3 +103,14 @@ export function reviewSections(draft: AutoIngestDraft): ReviewSection[] {
 export function warningsFor(warnings: readonly AutoIngestWarning[], id: string): AutoIngestWarning[] {
   return warnings.filter((w) => w.target?.id === id);
 }
+
+/**
+ * 이름만으로 구별되지 않는 지문의 순번 — 카드와 '딸린 지문' 목록이 같은 번호를 쓴다.
+ * @param passages - 초안의 지문
+ * @param p - 지문
+ * @returns 머리글이 없거나 겹치면 1부터 센 순번, 아니면 null
+ */
+export function passageNth(passages: readonly DraftPassage[], p: DraftPassage): number | null {
+  const unique = p.label !== '' && passages.every((o) => o.id === p.id || o.label !== p.label);
+  return unique ? null : passages.findIndex((o) => o.id === p.id) + 1;
+}

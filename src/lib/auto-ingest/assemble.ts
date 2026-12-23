@@ -10,7 +10,7 @@ import { answerFromMarks, type AnswerDecision } from './answers';
 import { checkDraft } from './checks';
 import { buildDraft } from './draft';
 import { draftFidelityWarnings, snapshotFidelity } from './draft-fidelity';
-import { finalizeWarnings, ingestWarning } from './draft-warnings';
+import { finalizeWarnings, ingestWarning, retargetWarnings } from './draft-warnings';
 import { collectMarks, type NameBox } from './photo-marks';
 import { problemSlotKey } from './problem-slot';
 import type { ProofResult } from './proof';
@@ -18,6 +18,8 @@ import { applyProofEdits, type ProofApplied } from './proof-apply';
 import { scopeBatchMarks } from './proof-scope';
 import { completenessWarnings } from './completeness';
 import { photoBase } from './owner-readings';
+import { quietNotes } from './quiet-notes';
+import { readingDiffWarnings } from './reading-diffs';
 import { sectionConflicts, sectionConflictWarnings } from './section-overlap';
 import type { ParsedBatch } from './transcribe';
 import { type AutoIngestDraft, type AutoIngestWarning, type DraftPage, type JobIdentity } from './types';
@@ -95,10 +97,10 @@ function proofWarnings(proof: ProofResult | null, applied: ProofApplied): AutoIn
  */
 export function assembleDraft(input: AssembleInput): Assembled {
   // 교정(proof-steps.runProof)이 본 바탕과 같은 함수·같은 묶음이다 — 교정의 고칠 곳은 그 바탕에만 붙는다(코덱스 18R)
-  const { merged, warnings: readingWarnings } = photoBase(input.batches, input.newId);
+  const { merged, warnings: readingWarnings, diffs } = photoBase(input.batches, input.newId);
   merged.warnings.push(...verifyStructure(merged));
   const applied = input.proof ? applyProofEdits(merged, input.proof.edits) : { applied: 0, skipped: [], removals: [] };
-  // 교정까지 마친 바탕을 떠 두고 검사를 마친 초안과 견준다 — 다듬기·정화·자르기가 글을 지우면 막는다(코덱스 22R)
+  // 교정까지 마친 바탕을 떠 두고 검사를 마친 초안과 견준다 — 다듬기·정화·자르기가 글을 지우면 알린다(코덱스 22R)
   const fidelity = snapshotFidelity(merged);
   // 묶음마다 자기가 본 쪽의 문항 표식만(코덱스 15R)
   const gpt = collectMarks(input.batches.map((b) => scopeBatchMarks(b.extras.marks, merged, b.pages)));
@@ -114,13 +116,15 @@ export function assembleDraft(input: AssembleInput): Assembled {
   }));
   const extra = [
     ...sectionConflictWarnings(sectionConflicts(input.batches)), ...proofWarnings(input.proof, applied), ...readingWarnings,
-    // 날 전사·파서 결과와 완성된 초안을 견준다 — 읽은 것이 빠졌으면 넣기를 막는다(코덱스 15·16R)
+    // 겹쳐 읽은 두 읽기가 다른 곳 — 교정이 풀어 준 곳은 빼고 둘 다 보여 준다
+    ...readingDiffWarnings(diffs, draft),
+    // 날 전사·파서 결과와 완성된 초안을 견준다 — 읽은 것이 빠졌으면 알린다(코덱스 15·16R)
     ...completenessWarnings(input.batches, merged.refIds ?? [], draft), ...draftFidelityWarnings(fidelity, draft),
   ];
   if (gpt.conflicts.length > 0) {
     extra.push(ingestWarning('marks_conflict', 'warn', `채점 표식이 엇갈리게 읽혀(겹쳐 읽은 쪽이 다르거나 한 문항에 표식이 둘) 정답을 비운 문항: ${gpt.conflicts.slice(0, 20).map((k) => `${k}번`).join(', ')}`));
   }
   if (input.schoolDiffers) extra.push(ingestWarning('header_school', 'warn', '시험지 머리글의 학교 이름이 분석과 달라 보여요. 맞는 시험지인지 봐 주세요.'));
-  draft.warnings = finalizeWarnings([...draft.warnings, ...extra]);
+  draft.warnings = finalizeWarnings(quietNotes(retargetWarnings([...draft.warnings, ...extra], draft)));
   return { draft, nameBoxes: collectNameBoxes(input.batches) };
 }

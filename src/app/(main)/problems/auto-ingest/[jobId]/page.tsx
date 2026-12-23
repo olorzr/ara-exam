@@ -24,7 +24,7 @@ function ReviewBody({ jobId, review }: { jobId: string; review: AutoIngestReview
   const { job, draft } = review;
   if (!job) return null;
   const blockReasons = confirmBlockReasons({ job, draft, dirty: review.edits.length > 0, now, fields: review.fieldIssues });
-  const editable = job.status === '확인대기' && review.busy === null;
+  const editable = job.status === '확인대기' && review.busy === null && review.phase !== 'loading';
   if (!draft) {
     return (
       <Card><CardContent className="space-y-2 py-10 text-center text-sm">
@@ -53,8 +53,10 @@ function ReviewBody({ jobId, review }: { jobId: string; review: AutoIngestReview
 /**
  * 사진 전사 초안 확인 (`/problems/auto-ingest/[jobId]`, 2026-12-23).
  *
- * 왼쪽에 시험지 쪽 사진(이름 칸 가림), 오른쪽에 초안. 정답·배점·유형·작품명만 고칠 수 있고, 고친 것은 [고친 것 저장] 으로
- * 판 번호와 함께 보낸다(다른 곳에서 먼저 고쳤으면 다시 불러오라고 알린다). 막는 경고가 있으면 넣기가 잠기고 까닭이 글로 보인다.
+ * 왼쪽에 시험지 쪽 사진(이름 칸 가림), 오른쪽에 초안. 본문·선지·정답·배점·유형·번호·딸린 지문·작품명을
+ * 그 자리에서 고치고 잘못 든 문항은 뺄 수 있다. 고친 것은 [고친 것 저장] 으로
+ * 판 번호와 함께 보낸다(다른 곳에서 먼저 고쳤으면 다시 불러오라고 알린다). 못 읽어 빈 본문·선지가 있을 때만 넣기가 잠기고 까닭이
+ * 글로 보인다 — 의심스러운 곳은 막지 않고 표시한다(원장님 결정 2026-12-23).
  */
 export default function AutoIngestReviewPage() {
   const params = useParams<{ jobId: string }>();
@@ -95,6 +97,7 @@ export default function AutoIngestReviewPage() {
           {review.phase === 'error' && (
             <p role="alert" className="text-sm text-red-700">다시 불러오지 못했어요 — {reviewErrorMessage(review.loadError)}</p>
           )}
+          {review.phase === 'loading' && <p role="status" className="text-sm text-gray-600">다시 불러오는 중이에요 — 잠깐 뒤에 고칠 수 있어요.</p>}
           <ReviewBody jobId={jobId} review={review} />
         </>
       )}

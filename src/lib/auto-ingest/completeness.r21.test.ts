@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { assembleDraft } from './assemble';
-import { blockingWarnings } from './draft-edits';
+import { spotWarnings } from './test-spots';
 import type { ProofEdit, ProofResult } from './proof';
 import { SAMPLE_IDENTITY } from './test-fixtures';
 import { parseBatchOutput, type ParsedBatch } from './transcribe';
@@ -26,8 +26,8 @@ const newId = () => `00000000-0000-4000-8000-${String((seq += 1)).padStart(12, '
 const proofOf = (edits: ProofEdit[]): ProofResult => ({ edits, marks: new Map(), notes: [] });
 const assemble = (batches: ParsedBatch[], proof: ProofResult | null = null) =>
   assembleDraft({ identity: SAMPLE_IDENTITY, subject: null, textbook: null, pages: PAGES, batches, proof, newId }).draft;
-const blockCodes = (batches: ParsedBatch[], proof: ProofResult | null = null) =>
-  blockingWarnings(assemble(batches, proof).warnings).map((w) => w.code);
+const spotCodes = (batches: ParsedBatch[], proof: ProofResult | null = null) =>
+  spotWarnings(assemble(batches, proof).warnings).map((w) => w.code);
 
 const FIG = '<figure data-figure="1"></figure>';
 const AFTER_A = `<p>자료 A</p>${FIG}<p>자료 B</p>`;
@@ -36,27 +36,27 @@ const one = (o: Record<string, unknown>) => ({ ...q, passage_ref: null, ...o });
 const edit = (target: string, find: string, replace: string): ProofEdit => ({ target, field: 'html', choice: null, find, replace });
 
 describe('코덱스 21R 재현', () => {
-  it('묶음이 안 본 쪽의 그림은 다른 쪽에서 자르지 않고 막는다(out-of-batch figure page)', () => {
+  it('묶음이 안 본 쪽의 그림은 다른 쪽에서 자르지 않고 알린다(out-of-batch figure page)', () => {
     const asked = one({ stem_html: `<p>그림을 보시오.</p>${FIG}`, has_figure: true, figures: [{ ...A, page: 3 }] });
-    const codes = blockCodes([b([1, 2], [asked])]);
+    const codes = spotCodes([b([1, 2], [asked])]);
     expect(codes).toContain('figure_page_unseen');
     const draft = assemble([b([1, 2], [asked])]);
     expect(draft.problems[0].figures.every((f) => f.page !== 2)).toBe(true);
   });
 
-  it('안 본 쪽 그림은 그 쪽을 본 묶음이 내도 막는다(코덱스 24R) · 묶음 안 그림은 그대로', () => {
+  it('안 본 쪽 그림은 그 쪽을 본 묶음이 내도 알린다(코덱스 24R) · 묶음 안 그림은 그대로', () => {
     const asked = one({ stem_html: `<p>그림을 보시오.</p>${FIG}`, has_figure: true, figures: [{ ...A, page: 3 }] });
     const draft = assemble([b([1, 2], [asked]), b([2, 3], [asked])]);
-    expect(blockingWarnings(draft.warnings).map((w) => w.code)).toEqual(['figure_page_unseen']);
+    expect(spotWarnings(draft.warnings).map((w) => w.code)).toEqual(['figure_page_unseen']);
     const inBatch = assemble([b([1, 2], [one({ stem_html: `<p>그림을 보시오.</p>${FIG}`, has_figure: true, figures: [A] })])]);
-    expect(blockingWarnings(inBatch.warnings)).toEqual([]);
+    expect(spotWarnings(inBatch.warnings)).toEqual([]);
     expect(inBatch.problems[0].figures.map((f) => f.page)).toEqual([2]);
   });
 
-  it('같은 그림을 다른 글 뒤에 둔 읽기는 막는다(figure placement) — 같은 자리면 막지 않는다', () => {
+  it('같은 그림의 글 속 자리만 다른 읽기는 알리지 않는다(figure placement, 원장님 결정 2026-12-23)', () => {
     const at = (html: string) => one({ stem_html: html, has_figure: true, figures: [A] });
-    expect(blockCodes([b([1, 2], [at(AFTER_A)]), b([2, 3], [at(AFTER_B)])])).toContain('reading_conflict');
-    expect(blockCodes([b([1, 2], [at(AFTER_A)]), b([2, 3], [at(AFTER_A)])])).toEqual([]);
+    expect(spotCodes([b([1, 2], [at(AFTER_A)]), b([2, 3], [at(AFTER_B)])])).toEqual([]);
+    expect(spotCodes([b([1, 2], [at(AFTER_A)]), b([2, 3], [at(AFTER_A)])])).toEqual([]);
   });
 
   it('교정이 그림 자리표시자를 건드리면 적용하지 않는다 — 그림 옆 오타 고침은 적용한다', () => {
@@ -67,7 +67,7 @@ describe('코덱스 21R 재현', () => {
     const typo = assemble([b([1, 2], [one({ stem_html: `<p>자료 가를 보고 답하시요</p>${FIG}`, has_figure: true, figures: [A] })])],
       proofOf([edit('Q1', '답하시요', '답하시오')]));
     expect(typo.problems[0].html).toBe(`<p>자료 가를 보고 답하시오</p>${FIG}`);
-    expect(blockingWarnings(typo.warnings)).toEqual([]);
+    expect(spotWarnings(typo.warnings)).toEqual([]);
   });
 
   it('같은 지문을 P1·P01 로 나눠 적은 교정도 합쳐 지우면 적용하지 않는다(proof target alias)', () => {
@@ -77,15 +77,15 @@ describe('코덱스 21R 재현', () => {
     expect(draft.warnings.find((w) => w.code === 'proof_removal_skipped')?.level).toBe('warn');
   });
 
-  it('정화가 위첨자를 지우면 막는다(markup lost) — 굵게·기울임은 같은 뜻의 태그로 살린다', () => {
-    expect(blockCodes([b([1, 2], [one({ stem_html: '<p>x<sup>2</sup>의 값은?</p>' })])])).toContain('markup_lost');
+  it('정화가 위첨자를 지우면 알린다(markup lost) — 굵게·기울임은 같은 뜻의 태그로 살린다', () => {
+    expect(spotCodes([b([1, 2], [one({ stem_html: '<p>x<sup>2</sup>의 값은?</p>' })])])).toContain('markup_lost');
     const kept = assemble([b([1, 2], [one({ stem_html: '<p><b>굵은</b> 말과 <i>기운</i> 말, <u>밑줄</u>, x<br>y</p>' })])]);
-    expect(blockingWarnings(kept.warnings)).toEqual([]);
+    expect(spotWarnings(kept.warnings)).toEqual([]);
     expect(kept.problems[0].html).toBe('<p><strong>굵은</strong> 말과 <em>기운</em> 말, <u>밑줄</u>, x<br>y</p>');
   });
 
-  it('주관식인데 빈 선지 칸 하나를 읽었어도 막는다(type conflict)', () => {
-    expect(blockCodes([b([1, 2], [one({ question_type: '주관식', choices: [''] })])])).toContain('type_choices_conflict');
-    expect(blockCodes([b([1, 2], [one({ question_type: '주관식', choices: [] })])])).toEqual([]);
+  it('주관식인데 빈 선지 칸 하나를 읽었어도 알린다(type conflict)', () => {
+    expect(spotCodes([b([1, 2], [one({ question_type: '주관식', choices: [''] })])])).toContain('type_choices_conflict');
+    expect(spotCodes([b([1, 2], [one({ question_type: '주관식', choices: [] })])])).toEqual([]);
   });
 });

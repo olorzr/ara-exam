@@ -16,7 +16,7 @@ describe('sectionConflicts', () => {
     expect(out).toEqual([{ page: 3, number: 1 }]);
   });
 
-  it('한 묶음이라도 두 구역을 다 봤으면 진짜 두 문항 — 막지 않는다', () => {
+  it('한 묶음이라도 두 구역을 다 봤으면 진짜 두 문항 — 알리지 않는다', () => {
     expect(sectionConflicts([
       { draft: draft([q(3, 1, '객관식'), q(3, 1, '서술형')]), pages: [1, 2, 3] },
       { draft: draft([q(3, 1, '서술형')]), pages: [3, 4, 5] },
@@ -30,9 +30,9 @@ describe('sectionConflicts', () => {
     ])).toEqual([]);
   });
 
-  it('경고는 막는 경고로 그 쪽을 가리킨다', () => {
+  it('경고는 확인 경고로 그 쪽을 가리킨다', () => {
     const [w] = sectionConflictWarnings([{ page: 3, number: 1 }]);
-    expect(w).toMatchObject({ code: 'section_conflict', level: 'block', target: { kind: 'page', page: 3 } });
+    expect(w).toMatchObject({ code: 'section_conflict', level: 'warn', target: { kind: 'page', page: 3 } });
     expect(w.message).toContain('3쪽 1번');
   });
 });

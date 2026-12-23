@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { AutoIngestReview } from '@/hooks/useAutoIngestReview';
+import { sampleDraft } from '@/lib/auto-ingest/test-fixtures';
 import ReviewActions from './ReviewActions';
 
 const review = (over: Partial<AutoIngestReview> = {}): AutoIngestReview => ({
@@ -17,6 +18,15 @@ describe('ReviewActions', () => {
     expect((button as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('머리글이 분석과 달라요.')).toBeTruthy();
     expect(button.getAttribute('aria-describedby')).toBe('confirm-block-reasons');
+  });
+
+  it('확인할 곳이 있어도 넣기를 잠그지 않고 수만 알린다', () => {
+    const warning = { code: 'reading_conflict', level: 'warn' as const, message: 'm' };
+    render(<ReviewActions review={review({ draft: { ...sampleDraft(), warnings: [warning, warning] } })} blockReasons={[]} />);
+    const button = screen.getByRole('button', { name: '확인하고 문제은행에 넣기' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-describedby')).toBe('confirm-review-spots');
+    expect(screen.getByText(/확인할 곳 2개/)).toBeTruthy();
   });
 
   it('까닭이 없으면 넣기를 부른다', () => {

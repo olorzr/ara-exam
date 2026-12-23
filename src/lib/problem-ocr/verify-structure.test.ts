@@ -194,3 +194,8 @@ describe('verifyStructure — 머리글과 문항', () => {
     expect(verifyStructure(merged)).toEqual([]);
   });
 });
+
+it('풀이 조건이 붙은 머리글도 번호 범위를 읽는다', () => {
+  expect(labelRange('[1~3] 다음 글을 읽고 답하시오. (단, ㉠은 제외할 것.)')).toEqual([1, 2, 3]);
+  expect(labelRange('[보기] 1~3')).toEqual([]);
+});

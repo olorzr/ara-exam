@@ -12,6 +12,7 @@ import { sanitizeReferenceHTML } from '@/lib/sanitize-reference';
 import { hasYetHangulHtml, mayHaveYetHangulHtml } from '@/lib/yet-hangul';
 import { FigurePlaceholderNode } from './FigurePlaceholderNode';
 import ProblemEditorToolbar from './ProblemEditorToolbar';
+import { BlockBackground, PlainListNumbers, ProblemCodeMark, StanzaPaste, WordBackgroundMark } from './ProblemMarkExtensions';
 import { VerseTableAttribute, VerseTableView } from './VerseTableAttribute';
 import { REFERENCE_STARTER_KIT, ReferenceTableLayoutAttribute, WORKBOOK_EXTENSIONS } from './WorkbookExtensions';
 
@@ -94,7 +95,8 @@ export default function ProblemHtmlEditor({
     extensions: [
       // 밑줄·줄바꿈(<br>)·구분선(<hr>)은 StarterKit 3.x 에 이미 들어 있다.
       // @tiptap/extension-underline 을 따로 등록하면 확장이 두 벌이 된다
-      StarterKit.configure({ heading: { levels: [3, 4] }, ...(reference ? REFERENCE_STARTER_KIT : {}) }),
+      StarterKit.configure({ heading: { levels: [3, 4] }, ...(reference ? REFERENCE_STARTER_KIT : { code: false }) }),
+      PlainListNumbers,
       BoxAttribute,
       // 없으면 편집기가 그림 자리표시자를 모르는 태그로 보고 버린다
       FigurePlaceholderNode,
@@ -107,7 +109,7 @@ export default function ProblemHtmlEditor({
       CustomTableCell,
       CustomTableHeader,
       // 없으면 말머리 상자·형광펜·도식이 한 글자만 고쳐도 사라진다(WorkbookExtensions.ts)
-      ...(reference ? WORKBOOK_EXTENSIONS : []),
+      ...(reference ? WORKBOOK_EXTENSIONS : [BlockBackground, ProblemCodeMark, StanzaPaste, WordBackgroundMark]),
     ],
     content: sanitize(value),
     editorProps: {

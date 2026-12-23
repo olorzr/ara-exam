@@ -4,14 +4,12 @@
  * 본 그림 수 = 묶음마다 본 수(자리표시자·좌표·has_figure 중 큰 것, 묶음 안은 더하고 글자까지 같은 항목은 하나로)의 최댓값과,
  * 모든 묶음이 낸 **잘라 낸 자리**를 겹침으로 묶은 서로 다른 자리 수 가운데 큰 쪽이다. 묶음마다 하나씩 다른 자리(위·아래)를
  * 냈으면 그림은 둘이다 — 수만 세면 하나로 보아 한 그림이 말없이 빠졌다(17R). 같은 자리는 같은 단 · 세로 겹침(IoU) 0.5 이상.
- * 애매하면 다른 자리로 센다(헛막힘은 다시 올리면 되지만 빠진 그림은 모른다).
+ * 애매하면 다른 자리로 센다(헛알림은 보고 지나가면 되지만 빠진 그림은 모른다).
  */
 import type { OcrBox, OcrDraft } from '@/lib/problem-ocr/schema';
 import type { BatchEvidence } from './completeness-scan';
 import { ingestWarning, pageTarget, passageTarget, problemTarget } from './draft-warnings';
 import type { AutoIngestDraft, AutoIngestWarning } from './types';
-
-const HAND_OFF = ' 이 초안은 넣을 수 없어요 — 버리고 사진을 다시 올리거나 원장님께 알려 주세요.';
 
 /** 같은 자리로 볼 세로 겹침(IoU) 하한 */
 export const SAME_REGION_IOU = 0.5;
@@ -119,7 +117,7 @@ export function requiredFigures(need: PageNeed): number {
  * 주인마다 본 그림 수와 초안의 그 주인 그림 수를 쪽마다 견준다.
  * @param need - 주인 → 쪽 → 근거
  * @param draft - 완성된 초안
- * @returns 막는 경고
+ * @returns 확인 경고
  */
 export function figureWarnings(need: FigureNeed, draft: AutoIngestDraft): AutoIngestWarning[] {
   const owners = new Map([
@@ -131,9 +129,8 @@ export function figureWarnings(need: FigureNeed, draft: AutoIngestDraft): AutoIn
     const owner = owners.get(id);
     const got = owner ? owner.figures.filter((f) => f.page === page).length : 0;
     if (got >= n) return [];
-    const who = owner ? owner.target.label : `${page}쪽 항목`;
-    return [ingestWarning('figure_lost', 'block',
-      `${who}에서 ${page}쪽 그림 ${n}개를 봤는데 초안에는 ${got}개뿐이에요(그림 자리를 못 읽었거나 묶음마다 다른 자리를 읽었어요).${HAND_OFF}`,
+    return [ingestWarning('figure_lost', 'warn',
+      `${page}쪽에서 그림 ${n}개를 봤는데 초안에는 ${got}개예요. 빠진 그림이 없는지 봐 주세요(그림은 넣은 뒤 문제은행에서 더할 수 있어요).`,
       owner?.target ?? pageTarget(page))];
   }));
 }

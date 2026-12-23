@@ -1,5 +1,5 @@
 import { Extension } from '@tiptap/core';
-import { DOMParser as ProseMirrorDOMParser } from '@tiptap/pm/model';
+import { DOMParser as ProseMirrorDOMParser, type Slice } from '@tiptap/pm/model';
 import { Plugin } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { textToHtml } from '@/lib/reference-texts/body-format';
@@ -52,11 +52,20 @@ export const ReferenceTableLayoutAttribute = createTableLayoutAttribute(REFERENC
  * @param text - 붙여 넣을 평문
  */
 export function pastePlainText(view: EditorView, text: string): void {
+  view.dispatch(view.state.tr.replaceSelection(plainTextSlice(view, text)).scrollIntoView());
+}
+
+/**
+ * 평문 → 붙일 조각(빈 줄은 문단, 줄바꿈은 `<br>`).
+ * @param view - 편집기 화면
+ * @param text - 평문
+ * @returns 조각
+ */
+export function plainTextSlice(view: EditorView, text: string): Slice {
   const host = document.createElement('div');
   // textToHtml 은 글자를 이스케이프해 태그를 만들지 않는다 — 문단·줄바꿈 표시만 든다
   host.innerHTML = textToHtml(text);
-  const slice = ProseMirrorDOMParser.fromSchema(view.state.schema).parseSlice(host);
-  view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView());
+  return ProseMirrorDOMParser.fromSchema(view.state.schema).parseSlice(host);
 }
 
 /** 평문 붙여넣기만 가로챈다 — 서식(text/html)이 함께 오면(웹·문서에서 복사) 기본 처리에 맡긴다 */

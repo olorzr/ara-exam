@@ -11,7 +11,7 @@ import { ASSETS_MAX_ATTEMPTS, type AutoIngestJob, type AutoIngestReason, type Au
 
 /** 라우트가 스스로 내는 거절 코드(RPC 코드 밖) */
 export const ROUTE_ERROR_CODES = [
-  'unauthorized', 'bad_id', 'bad_body', 'bad_edit', 'too_many_edits', 'duplicate_work', 'split_work', 'bad_page', 'photos_unavailable',
+  'unauthorized', 'bad_id', 'bad_body', 'bad_edit', 'too_many_edits', 'duplicate_work', 'split_work', 'duplicate_number', 'bad_page', 'photos_unavailable',
   'commit_unknown', 'failed',
 ] as const;
 export type RouteErrorCode = (typeof ROUTE_ERROR_CODES)[number];
@@ -50,6 +50,7 @@ export const REVIEW_HTTP_STATUS: Record<ReviewErrorCode, number> = {
   too_many_edits: 422,
   duplicate_work: 422,
   split_work: 422,
+  duplicate_number: 422,
   bad_page: 400,
   failed: 500,
   db_error: 500,
@@ -96,6 +97,7 @@ const MESSAGES: Record<ReviewErrorCode, string> = {
   too_many_edits: `한 번에 고친 것 ${MAX_DRAFT_EDITS}개까지 저장할 수 있어요. 먼저 [고친 것 저장] 을 누른 뒤 이어서 고쳐 주세요.`,
   duplicate_work: '한 지문에 같은 작품명이 둘이에요. 하나를 다른 이름으로 바꾼 뒤 저장해 주세요.',
   split_work: '작품명 하나에 여러 작품을 넣을 수 없어요(· 로 잇지 말고 작품마다 따로 적어 주세요).',
+  duplicate_number: '같은 번호의 문항이 둘 있어요. 번호를 고치거나 하나를 빼고 저장해 주세요.',
   bad_page: '쪽 번호가 잘못됐어요.',
   failed: '잠깐 문제가 생겼어요. 다시 해 주세요.',
   db_error: '잠깐 문제가 생겼어요. 다시 해 주세요.',

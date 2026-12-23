@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Bbox, QuestionType } from '@/types/problem-bank';
-import { compareExamProblems, groupExamItems } from './exam-view-order';
+import { compareExamProblems, groupExamItems, shortAnswersRestart } from './exam-view-order';
 
 function q(id: string, number: number | null, passage_id: string | null, question_type: QuestionType = '객관식', page_no = 1) {
   return { id, number, passage_id, question_type, page_no };
@@ -59,5 +59,16 @@ describe('groupExamItems', () => {
 
   it('사라진 지문을 가리키는 문항은 지문 없는 문항으로 그린다', () => {
     expect(shape(groupExamItems([], [q('1', 1, 'gone')]))).toEqual(['-:1']);
+  });
+});
+
+describe('서답형 구역의 주관식', () => {
+  it('번호가 객관식과 겹치면 따로 센 구역이라 뒤로, 겹치지 않으면 제자리에 둔다', () => {
+    const restart = [q('s1', 1, null, '주관식'), q('a', 1, null), q('b', 2, null)];
+    expect(shortAnswersRestart(restart)).toBe(true);
+    expect(shape(groupExamItems([], restart))).toEqual(['-:a,b,s1']);
+    const mixed = [q('a', 1, null), q('m', 2, null, '주관식'), q('b', 3, null)];
+    expect(shortAnswersRestart(mixed)).toBe(false);
+    expect(shape(groupExamItems([], mixed))).toEqual(['-:a,m,b']);
   });
 });

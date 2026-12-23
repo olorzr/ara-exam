@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { assembleDraft } from './assemble';
-import { blockingWarnings } from './draft-edits';
+import { spotWarnings } from './test-spots';
 import { parseDraft } from './draft-schema';
 import type { ProofResult } from './proof';
 import { SAMPLE_IDENTITY } from './test-fixtures';
@@ -32,17 +32,17 @@ function assemble(batches: ParsedBatch[], proof: ProofResult | null = null) {
   return assembleDraft({ identity: SAMPLE_IDENTITY, subject: null, textbook: null, pages: PAGES, batches, proof, newId }).draft;
 }
 
-const blockCodes = (batches: ParsedBatch[]) => blockingWarnings(assemble(batches).warnings).map((w) => w.code);
+const spotCodes = (batches: ParsedBatch[]) => spotWarnings(assemble(batches).warnings).map((w) => w.code);
 
 describe('완성도 관문 — 코덱스 15R 재현', () => {
-  it('멀쩡한 초안은 막지 않는다', () => {
+  it('멀쩡한 초안은 알리지 않는다', () => {
     const draft = assemble([batch([1, 2], [item({}), item({ ref: 'Q2', number: 2, page: 2 })])]);
-    expect(blockingWarnings(draft.warnings)).toEqual([]);
+    expect(spotWarnings(draft.warnings)).toEqual([]);
     expect(parseDraft(draft, SAMPLE_IDENTITY).ok).toBe(true);
   });
 
-  it('① 겹쳐 읽은 묶음이 낸 빈 다섯째 칸이 앞 묶음의 4칸에 가려지면 막는다', () => {
-    const codes = blockCodes([
+  it('① 겹쳐 읽은 묶음이 낸 빈 다섯째 칸이 앞 묶음의 4칸에 가려지면 알린다', () => {
+    const codes = spotCodes([
       batch([1, 2], [item({ page: 2, choices: ['가', '나', '다', '라'] })], [mark(1, 2)]),
       batch([2, 3], [item({ page: 2, choices: ['가', '나', '다', '라', ''] })], [mark(1, 2)]),
     ]);
@@ -50,18 +50,18 @@ describe('완성도 관문 — 코덱스 15R 재현', () => {
   });
 
   it('② 주관식으로 읽혔는데 선지가 다섯이면 선지가 지워진 채 통과하지 않는다', () => {
-    expect(blockCodes([batch([1], [item({ question_type: '주관식' })])])).toContain('type_choices_conflict');
+    expect(spotCodes([batch([1], [item({ question_type: '주관식' })])])).toContain('type_choices_conflict');
   });
 
   it('③ 600자를 넘는 선지는 잘린 채 통과하지 않는다', () => {
     const long = `${'가'.repeat(610)} 아니다`;
-    expect(blockCodes([batch([1], [item({ choices: [long, '나', '다', '라', '마'] })])])).toContain('choice_cut');
+    expect(spotCodes([batch([1], [item({ choices: [long, '나', '다', '라', '마'] })])])).toContain('choice_cut');
   });
 
-  it('④ "다음 그림" 자리표시자가 있는데 좌표가 없으면 막는다', () => {
+  it('④ "다음 그림" 자리표시자가 있는데 좌표가 없으면 알린다', () => {
     const stem = '<p>다음 그림을 보고 답하시오.</p><figure data-figure="1"></figure>';
-    expect(blockCodes([batch([1], [item({ stem_html: stem, has_figure: true, figures: [] })])])).toContain('figure_lost');
-    expect(blockCodes([batch([1], [item({ stem_html: stem, has_figure: true, figures: [{ ...BOX, page: 1 }] })])])).not.toContain('figure_lost');
+    expect(spotCodes([batch([1], [item({ stem_html: stem, has_figure: true, figures: [] })])])).toContain('figure_lost');
+    expect(spotCodes([batch([1], [item({ stem_html: stem, has_figure: true, figures: [{ ...BOX, page: 1 }] })])])).not.toContain('figure_lost');
   });
 
   it('⑤ 그 쪽을 안 본 묶음의 표식은 독립된 합의로 세지 않는다', () => {
@@ -73,11 +73,11 @@ describe('완성도 관문 — 코덱스 15R 재현', () => {
     expect(seen.problems[0].answer).toBe('2');
   });
 
-  it('⑥ 마지막 문항 번호를 못 읽으면 막고, 이름표를 나눠 쓴 두 문항은 둘 다 남긴다', () => {
+  it('⑥ 마지막 문항 번호를 못 읽으면 알리고, 이름표를 나눠 쓴 두 문항은 둘 다 남긴다', () => {
     const last = item({ ref: 'Q2', number: null, stem_html: '<p>마지막 물음</p>' });
-    expect(blockCodes([batch([1], [item({}), last])])).toContain('number_unread');
+    expect(spotCodes([batch([1], [item({}), last])])).toContain('number_unread');
     const shared = assemble([batch([1], [item({}), item({ number: 2, stem_html: '<p>둘째 물음</p>' })])]);
     expect(shared.problems.map((q) => q.number)).toEqual([1, 2]);
-    expect(blockingWarnings(shared.warnings)).toEqual([]);
+    expect(spotWarnings(shared.warnings)).toEqual([]);
   });
 });

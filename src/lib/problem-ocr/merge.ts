@@ -5,7 +5,7 @@ import {
   capWarnings, dropStaleWarnings, itemTargetLabel, resolveDraftWarning, warningKey,
   type OcrWarning, type OcrWarningTarget,
 } from './warnings';
-import { passageKeyIn, problemKeyIn, textOf } from './merge-keys';
+import { passageKeyIn, problemKeyIn, textOf, type HeadOf } from './merge-keys';
 import {
   alreadyContains, appendFragment, fillGaps, fillPassageGaps, joinFragments,
   replaceFragment, toPassage, toProblem,
@@ -161,6 +161,8 @@ export interface MergeOptions {
    * 부르는 쪽(owner-readings)이 보고 막는다.
    */
   concatContinuations?: boolean;
+  /** 라벨 없는 지문·번호 없는 문항을 견줄 앞글(사진 자동 적재 — 띄어쓰기만 다른 같은 지문이 둘로 남지 않게) */
+  headOf?: HeadOf;
 }
 
 /**
@@ -247,7 +249,7 @@ export function mergeOcrDrafts(drafts: DraftWithPages[], opts: MergeOptions = {}
     for (const item of draft.items) {
       if (item.kind !== 'passage') continue;
 
-      const key = passageKeyIn(item, seenPassages);
+      const key = passageKeyIn(item, seenPassages, opts.headOf);
       const existing = fragmentByKey.get(key);
       if (existing) {
         // ⚠️ **가리키기만 하는 자리**는 갈아 끼우지 않는다. 그 키가 가리키는 것은
@@ -379,7 +381,7 @@ export function mergeOcrDrafts(drafts: DraftWithPages[], opts: MergeOptions = {}
       if (item.kind !== 'problem') continue;
 
       const passageId = item.passage_ref ? refToId.get(item.passage_ref) ?? null : null;
-      const key = problemKeyIn(item, seenInBatch);
+      const key = problemKeyIn(item, seenInBatch, opts.headOf);
       const existing = problemByKey.get(key);
 
       if (existing) {

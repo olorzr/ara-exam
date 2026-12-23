@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { MAX_DRAFT_EDITS, applyDraftEdits, parseDraftEdits } from '@/lib/auto-ingest/draft-edits';
+import { MAX_DRAFT_EDITS, applyDraftEdits, duplicateNumberProblem, parseDraftEdits } from '@/lib/auto-ingest/draft-edits';
 import { duplicateWorkPassage, splitWorkPassage } from '@/lib/auto-ingest/draft-schema';
 import { updateDraft } from '@/lib/auto-ingest/jobs';
 import {
@@ -58,6 +58,7 @@ export async function PATCH(request: NextRequest, context: Context) {
   // 작품명 하나에 여러 작품(은행이 · 로 나눔)도 같은 식으로 422 split_work(정본은 SQL work_split, 코덱스 5R)
   if (splitWorkPassage(applied.draft) !== null) return errorJson('split_work');
   if (duplicateWorkPassage(applied.draft) !== null) return errorJson('duplicate_work');
+  if (duplicateNumberProblem(applied.draft) !== null) return errorJson('duplicate_number');
   const saved = await updateDraft(supabaseAdmin, actor, rev, applied.draft);
   if (saved.ok) return NextResponse.json({ ok: true, rev: saved.value, draft: applied.draft }, { headers: PRIVATE_NO_STORE });
   if (saved.code === 'bad_draft' && saved.part === 'work_split') return errorJson('split_work');

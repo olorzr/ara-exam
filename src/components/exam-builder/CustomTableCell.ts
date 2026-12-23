@@ -11,6 +11,11 @@ const BORDER_CSS: Record<string, string> = {
   borderRight: 'border-right-color',
 };
 
+/** 저장된 색 — data 속성이 없으면 style 에서 읽는다(문제 은행 본문은 data 속성 없이 style 만 저장한다) */
+function savedColor(el: HTMLElement, data: string, css: string): string | null {
+  return el.getAttribute(data) || el.style.getPropertyValue(css) || null;
+}
+
 /** 테두리 방향별 + 배경색 커스텀 속성 생성 */
 function buildCellStyleAttributes() {
   const attrs: Record<string, unknown> = {};
@@ -18,7 +23,7 @@ function buildCellStyleAttributes() {
   for (const side of BORDER_SIDES) {
     attrs[side] = {
       default: null,
-      parseHTML: (el: HTMLElement) => el.getAttribute(`data-${side.toLowerCase()}`),
+      parseHTML: (el: HTMLElement) => savedColor(el, `data-${side.toLowerCase()}`, BORDER_CSS[side]),
       renderHTML: (a: Record<string, unknown>) => {
         if (!a[side]) return {};
         return {
@@ -31,7 +36,7 @@ function buildCellStyleAttributes() {
 
   attrs.backgroundColor = {
     default: null,
-    parseHTML: (el: HTMLElement) => el.getAttribute('data-bg-color'),
+    parseHTML: (el: HTMLElement) => savedColor(el, 'data-bg-color', 'background-color'),
     renderHTML: (a: Record<string, unknown>) => {
       if (!a.backgroundColor) return {};
       return {

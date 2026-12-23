@@ -3,12 +3,16 @@
  *
  * 화면은 초안 전체를 보내지 않고 **고친 것 목록(DraftEdit)** 만 보낸다. 라우트가 지금 초안에 이 목록을 적용해
  * `auto_ingest_update_draft` 로 넘긴다 — 초안을 통째로 받으면 경고(block)를 지운 초안으로 잠금을 건너뛸 수 있다.
- * 고칠 수 있는 것은 정답·배점·유형·지문 작품명(제목·지은이)뿐이다. 결과 문항은 draft-schema 의 problemOk 로 다시 본다.
+ * 여기는 정답·배점·유형·지문 작품명(제목·지은이), 본문·선지·번호·딸린 지문·빼기는 `content-edits.ts`. 결과 문항은 draft-schema 의 problemOk 로 다시 본다.
  * 작품명을 바꾸면 그 지문 문항들이 묻는 작품(workTitles)도 따라 바뀐다 — 연결은 작품 차례로 들고 제목으로 푼다(workLinks).
  */
 import { DRAFT_LIMITS, DRAFT_QUESTION_TYPES, type AutoIngestDraft, type AutoIngestWarning, type DraftPassage,
   type DraftProblem, type DraftQuestionType } from './types';
+import { applyContentEdit, isContentEdit, parseContentEdit, type ContentEdit } from './content-edits';
 import { problemOk, passageOk } from './draft-schema';
+import { retargetWarnings } from './draft-warnings';
+import { problemSlotKey } from './problem-slot';
+import { dropResolvedUnread, softenOldBlocks } from './unread';
 import { UUID_RE, isRecord, numIn, pointsIn, strIn } from './json-guards';
 
 /** 고친 것 하나 */
@@ -16,7 +20,8 @@ export type DraftEdit =
   | { op: 'answer'; problemId: string; answer: string | null }
   | { op: 'points'; problemId: string; points: number | null }
   | { op: 'type'; problemId: string; type: DraftQuestionType }
-  | { op: 'work'; passageId: string; index: number; title: string; author: string };
+  | { op: 'work'; passageId: string; index: number; title: string; author: string }
+  | ContentEdit;
 
 /** 한 번에 보낼 수 있는 고친 것 수 */
 export const MAX_DRAFT_EDITS = 500;
@@ -160,6 +165,7 @@ export function applyDraftEdit(
   draft: AutoIngestDraft, edit: DraftEdit, links: ReadonlyMap<string, WorkLink[]> = workLinks(draft),
 ): AutoIngestDraft | null {
   const pages = draft.pages.length;
+  if (isContentEdit(edit)) return applyContentEdit(draft, edit);
   if (edit.op === 'work') return applyWorkEdit(draft, edit, links);
   const i = draft.problems.findIndex((q) => q.id === edit.problemId);
   if (i < 0) return null;
@@ -183,15 +189,40 @@ export function applyDraftEdits(draft: AutoIngestDraft, edits: readonly DraftEdi
   for (const [index, edit] of edits.entries()) {
     const next = applyDraftEdit(current, edit, links);
     if (next === null) return { ok: false, index };
+    // 지문을 옮긴 문항은 옛 지문의 작품 연결을 잊는다 — 남기면 뒤의 작품명 고치기가 새 지문의 엉뚱한 작품을 붙인다
+    if (edit.op === 'passage' && next !== current) links.delete(edit.problemId);
     current = next;
   }
-  return { ok: true, draft: current };
+  return { ok: true, draft: current === draft ? draft : tidyWarnings(current) };
+}
+
+/** 고친 뒤의 경고 — 뺀 지문·문항의 것과 풀린 막힘을 빼고, 이름표를 지금 번호로 */
+function tidyWarnings(draft: AutoIngestDraft): AutoIngestDraft {
+  const ids = new Set([...draft.passages, ...draft.problems].map((x) => x.id));
+  const warnings = softenOldBlocks(draft.warnings).filter((w) => w.target?.id === undefined || ids.has(w.target.id));
+  return { ...draft, warnings: retargetWarnings(dropResolvedUnread({ ...draft, warnings }), draft) };
+}
+
+/**
+ * 번호가 겹친 문항 — 구역(서술형·그 밖)마다 번호는 하나씩이다(SQL draft_error 의 numbers).
+ * @param draft - 고친 초안
+ * @returns 처음 겹친 문항 id, 없으면 null
+ */
+export function duplicateNumberProblem(draft: Pick<AutoIngestDraft, 'problems'>): string | null {
+  const seen = new Set<string>();
+  for (const q of draft.problems) {
+    const slot = problemSlotKey(q.type, q.number, q.essaySection);
+    if (seen.has(slot)) return q.id;
+    seen.add(slot);
+  }
+  return null;
 }
 
 const isId = (v: unknown): v is string => strIn(v, 36, 36, UUID_RE);
 
 function parseEdit(v: unknown): DraftEdit | null {
   if (!isRecord(v)) return null;
+  if (typeof v.op === 'string' && isContentEdit({ op: v.op })) return parseContentEdit(v);
   if (v.op === 'answer' && isId(v.problemId) && (v.answer === null || strIn(v.answer, 0, DRAFT_LIMITS.answer))) {
     return { op: 'answer', problemId: v.problemId, answer: v.answer };
   }

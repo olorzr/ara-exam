@@ -14,12 +14,23 @@ function hasContent(v: unknown): boolean {
   return v.replace(/<[^>]*>/g, '').replace(/&nbsp;|&#160;|\s/gi, '') !== '';
 }
 
+/** 문항 이름표의 꼴('서답형1'·'서·논술형 2번'·'선택형 문항 3'·'5-1') */
+const LABEL_NAME_RE = /^(?:(?:서답|서술|서논술|논술|단답|선택|완성|약술|주관|객관)(?:형|식)?|문항|문제|제)*\d*(?:[-~]\d+)?번?(?:문항|문제)?$/;
+
+/** 문항의 이름표 칸에 이름('서답형1')이 아니라 다른 글이 들었는가 — 짧은 조건('갑만 포함')도 버려지면 안 된다 */
+function isLabelSentence(v: unknown): boolean {
+  if (typeof v !== 'string') return false;
+  const t = v.replace(/<[^>]*>/g, '').replace(/[\s[\]()〔〕【】<>〈〉·ㆍ・※*]/g, '').replace(/[.:]$/, '');
+  return !LABEL_NAME_RE.test(t);
+}
+
 /** 칸 이름 → 그 칸에 버려질 값이 있는가 */
 type Check = (raw: Record<string, unknown>) => boolean;
 
 const PROBLEM_DROPS: ReadonlyArray<[string, Check]> = [
   ['html', (r) => hasContent(r.html)],
   ['label', (r) => typeof r.label === 'string' && r.label.trim() !== ''],
+  ['label_text', (r) => isLabelSentence(r.label)],
   ['continued', (r) => r.continued === true],
   ['continues', (r) => r.continues === true],
 ];

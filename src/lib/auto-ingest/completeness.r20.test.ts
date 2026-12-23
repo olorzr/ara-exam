@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { assembleDraft } from './assemble';
-import { blockingWarnings } from './draft-edits';
+import { spotWarnings } from './test-spots';
 import { parseDraft } from './draft-schema';
 import type { ProofEdit, ProofResult } from './proof';
 import { SAMPLE_IDENTITY } from './test-fixtures';
@@ -29,8 +29,8 @@ const newId = () => `00000000-0000-4000-8000-${String((seq += 1)).padStart(12, '
 const proofOf = (edits: ProofEdit[]): ProofResult => ({ edits, marks: new Map(), notes: [] });
 const assemble = (batches: ParsedBatch[], proof: ProofResult | null = null) =>
   assembleDraft({ identity: SAMPLE_IDENTITY, subject: null, textbook: null, pages: PAGES, batches, proof, newId }).draft;
-const blockCodes = (batches: ParsedBatch[], proof: ProofResult | null = null) =>
-  blockingWarnings(assemble(batches, proof).warnings).map((w) => w.code);
+const spotCodes = (batches: ParsedBatch[], proof: ProofResult | null = null) =>
+  spotWarnings(assemble(batches, proof).warnings).map((w) => w.code);
 const count = (text: string, part: string) => text.split(part).length - 1;
 
 describe('코덱스 20R 재현', () => {
@@ -39,39 +39,39 @@ describe('코덱스 20R 재현', () => {
       p({ page: 1, html: '<p>바람이 분다.</p><p>잎이 진다.</p><p>새가 운다.</p>', continues: true }),
       p({ ref: 'P2', page: 2, html: '<p>바람이 분다.</p>', continued: true }), q,
     ])]);
-    expect(blockingWarnings(draft.warnings)).toEqual([]);
+    expect(spotWarnings(draft.warnings)).toEqual([]);
     expect(count(draft.passages[0].html, '바람이 분다.')).toBe(2);
     expect(parseDraft(draft, SAMPLE_IDENTITY).ok).toBe(true);
   });
 
-  it('다음 쪽 첫머리가 앞 쪽 마지막 줄을 되풀이하면 막는다(boundary repeat) — 잘라 내지 않는다', () => {
+  it('다음 쪽 첫머리가 앞 쪽 마지막 줄을 되풀이하면 알린다(boundary repeat) — 잘라 내지 않는다', () => {
     const draft = assemble([b([1, 2, 3], [
       p({ page: 1, html: '<p>잎이 진다. 바람이 분다.</p>', continues: true }),
       p({ ref: 'P2', page: 2, html: '<p>바람이 분다. 새가 운다.</p>', continued: true }), q,
     ])]);
-    expect(blockingWarnings(draft.warnings).map((w) => w.code)).toContain('passage_boundary_repeat');
+    expect(spotWarnings(draft.warnings).map((w) => w.code)).toContain('passage_boundary_repeat');
     expect(count(draft.passages[0].html, '바람이 분다.')).toBe(2);
   });
 
-  it('주인이 시의 줄바꿈을 잃으면 막는다(verse break lost)', () => {
-    expect(blockCodes([
+  it('줄바꿈만 다른 시는 알리지 않는다(원장님 결정 2026-12-23)', () => {
+    expect(spotCodes([
       b([1, 2], [p({ page: 2, html: '<p>먼 길을 홀로 갔다</p>' }), q]),
       b([2, 3], [p({ page: 2, html: '<p>먼 길을<br>홀로 갔다</p>' }), q]),
-    ])).toContain('reading_conflict');
+    ])).toEqual([]);
   });
 
-  it('두 묶음이 같은 줄바꿈으로 읽은 시는 막지 않는다', () => {
+  it('두 묶음이 같은 줄바꿈으로 읽은 시는 알리지 않는다', () => {
     const poem = '<p>먼 길을<br>홀로 갔다</p><p>다시<br>돌아왔다</p>';
     const draft = assemble([b([1, 2], [p({ page: 2, html: poem }), q]), b([2, 3], [p({ page: 2, html: poem }), q])]);
-    expect(blockingWarnings(draft.warnings)).toEqual([]);
+    expect(spotWarnings(draft.warnings)).toEqual([]);
     expect(draft.passages[0].html).toBe(poem);
   });
 
-  it('같은 본문에 그림 두 개를 반대 차례로 짝지은 읽기는 막는다(figure swap)', () => {
+  it('같은 본문에 그림 두 개를 반대 차례로 짝지은 읽기는 알린다(figure swap)', () => {
     const fig = (figures: unknown[]) => ({ ...q, passage_ref: null, stem_html: TWO_FIGS, has_figure: true, figures });
-    expect(blockCodes([b([1, 2], [fig([A, B])]), b([2, 3], [fig([B, A])])])).toContain('reading_conflict');
+    expect(spotCodes([b([1, 2], [fig([A, B])]), b([2, 3], [fig([B, A])])])).toContain('reading_conflict');
     const same = assemble([b([1, 2], [fig([A, B])]), b([2, 3], [fig([{ ...A, top: 0.11 }, { ...B, top: 0.56 }])])]);
-    expect(blockingWarnings(same.warnings)).toEqual([]);
+    expect(spotWarnings(same.warnings)).toEqual([]);
     expect(same.problems[0].figures).toHaveLength(2);
   });
 
@@ -100,6 +100,6 @@ describe('코덱스 20R 재현', () => {
     ]));
     expect(typo.problems[0].html).toBe('<p>갑과 을 모두의 발언을 고려하시오. 둘째 문단 기준.</p>');
     expect(typo.warnings.map((w) => w.code)).not.toContain('proof_removal_skipped');
-    expect(blockingWarnings(typo.warnings)).toEqual([]);
+    expect(spotWarnings(typo.warnings)).toEqual([]);
   });
 });

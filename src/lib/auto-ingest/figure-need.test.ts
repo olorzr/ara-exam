@@ -36,10 +36,10 @@ describe('figure-need', () => {
     expect(figureNeedByOwner([gate([q1, q1])], [ids]).get(QID)?.get(1)?.boxes).toHaveLength(1);
   });
 
-  it('초안의 그 주인 그림이 모자라면 막는다 — 같은 쪽의 다른 주인 그림으로 메우지 않는다', () => {
+  it('초안의 그 주인 그림이 모자라면 알린다 — 같은 쪽의 다른 주인 그림으로 메우지 않는다', () => {
     const draft = sampleDraft();
     expect(figureWarnings(new Map([[QID, one(1)]]), draft)).toEqual([]);
-    expect(codes(figureWarnings(new Map([[QID, one(1, [box(0.1, 0.2), box(0.6, 0.7)])]]), draft))).toEqual([['figure_lost', 'block']]);
+    expect(codes(figureWarnings(new Map([[QID, one(1, [box(0.1, 0.2), box(0.6, 0.7)])]]), draft))).toEqual([['figure_lost', 'warn']]);
     const lost = figureWarnings(new Map([[PID, one(1)]]), draft);
     expect(lost[0].target).toMatchObject({ kind: 'passage', id: PID });
     expect(figureWarnings(new Map([['없는 id', one(1)]]), draft)[0].target).toMatchObject({ kind: 'page', page: 1 });

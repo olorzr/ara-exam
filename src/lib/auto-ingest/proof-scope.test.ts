@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MergeResult } from '@/lib/problem-ocr/merge';
 import type { ProofEdit } from './proof';
+import type { ProblemMark } from './answers';
 import { CONFLICT_MARK } from './photo-marks';
 import { combineMarks, editInRange, sameMark, scopeBatchMarks, scopeProof, slotsInRange } from './proof-scope';
 
@@ -17,7 +18,7 @@ const MERGED = {
 } as unknown as Merged;
 
 const R1 = { first: 1, last: 8 };
-const mark = (n: number) => ({ markedChoice: n, mark: 'correct' as const, correctedAnswer: null });
+const mark = (n: number): ProblemMark => ({ markedChoice: n, mark: 'correct', correctedAnswer: null });
 const edit = (target: string): ProofEdit => ({ target, field: 'html', choice: null, find: 'a', replace: 'b' });
 
 describe('slotsInRange · editInRange', () => {

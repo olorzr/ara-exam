@@ -911,9 +911,14 @@
 - 코드에서의 사용: 표 `exam.auto_ingest_jobs`, `AutoIngestJob`, `AutoIngestState`, `AutoIngestReason`, `AutoIngestJobView`(화면에 보내는 모양 — 임대 토큰·묶음 결과 없음), `AutoIngestListItem`, `stateLabel`, 스위치 `AUTO_INGEST_ENABLED`, 은행 출처 표시 `ocr_meta.auto_ingest`({job, confirmedBy, answerSources} — 이 열쇠가 있으면 기출 공유가 가져가지 않는다)
 - 관련 파일: sql/145_auto_ingest_jobs.sql, src/lib/auto-ingest/, src/app/api/auto-ingest/, src/app/api/cron/auto-ingest/route.ts, src/app/(main)/problems/auto-ingest/
 
+## 확인할 곳 (review spot)
+- 정의: 초안에서 선생님이 시험지와 견줘 볼 자리(경고 단계 warn·block). 넣기를 잠그지 않는다 — 잠그는 것은 본문·선지가 비어 넣을 수 없는 block 뿐이고, 그 자리를 고치면 풀린다. 표기만 다른 것은 세지 않는다
+- 코드에서의 사용: `reviewSpotCount`, `AutoIngestWarning.level`, `reading_conflict`(두 묶음이 다르게 읽음)
+- 관련 파일: src/lib/auto-ingest/review-edits.ts, src/lib/auto-ingest/reading-diffs.ts, src/lib/auto-ingest/unread.ts
+
 ## 초안 (draft)
-- 정의: 자동 적재 작업이 사진으로 만든, 아직 문제은행에 넣지 않은 시험 한 벌(출처·쪽·지문·문항·경고). 선생님이 확인 화면에서 정답·배점·유형·작품명만 고칠 수 있고, 고칠 때마다 판 번호(`draft_rev`)가 오른다 — 다른 곳에서 먼저 고쳤으면 저장이 `stale_rev` 로 거절된다. 경고 단계 `block`(넣기 막음)이 하나라도 있으면 넣을 수 없다
-- 코드에서의 사용: `AutoIngestDraft`, `DraftPassage`, `DraftProblem`, `DraftFigure`(쪽 비율 좌표), `AutoIngestWarning`(level info·warn·block), `DraftEdit`(answer·points·type·work — 화면은 초안 전체가 아니라 고친 것만 보낸다), `applyDraftEdits`, `draftRev`, `confirmBlockReasons`
+- 정의: 자동 적재 작업이 사진으로 만든, 아직 문제은행에 넣지 않은 시험 한 벌(출처·쪽·지문·문항·경고). 선생님이 확인 화면에서 정답·배점·유형·작품명과 본문·선지·번호·딸린 지문을 고치고 문항·지문을 뺄 수 있고, 고칠 때마다 판 번호(`draft_rev`)가 오른다 — 다른 곳에서 먼저 고쳤으면 저장이 `stale_rev` 로 거절된다. 경고 단계 `block`(넣기 막음)이 하나라도 있으면 넣을 수 없다
+- 코드에서의 사용: `AutoIngestDraft`, `DraftPassage`, `DraftProblem`, `DraftFigure`(쪽 비율 좌표), `AutoIngestWarning`(level info·warn·block), `DraftEdit`(answer·points·type·work·html·choices·number·passage·remove — 화면은 초안 전체가 아니라 고친 것만 보낸다), `applyDraftEdits`, `draftRev`, `confirmBlockReasons`
 - 관련 파일: src/lib/auto-ingest/types.ts, src/lib/auto-ingest/draft-schema.ts(sql/145 거울), src/lib/auto-ingest/draft-edits.ts, src/lib/auto-ingest/review-edits.ts
 
 ## 정답 근거 (answer source)

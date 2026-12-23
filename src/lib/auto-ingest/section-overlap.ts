@@ -3,8 +3,8 @@
  *
  * 병합 키는 (쪽, 구역, 번호)다(merge-keys.problemKeyBase) — 객관식 1번과 서술형 1번이 함께 있는 시험을 위해서. 그런데 같은 쪽을
  * 두 묶음이 읽고 한쪽은 '1번 객관식' 만, 다른 쪽은 '1번 서술형' 만 냈다면 한 문항의 유형을 달리 읽었는지, 두 문항을 하나씩
- * 놓쳤는지 가릴 수 없다(코덱스 2R). 둘 다 남겨 두고 막는 경고로 알린다 — 어느 한 묶음이라도 두 구역을 다 봤으면 실제로 두
- * 문항이 있는 것이라 막지 않는다.
+ * 놓쳤는지 가릴 수 없다(코덱스 2R). 둘 다 남겨 두고 확인 경고로 알린다 — 어느 한 묶음이라도 두 구역을 다 봤으면 실제로 두
+ * 문항이 있는 것이라 알리지 않는다.
  */
 import type { OcrDraft } from '@/lib/problem-ocr/schema';
 import { ingestWarning, pageTarget } from './draft-warnings';
@@ -51,12 +51,12 @@ export function sectionConflicts(batches: readonly SectionBatch[]): SectionConfl
 }
 
 /**
- * 엇갈린 자리마다 막는 경고.
+ * 엇갈린 자리마다 확인 경고.
  * @param conflicts - sectionConflicts 결과
  * @returns 경고(쪽을 가리킨다)
  */
 export function sectionConflictWarnings(conflicts: readonly SectionConflict[]): AutoIngestWarning[] {
-  return conflicts.map(({ page, number }) => ingestWarning('section_conflict', 'block',
-    `${page}쪽 ${number}번을 겹쳐 읽은 묶음이 서로 다른 구역(서술형·객관식)으로 읽었어요. 한 문항이 둘로 나뉘었을 수 있어 넣을 수 없어요 — 버리고 다시 올려 주세요.`,
+  return conflicts.map(({ page, number }) => ingestWarning('section_conflict', 'warn',
+    `${page}쪽 ${number}번을 한 번은 서술형, 한 번은 다른 유형으로 읽었어요. 같은 문항이 둘로 들어갔으면 하나를 빼 주세요.`,
     pageTarget(page)));
 }

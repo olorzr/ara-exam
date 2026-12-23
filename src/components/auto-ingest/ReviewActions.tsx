@@ -3,7 +3,7 @@
 import { Button } from '@/components/ui/button';
 import type { AutoIngestReview } from '@/hooks/useAutoIngestReview';
 import { MAX_DRAFT_EDITS } from '@/lib/auto-ingest/draft-edits';
-import { EDITS_SAVE_HINT } from '@/lib/auto-ingest/review-edits';
+import { EDITS_SAVE_HINT, reviewSpotCount } from '@/lib/auto-ingest/review-edits';
 import { reviewErrorMessage } from '@/lib/auto-ingest/review-view';
 import type { SimilarTitleSuspect } from '@/lib/auto-ingest/types';
 
@@ -61,7 +61,9 @@ function NoticeBox({ review }: { review: AutoIngestReview }) {
 export default function ReviewActions({ review, blockReasons }: ReviewActionsProps) {
   const { edits, busy } = review;
   const working = busy !== null;
-  const canConfirm = blockReasons.length === 0 && !working;
+  const spots = reviewSpotCount(review.draft);
+  const describedBy = [spots > 0 && 'confirm-review-spots', blockReasons.length > 0 && 'confirm-block-reasons'].filter(Boolean).join(' ') || undefined;
+  const canConfirm = blockReasons.length === 0 && !working && review.phase !== 'loading';
   const onDiscard = () => {
     if (window.confirm('이 초안을 버릴까요? 버리면 되돌릴 수 없어요(문제은행에는 아무것도 들어가지 않아요).')) {
       void review.discard();
@@ -86,9 +88,14 @@ export default function ReviewActions({ review, blockReasons }: ReviewActionsPro
         </p>
       )}
       <div className="space-y-2">
+        {spots > 0 && (
+          <p id="confirm-review-spots" className="text-sm text-amber-900">
+            확인할 곳 {spots}개 — 시험지와 견줘 봤으면 넣어 주세요.
+          </p>
+        )}
         <Button
           type="button" disabled={!canConfirm} onClick={() => void review.confirm()}
-          aria-describedby={blockReasons.length > 0 ? 'confirm-block-reasons' : undefined}
+          aria-describedby={describedBy}
         >
           {busy === 'confirm' ? '넣는 중… (사진을 올리고 있어요)' : '확인하고 문제은행에 넣기'}
         </Button>

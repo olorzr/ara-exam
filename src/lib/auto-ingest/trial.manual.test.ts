@@ -6,8 +6,10 @@
  *
  * 실행: AUTO_INGEST_TRIAL_SOURCE=<출처 id> npx vitest run src/lib/auto-ingest/trial.manual.test.ts
  *   필요한 환경: NEXT_PUBLIC_SUPABASE_URL · SUPABASE_SERVICE_ROLE_KEY(읽기만) · OPENAI_API_KEY · ANTHROPIC_API_KEY
+ *   결과 저장(선택): AUTO_INGEST_TRIAL_OUT=<파일> — 묶음 읽기·교정·초안을 JSON 으로 남긴다(시험지 글이 들어 있다 — 저장소 밖에만)
  *   단가(선택): AUTO_INGEST_TRIAL_PRICES='{"모델":{"in":달러/백만,"cached":…,"out":…}}'
  */
+import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { callClaude } from '@/lib/ai/server/anthropic';
 import type { AiCallRequest, AiCallResult, TokenUsage } from '@/lib/ai/server/callTypes';
@@ -141,6 +143,13 @@ function compare(draft: AutoIngestDraft, bank: BankRows): string[] {
   ];
 }
 
+/** 막는 경고를 코드마다 묶어 — 멀쩡한 시험지가 무엇 때문에 잠기는지 본다 */
+function blockLines(draft: AutoIngestDraft): string[] {
+  const byCode = new Map<string, string[]>();
+  for (const w of draft.warnings.filter((x) => x.level === 'block')) byCode.set(w.code, [...(byCode.get(w.code) ?? []), w.target?.label ?? '-']);
+  return [...byCode].map(([code, at]) => `  막음 ${code} ×${at.length}: ${at.join(', ')}`);
+}
+
 describe.skipIf(!SOURCE_ID)('자동 적재 시험 실행(손으로만)', () => {
   it('은행 쪽 사진으로 초안을 만들고 기존 전사와 견준다', async () => {
     const started = Date.now();
@@ -168,9 +177,12 @@ describe.skipIf(!SOURCE_ID)('자동 적재 시험 실행(손으로만)', () => {
       identity: source.identity, subject: null, textbook: source.textbook, batches: batches.value, proof: proof.value,
       pages: pages.map((p) => ({ n: p.n, width: p.width, height: p.height })),
     });
+    const out = process.env.AUTO_INGEST_TRIAL_OUT;
+    if (out) writeFileSync(out, JSON.stringify({ batches: batches.value, proof: { ...proof.value, marks: [...(proof.value?.marks ?? [])] }, draft }, null, 1));
     const lines = [
       `[시험 실행] 출처 ${SOURCE_ID} · ${pages.length}쪽 · 머리글 ${header.ok && header.value ? '읽음' : '못 읽음'}`,
       ...compare(draft, await readBank(SOURCE_ID)),
+      ...blockLines(draft),
       `시간: ${times.join(' · ')} · 전체 ${((Date.now() - started) / 1000).toFixed(1)}초`,
       `비용(토큰):\n${costLine(tokens)}`,
     ];

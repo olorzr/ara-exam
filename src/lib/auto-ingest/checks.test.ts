@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseDraft } from './draft-schema';
-import {
-  UNREAD_CHOICE, UNREAD_HTML, checkArea, checkChoices, checkDraft, cleanBody, missingNumbers, missingSlots, textOf,
-} from './checks';
+import { textOf } from './body-text';
+import { checkArea, checkChoices, checkDraft, cleanBody, missingNumbers, missingSlots } from './checks';
+import { UNREAD_CHOICE, UNREAD_HTML } from './unread';
 import { SAMPLE_IDENTITY, sampleDraft } from './test-fixtures';
 import type { AutoIngestWarning, WarningTarget } from './types';
 

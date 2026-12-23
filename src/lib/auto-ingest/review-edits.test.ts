@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EDITS_SAVE_HINT, canApplyEdit, confirmBlockReasons, editKey, editsOverLimit, mergeEdit, parsePointsInput } from './review-edits';
+import { EDITS_SAVE_HINT, canApplyEdit, confirmBlockReasons, editKey, editsOverLimit, mergeEdit, parseNumberInput, parsePointsInput, reviewSpotCount, trimChoiceInputs } from './review-edits';
 import { MAX_DRAFT_EDITS, applyDraftEdits, type DraftEdit } from './draft-edits';
 import { sampleDraft } from './test-fixtures';
 
@@ -100,5 +100,64 @@ describe('parsePointsInput', () => {
     expect(parsePointsInput('4.25')).toBe(4.25);
     expect(parsePointsInput('4,25')).toBe(4.25);
     expect(parsePointsInput('4.125')).toBeUndefined();
+  });
+});
+
+describe('선지·빼기 고침 묶기', () => {
+  const choices = (n: number): DraftEdit => ({ op: 'choices', problemId: Q, choices: Array.from({ length: n }, (_, i) => `몸${i + 1}`) });
+
+  it('선지는 고쳐 둔 정답 앞에 놓이고, 새 선지에 안 맞는 정답은 비우기가 된다', () => {
+    const answer: DraftEdit = { op: 'answer', problemId: Q, answer: '⑤' };
+    expect(mergeEdit([answer], choices(5))).toEqual([choices(5), answer]);
+    expect(mergeEdit([answer], choices(3))).toEqual([choices(3), { ...answer, answer: null }]);
+    expect(mergeEdit([choices(5), answer], choices(3))).toEqual([choices(3), { ...answer, answer: null }]);
+  });
+
+  it('빼면 그 지문·문항의 다른 고침을 모두 버린다', () => {
+    const other: DraftEdit = { op: 'points', problemId: P, points: 2 };
+    const remove: DraftEdit = { op: 'remove', id: Q };
+    expect(mergeEdit([choices(5), { op: 'html', id: Q, html: '<p>x</p>' }, other], remove)).toEqual([other, remove]);
+    expect(mergeEdit([{ op: 'work', passageId: P, index: 0, title: 'a', author: '' }], { op: 'remove', id: P })).toHaveLength(1);
+  });
+});
+
+describe('칸 글 다듬기', () => {
+  it('번호 — 1~999 의 정수만', () => {
+    expect([' 7 ', '12번', '999'].map(parseNumberInput)).toEqual([7, 12, 999]);
+    expect(['', '0', '1000', '1.5', '가'].map(parseNumberInput)).toEqual([null, null, null, null, null]);
+  });
+
+  it('선지 — 뒤쪽 빈칸만 걷는다', () => {
+    expect(trimChoiceInputs(['가', '나', '', ' ', ''])).toEqual(['가', '나']);
+    expect(trimChoiceInputs(['가', '', '다', '', ''])).toEqual(['가', '', '다']);
+    expect(trimChoiceInputs(['', ''])).toEqual([]);
+  });
+
+  it('확인할 곳은 확인 단계만 센다', () => {
+    const w = (level: 'block' | 'warn' | 'info') => ({ code: 'x', level, message: 'm' });
+    expect(reviewSpotCount({ warnings: [w('warn'), w('info'), w('block'), w('warn')] })).toBe(2);
+    expect(reviewSpotCount(null)).toBe(0);
+  });
+});
+
+describe('선지를 줄였다 늘리기', () => {
+  it('비워진 정답이 되살아나지 않는다', () => {
+    const draft = sampleDraft();
+    const saved = { ...draft, problems: [{ ...draft.problems[0], choices: ['가', '나', '다'], answer: '3' }] };
+    const id = saved.problems[0].id;
+    const show = (edits: DraftEdit[]) => {
+      const r = applyDraftEdits(saved, edits);
+      if (!r.ok) throw new Error('거절');
+      return r.draft;
+    };
+    const cut = mergeEdit([], { op: 'choices', problemId: id, choices: ['가', '나'] }, saved);
+    const back = mergeEdit(cut, { op: 'choices', problemId: id, choices: ['가', '나', '새 오답'] }, show(cut));
+    expect(show(back).problems[0]).toMatchObject({ choices: ['가', '나', '새 오답'], answer: null, answerSource: '비움' });
+    // 차례를 바꿨거나 주관식으로 적어 둔 답이면 비운다
+    expect(show(mergeEdit([], { op: 'choices', problemId: id, choices: ['다', '나', '가'] }, saved)).problems[0].answer).toBeNull();
+    const essay = [{ op: 'type', problemId: id, type: '주관식' }, { op: 'answer', problemId: id, answer: '2' }].reduce<DraftEdit[]>((l, e) => mergeEdit(l, e as DraftEdit, show(l)), []);
+    expect(show(mergeEdit(essay, { op: 'choices', problemId: id, choices: ['정답', '오답'] }, show(essay))).problems[0]).toMatchObject({ type: '객관식', answer: null });
+    // 정답이 그대로 맞으면 비우기를 싣지 않는다
+    expect(mergeEdit([], { op: 'choices', problemId: id, choices: ['가', '나', '라'] }, saved)).toHaveLength(1);
   });
 });

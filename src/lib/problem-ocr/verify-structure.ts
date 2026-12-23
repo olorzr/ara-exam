@@ -29,6 +29,8 @@ const TYPICAL_CHOICES_MIN = 4;
 
 /** 머리글이 가리키는 문항 범위. `1~3` 처럼 두 수 사이 */
 const RANGE_RE = /^(\d{1,3})~(\d{1,3})$/;
+/** 앞의 대괄호 — 뒤에 풀이 조건이 붙은 머리글('[1~2] … (단, ㉠은 제외)')도 번호 범위는 이 안이다 */
+const BRACKET_RE = /^\s*[\[［【〔]([^\]］】〕]*)[\]］】〕]/u;
 
 /**
  * 지문 머리글이 가리키는 문항 번호들.
@@ -36,7 +38,7 @@ const RANGE_RE = /^(\d{1,3})~(\d{1,3})$/;
  * @returns 번호 배열. 범위 표기가 아니면 빈 배열
  */
 export function labelRange(label: string): number[] {
-  const m = RANGE_RE.exec(normalizeLabel(label));
+  const m = RANGE_RE.exec(normalizeLabel(BRACKET_RE.exec(label)?.[1] ?? label));
   if (!m) return [];
   const from = Number(m[1]);
   const to = Number(m[2]);
@@ -186,7 +188,7 @@ export function verifyStructure(merged: Pick<MergeResult, 'passages' | 'problems
     }
     if (loose.length > 0) {
       out.push({
-        message: `머리글은 ${normalizeLabel(passage.label)}번을 가리키는데 `
+        message: `머리글은 ${wanted[0]}~${wanted.at(-1)}번을 가리키는데 `
           + `${listSome(loose)}번이 이 지문에 붙어 있지 않아요.`,
         targets: [
           passageTarget(passage),

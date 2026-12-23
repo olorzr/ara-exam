@@ -3,7 +3,7 @@
  */
 import { toWarningObject, type OcrWarning } from '@/lib/problem-ocr/warnings';
 import { problemSlotLabel } from './problem-slot';
-import { DRAFT_LIMITS, type AutoIngestWarning, type DraftQuestionType, type WarningLevel, type WarningTarget } from './types';
+import { DRAFT_LIMITS, type AutoIngestDraft, type AutoIngestWarning, type DraftQuestionType, type WarningLevel, type WarningTarget } from './types';
 
 const LEVEL_RANK: Record<WarningLevel, number> = { block: 0, warn: 1, info: 2 };
 
@@ -52,6 +52,25 @@ export function passageTarget(p: { id: string; label: string; order: number }): 
  */
 export function pageTarget(page: number): WarningTarget {
   return { kind: 'page', page, label: `${page}쪽` };
+}
+
+/**
+ * 초안이 만들어진 뒤 경고의 대상을 맞춘다 — 초안에 있는 지문·문항이면 그 이름표로(번호가 새로 붙었을 수 있다), 없으면 쪽으로.
+ * @param list - 경고들
+ * @param draft - 초안의 지문·문항·쪽
+ * @returns 대상을 맞춘 경고
+ */
+export function retargetWarnings(list: readonly AutoIngestWarning[], draft: Pick<AutoIngestDraft, 'passages' | 'problems' | 'pages'>): AutoIngestWarning[] {
+  const targets = new Map<string, WarningTarget>([
+    ...draft.passages.map((p) => [p.id, passageTarget(p)] as const), ...draft.problems.map((q) => [q.id, problemTarget(q)] as const),
+  ]);
+  return list.map((w) => {
+    if (!w.target?.id) return w;
+    const found = targets.get(w.target.id);
+    if (found) return { ...w, target: found };
+    const page = Math.min(Math.max(1, w.target.page ?? 1), draft.pages.length);
+    return ingestWarning(w.code, w.level, `${w.target.label} — ${w.message}`, pageTarget(page));
+  });
 }
 
 /**

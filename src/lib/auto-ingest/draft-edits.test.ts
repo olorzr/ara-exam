@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MAX_DRAFT_EDITS, applyDraftEdit, applyDraftEdits, blockingWarnings, canChangeType, resolveWorkTitles, tidyChoiceInput, workLinks,
+  MAX_DRAFT_EDITS, applyDraftEdit, applyDraftEdits, blockingWarnings, canChangeType, duplicateNumberProblem, resolveWorkTitles, tidyChoiceInput, workLinks,
   parseDraftEdits,
 } from './draft-edits';
 import { sampleDraft } from './test-fixtures';
@@ -121,5 +121,14 @@ describe('blockingWarnings', () => {
     expect(blockingWarnings([
       { code: 'a', level: 'warn', message: 'm' }, { code: 'b', level: 'block', message: 'n' },
     ]).map((w) => w.code)).toEqual(['b']);
+  });
+});
+
+describe('duplicateNumberProblem', () => {
+  it('구역마다 번호가 겹치면 뒤 문항을 가리킨다 — 서술형 구역은 따로', () => {
+    const q = sampleDraft().problems[0];
+    expect(duplicateNumberProblem({ problems: [q, { ...q, id: 'b' }] })).toBe('b');
+    expect(duplicateNumberProblem({ problems: [q, { ...q, id: 'b', number: q.number + 1 }] })).toBeNull();
+    expect(duplicateNumberProblem({ problems: [q, { ...q, id: 'b', type: '서술형', essaySection: true }] })).toBeNull();
   });
 });

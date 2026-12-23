@@ -6,7 +6,7 @@
  * 이미 읽은 묶음은 다시 부르지 않는다(열쇠 `t{차례}-{쪽_쪽_쪽}`).
  */
 import { planPageBatches } from '@/lib/problem-ocr/batch-plan';
-import { OCR_BATCH_OVERLAP, OCR_PAGES_PER_BATCH } from '@/lib/problem-ocr/constants';
+import { OCR_BATCH_OVERLAP, OCR_PAGES_PER_BATCH, PHOTO_LABEL_MAX } from '@/lib/problem-ocr/constants';
 import { parseOcrDraft } from '@/lib/problem-ocr/parse';
 import { buildProblemOcrPrompt, type OcrSourceMeta } from '@/lib/problem-ocr/prompt';
 import { PROBLEM_OCR_SCHEMA, type OcrDraft } from '@/lib/problem-ocr/schema';
@@ -31,6 +31,8 @@ const PHOTO_ITEMS = {
     properties: {
       ...OCR_ITEMS.items.properties,
       works: { ...OCR_ITEMS.items.properties.works, maxItems: WORK_CANDIDATES_MAX },
+      // 머리글 뒤의 풀이 조건까지 받는다 — 상속값(40자)은 '40자 이내로 쓰라' 는 안내로 나가 조건이 말없이 잘렸다
+      label: { ...OCR_ITEMS.items.properties.label, maxLength: PHOTO_LABEL_MAX },
       essay_section: { type: 'boolean' },
       // 사진엔 정답표가 없다 — 칸은 남기되(필수 목록을 그대로 쓰려고) null 만 받는다(코덱스 14R)
       answer: { type: 'null' },
@@ -63,6 +65,8 @@ export const PHOTO_RULES = [
   '- 문항 항목의 essay_section 은 그 문항이 "서술형"·"서답형"·"서·논술형" 같은 **따로 번호를 매기는 구역 머리 아래**에 인쇄됐으면 true'
   + ' — question_type 과 상관없다(그 구역의 단답형 주관식도 true). 그런 구역이 없거나 객관식·선택형 구역이면 false, 지문 항목은 false.'
   + ' 같은 문항의 marks.essay 와 같은 값을 쓴다.',
+  '- 지문 항목의 label 에는 번호 범위와 그 뒤에 인쇄된 안내 문장·풀이 조건까지 **줄이지 말고** 그대로 적는다'
+  + '(예: "[1~2] 다음 글을 읽고 물음에 답하시오. (단, ㉠은 제외할 것.)").',
   '- name_boxes 에는 학생 이름·반·번호를 적는 칸의 자리(쪽 번호와 쪽 크기 대비 0~1 의 x·y·w·h)를 적는다.'
   + ' **이름·학번 글자는 어디에도 적지 않는다.** warnings 에도 적지 않는다.',
 ].join('\n');

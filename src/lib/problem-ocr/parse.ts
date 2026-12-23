@@ -11,7 +11,7 @@ import { normalizeOcrPassageHtml, normalizeOcrStemHtml } from './normalize-html'
 import type { PassageWork, QuestionType } from '@/types/problem-bank';
 import {
   OCR_CHOICE_MAX, OCR_HTML_MAX, OCR_MAX_FIGURES_PER_ITEM, OCR_MAX_ITEMS_PER_BATCH, OCR_MAX_WARNINGS,
-  OCR_MAX_WORKS_PER_ITEM,
+  OCR_MAX_WORKS_PER_ITEM, PHOTO_LABEL_MAX,
 } from './constants';
 import {
   int, isRecord, isOverLength, normalizeChoice, normalizeWork, nullableStr,
@@ -24,7 +24,7 @@ import type { OcrDraft, OcrFigure, OcrItem } from './schema';
 import {
   reconcileFigurePlaceholders, remapFigurePlaceholders,
 } from '@/lib/problem-bank/figure-placeholders';
-import { normalizeLabel } from './merge-keys';
+import { normalizeLabel, tidyPhotoLabel } from './merge-keys';
 import { notationWarning, yetHangulPageWarnings } from './yet-hangul-pages';
 import { finalizeYetHangul } from '@/lib/yet-hangul';
 import { pushDraftWarning as pushWarning, type DraftWarning } from './warnings';
@@ -380,7 +380,7 @@ function parseItem(
     number,
     // 머리글은 **여기서** 다듬는다 — 중복 판정 키(merge-keys)와 같은 글자를 써야
     // 겹쳐 읽은 같은 지문이 표기 차이로 둘로 갈라지지 않는다
-    label: normalizeLabel(nullableStr(raw.label, 40)) || null,
+    label: (ctx.photo ? tidyPhotoLabel(nullableStr(raw.label, PHOTO_LABEL_MAX)) : normalizeLabel(nullableStr(raw.label, 40))) || null,
     works,
     // ⚠️ 다듬기가 **정화보다 먼저**다. 정화기는 허용 목록 밖 data-box 를 되돌릴 수 없게
     //    지우므로, 순서가 바뀌면 모델이 낸 '(가)' 상자 표시가 조용히 사라진다

@@ -1,6 +1,7 @@
+import { sampleDraft } from './test-fixtures';
 import { describe, expect, it } from 'vitest';
 import { warningOk } from './draft-schema';
-import { finalizeWarnings, fromOcrWarning, ingestWarning, pageTarget, passageTarget, problemTarget } from './draft-warnings';
+import { finalizeWarnings, fromOcrWarning, ingestWarning, pageTarget, passageTarget, problemTarget, retargetWarnings } from './draft-warnings';
 
 const QID = '00000000-0000-4000-8000-000000000003';
 
@@ -38,5 +39,18 @@ describe('draft-warnings', () => {
     const b = ingestWarning('b', 'block', '막힘');
     expect(finalizeWarnings([a, a, b]).map((w) => w.code)).toEqual(['b', 'a']);
     expect(finalizeWarnings(Array.from({ length: 600 }, (_, i) => ingestWarning('x', 'info', String(i))))).toHaveLength(500);
+  });
+});
+
+describe('retargetWarnings', () => {
+  it('초안에 있는 카드는 지금 이름표로, 없는 카드는 이름을 앞에 적어 쪽으로', () => {
+    const d = sampleDraft();
+    const q = { ...d.problems[0], number: 7 };
+    const at = (id: string, page?: number) => ({ code: 'x', level: 'warn' as const, message: '봐 주세요.', target: { kind: 'problem' as const, id, page, label: '3번' } });
+    const [kept, gone, plain] = retargetWarnings([at(q.id), at('gone', 99), { code: 'y', level: 'info', message: 'm' }], { ...d, problems: [q] });
+    expect(kept.target).toMatchObject({ id: q.id, label: '7번' });
+    expect(gone.message).toBe('3번 — 봐 주세요.');
+    expect(gone.target).toEqual({ kind: 'page', page: d.pages.length, label: `${d.pages.length}쪽` });
+    expect(plain.target).toBeUndefined();
   });
 });

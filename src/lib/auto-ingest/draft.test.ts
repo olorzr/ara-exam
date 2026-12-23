@@ -2,10 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { PassageDraft, ProblemDraft } from '@/lib/problem-ocr/merge';
 import type { AnswerDecision } from './answers';
 import { parseDraft } from './draft-schema';
-import { buildDraft, clampAreaPath, numberMissingWarning, overflowWarnings, pickProblems, problemWorkTitles, toDraftWorks } from './draft';
+import { buildDraft, clampAreaPath, overflowWarnings, problemWorkTitles, toDraftWorks } from './draft';
 import { examSourceId } from './source-id';
 import { SAMPLE_IDENTITY } from './test-fixtures';
-import type { AutoIngestWarning } from './types';
 
 const PID = '00000000-0000-4000-8000-0000000000a1';
 const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -53,34 +52,6 @@ describe('draft', () => {
     expect(problemWorkTitles(works.map((w) => w.title), buildPassageFor(out))).toHaveLength(16);
   });
 
-  it('번호 없음·같은 번호는 빼고 경고, 번호 차례로', () => {
-    const warnings: AutoIngestWarning[] = [];
-    const kept = pickProblems([problem(2), problem(null), problem(1), problem(2, { id: uid(22) })], warnings);
-    expect(kept.map((q) => q.number)).toEqual([1, 2]);
-    expect(warnings.map((w) => w.code)).toEqual(['number_unread', 'number_duplicate']);
-  });
-
-  it('번호를 못 읽은 문항은 늘 넣기를 막는다 — 같은 발문의 번호 있는 문항이 남아도(코덱스 15·16R)', () => {
-    const warnings: AutoIngestWarning[] = [];
-    const kept = pickProblems([problem(1), problem(null, { stem_html: '<p>마지막 물음</p>' })], warnings);
-    expect(kept.map((q) => q.number)).toEqual([1]);
-    expect(warnings.map((w) => [w.code, w.level])).toEqual([['number_unread', 'block']]);
-    const same: AutoIngestWarning[] = [];
-    pickProblems([problem(1), problem(null)], same);
-    expect(same.map((w) => [w.code, w.level])).toEqual([['number_unread', 'block']]);
-    expect(numberMissingWarning(problem(null, { stem_html: '' })).level).toBe('block');
-  });
-
-  it('같은 자리가 두 번이면 뒤의 것을 빼고 block — 서술형 구역의 같은 번호는 따로 남는다(서술형은 뒤)', () => {
-    const warnings: AutoIngestWarning[] = [];
-    const kept = pickProblems([
-      problem(1, { id: uid(31), question_type: '서술형' }), problem(1), problem(2), problem(1, { id: uid(32), question_type: '서술형' }),
-    ], warnings);
-    expect(kept.map((q) => [q.question_type, q.number])).toEqual([['객관식', 1], ['객관식', 2], ['서술형', 1]]);
-    expect(warnings.map((w) => [w.code, w.level])).toEqual([['number_duplicate', 'block']]);
-    expect(warnings[0].message).toContain('서술형 1번');
-  });
-
   it('문항이 묻는 작품은 그 지문 작품 중에서만(다듬고 겹침 없이)', () => {
     const works = [{ label: '', title: '동백꽃', author: '' }, { label: '', title: '봄봄', author: '' }];
     const p = { id: PID, key: 'p1', order: 0, label: '', html: '<p>x</p>', pageNo: 1, areaPath: [], works, figures: [] };
@@ -108,10 +79,11 @@ describe('draft', () => {
     expect(draft.passages[0].figures[0].page).toBe(1);
     expect(draft.problems[0]).toMatchObject({ number: 1, passageKey: 'p1', answer: '3', answerSource: '맞은 문항의 고른 번호' });
     expect(draft.problems[1]).toMatchObject({ choices: [], answer: null, answerSource: '비움' });
-    expect(draft.warnings.map((w) => w.code)).toEqual(['ocr_note', 'answer_marks_differ']);
+    expect(draft.warnings.map((w) => w.code)).toEqual(['ocr_note', 'answer_marks_differ', 'answers_differ']);
+    expect(draft.warnings.map((w) => w.level)).toEqual(['warn', 'info', 'warn']);
   });
 
-  it('지문 80·문항 200 을 넘으면 자르되 넣기를 막는 경고를 단다(코덱스 11R)', () => {
+  it('지문 80·문항 200 을 넘으면 자르되 확인 경고를 단다(코덱스 11R)', () => {
     const passages = Array.from({ length: 81 }, (_, i) => passage({ id: uid(1000 + i) }));
     const problems = Array.from({ length: 201 }, (_, i) => problem(i + 1, { id: uid(5000 + i), passage_id: null }));
     const draft = buildDraft({
@@ -120,20 +92,20 @@ describe('draft', () => {
     });
     expect(draft.passages).toHaveLength(80);
     expect(draft.problems).toHaveLength(200);
-    const blocks = draft.warnings.filter((w) => w.level === 'block');
-    expect(blocks.map((w) => w.code)).toEqual(['passage_overflow', 'problem_overflow']);
-    expect(blocks[0].message).toContain('81개');
+    const spots = draft.warnings.filter((w) => w.level === 'warn');
+    expect(spots.map((w) => w.code)).toEqual(['passage_overflow', 'problem_overflow']);
+    expect(spots[0].message).toContain('81개');
     expect(parseDraft(draft, SAMPLE_IDENTITY).ok).toBe(true);
     expect(overflowWarnings('지문', 80, 80)).toEqual([]);
   });
 
-  it('합친 뒤에도 잘린 본문이 남았으면 막는 경고(코덱스 13R)', () => {
+  it('합친 뒤에도 잘린 본문이 남았으면 확인 경고(코덱스 13R)', () => {
     const draft = buildDraft({
       identity: SAMPLE_IDENTITY, subject: null, textbook: null, pages: [{ n: 1, width: 10, height: 10 }],
       merged: { passages: [passage({ truncated: true })], problems: [problem(1, { truncated: true }), problem(2)], warnings: [] }, answers: new Map(),
     });
     const cut = draft.warnings.filter((w) => w.code === 'body_cut');
-    expect(cut.map((w) => [w.level, w.target?.id])).toEqual([['block', PID], ['block', uid(1)]]);
+    expect(cut.map((w) => [w.level, w.target?.id])).toEqual([['warn', PID], ['warn', uid(1)]]);
   });
 
   it('지문이 없는 문항·없는 지문 id 는 passageKey null', () => {
@@ -145,4 +117,17 @@ describe('draft', () => {
     expect(draft.source.textbook).toBe('해냄');
     expect(parseDraft(draft, SAMPLE_IDENTITY).ok).toBe(true);
   });
+});
+
+it('같은 번호로 두 번 읽힌 문항은 앞의 것도 정답을 비우고 알린다(24R)', () => {
+  const build = (problems: ProblemDraft[]) => buildDraft({
+    identity: SAMPLE_IDENTITY, subject: null, textbook: null, pages: [{ n: 1, width: 10, height: 10 }],
+    merged: { passages: [], problems, warnings: [] }, answers: new Map([['2', right]]),
+  });
+  const one = problem(1, { passage_id: null });
+  const two = problem(2, { passage_id: null });
+  const twice = build([one, two, { ...two, id: uid(50) }]);
+  expect(twice.problems.map((q) => [q.answer, q.answerSource])).toEqual([[null, '비움'], [null, '비움'], [null, '비움']]);
+  expect(twice.warnings.filter((w) => w.code === 'answer_slot_twice').map((w) => w.target?.id)).toEqual([two.id]);
+  expect(build([one, two]).problems[1].answer).toBe('3');
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { assembleDraft } from './assemble';
-import { blockingWarnings } from './draft-edits';
+import { spotWarnings } from './test-spots';
 import { SAMPLE_IDENTITY } from './test-fixtures';
 import { parseBatchOutput, type ParsedBatch } from './transcribe';
 
@@ -23,22 +23,22 @@ let seq = 0;
 const newId = () => `00000000-0000-4000-8000-${String((seq += 1)).padStart(12, '0')}`;
 const draftOf = (stem: string) =>
   assembleDraft({ identity: SAMPLE_IDENTITY, subject: null, textbook: null, pages: PAGES, batches: [b([{ ...q, stem_html: stem }])], proof: null, newId }).draft;
-const blockCodes = (stem: string) => blockingWarnings(draftOf(stem).warnings).map((w) => w.code);
+const spotCodes = (stem: string) => spotWarnings(draftOf(stem).warnings).map((w) => w.code);
 const table = (fig: string) => `<p>표를 보고 답하시오.</p><table><tr><td>가</td><td>${fig}</td></tr></table><p>끝</p>`;
 
 describe('코덱스 28R 재현 — 그림 번호 표기', () => {
-  it('앞에 0 을 붙인 번호는 제자리(표 칸)에 1 로 남고 막지 않는다', () => {
+  it('앞에 0 을 붙인 번호는 제자리(표 칸)에 1 로 남고 알리지 않는다', () => {
     const d = draftOf(table('<figure data-figure="01"></figure>'));
     expect(d.problems[0].html).toContain('<td><figure data-figure="1"></figure></td>');
-    expect(blockCodes(table('<figure data-figure="01"></figure>'))).toEqual([]);
+    expect(spotCodes(table('<figure data-figure="01"></figure>'))).toEqual([]);
   });
 
-  it('정수로 못 읽는 번호는 figure_misplaced 로 막는다 — 표 뒤로 옮기지 않는다', () => {
-    expect(blockCodes(table('<figure data-figure="1.0"></figure>'))).toContain('figure_misplaced');
-    expect(blockCodes(table('<figure></figure>'))).toContain('figure_misplaced');
+  it('정수로 못 읽는 번호는 figure_misplaced 로 알린다 — 표 뒤로 옮기지 않는다', () => {
+    expect(spotCodes(table('<figure data-figure="1.0"></figure>'))).toContain('figure_misplaced');
+    expect(spotCodes(table('<figure></figure>'))).toContain('figure_misplaced');
   });
 
-  it('보통 경우 — 문단 사이 data-figure="1" 은 막지 않는다', () => {
-    expect(blockCodes('<p>자료 A</p><figure data-figure="1"></figure><p>자료 B</p>')).toEqual([]);
+  it('보통 경우 — 문단 사이 data-figure="1" 은 알리지 않는다', () => {
+    expect(spotCodes('<p>자료 A</p><figure data-figure="1"></figure><p>자료 B</p>')).toEqual([]);
   });
 });

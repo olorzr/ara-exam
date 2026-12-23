@@ -92,7 +92,7 @@ export default function ProblemEditFields(props: ProblemEditFieldsProps) {
       <PointsField {...props} />
       <TypeField {...props} />
       {problem.type !== '객관식' && problem.choices.length === 0 && (
-        <p className="w-full text-xs text-gray-500">객관식으로 바꾸려면 선지가 둘 이상 있어야 해요.</p>
+        <p className="w-full text-xs text-gray-500">객관식으로 바꾸려면 [본문 고치기] 에서 선지를 둘 이상 적어 주세요.</p>
       )}
     </fieldset>
   );

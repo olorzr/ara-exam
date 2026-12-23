@@ -71,6 +71,21 @@ describe('useAutoIngestReview', () => {
     expect(api.saveReviewEdits).toHaveBeenCalledTimes(1);
   });
 
+  it('앞의 고침과 이어 적용했을 때 어긋나면 거절하고, 번호가 겹치면 저장을 보내지 않는다', async () => {
+    const other = { ...draft.problems[0], id: '00000000-0000-4000-8000-000000000009', number: draft.problems[0].number + 1 };
+    api.fetchReview.mockResolvedValue({ ok: true, job, draft: { ...draft, problems: [...draft.problems, other] } });
+    const { result } = renderHook(() => useAutoIngestReview(JOB));
+    await waitFor(() => expect(result.current.phase).toBe('ready'));
+    act(() => { expect(result.current.addEdit({ op: 'number', problemId: PROBLEM, number: other.number })).toBe(true); });
+    await act(() => result.current.save());
+    expect(api.saveReviewEdits).not.toHaveBeenCalled();
+    expect(result.current.notice?.code).toBe('duplicate_number');
+    act(() => { expect(result.current.addEdit({ op: 'remove', id: other.id })).toBe(true); });
+    // 남은 문항이 하나뿐이라 뺄 수 없다
+    act(() => { expect(result.current.addEdit({ op: 'remove', id: PROBLEM })).toBe(false); });
+    expect(result.current.edits.at(-1)).toEqual({ op: 'remove', id: other.id });
+  });
+
   it('판이 어긋나면 알림을 남기고 고친 것은 지킨다', async () => {
     const { result } = await loaded();
     act(() => { result.current.addEdit({ op: 'points', problemId: PROBLEM, points: 3 }); });
@@ -83,6 +98,21 @@ describe('useAutoIngestReview', () => {
     await waitFor(() => expect(result.current.job?.draftRev).toBe(5));
     expect(result.current.edits).toHaveLength(0);
     expect(result.current.notice).toBeNull();
+  });
+
+  it('다시 불러오는 동안은 고치지도 넣지도 않는다 — 옛 판의 글이 새 판을 덮지 않게', async () => {
+    const { result } = await loaded();
+    let arrive: (v: unknown) => void = () => undefined;
+    api.fetchReview.mockReturnValue(new Promise((r) => { arrive = r; }));
+    const before = result.current.fieldScope.epoch;
+    act(() => result.current.reload());
+    expect(result.current.phase).toBe('loading');
+    expect(result.current.fieldScope.epoch).toBe(before + 1);
+    act(() => { expect(result.current.addEdit({ op: 'points', problemId: PROBLEM, points: 3 })).toBe(false); });
+    await act(() => result.current.confirm());
+    expect(api.confirmReview).not.toHaveBeenCalled();
+    await act(async () => arrive({ ok: true, job: { ...job, draftRev: 5 }, draft }));
+    act(() => { expect(result.current.addEdit({ op: 'points', problemId: PROBLEM, points: 3 })).toBe(true); });
   });
 
   it('고친 것이 남아 있으면 넣지 않는다', async () => {

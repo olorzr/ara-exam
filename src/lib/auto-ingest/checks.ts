@@ -3,7 +3,8 @@
  *
  * 정화기 왕복(normalizeBoxAttributes → sanitizeProblemHTML)·그림 자리(reconcileFigurePlaceholders)는 은행에 넣은 뒤
  * 화면이 하는 처리와 같다 — 미리 돌려 선생님이 확인한 모습이 은행에서도 그대로이게 한다. 은행에 못 넣는 모양
- * (빈 본문·선지 없는 객관식)은 자리 글을 넣고 block 경고 — 선생님이 고치기 전엔 은행에 못 넣는다.
+ * (빈 본문·선지 없는 객관식)은 자리 글(`unread.ts`)을 넣고 block 경고 — 확인 화면에서 그 자리를 고치면 풀린다.
+ * 넣기를 막는 경고는 이 파일의 넷(body_unread · body_too_long · choice_unread · choices_unread)뿐이다(원장님 결정 2026-12-23).
  */
 import { normalizeBoxAttributes } from '@/lib/box-labels';
 import { longestKnownPrefix } from '@/lib/problem-bank/area-tree';
@@ -11,36 +12,18 @@ import { reconcileFigurePlaceholders } from '@/lib/problem-bank/figure-placehold
 import { sanitizeInlineHTML, sanitizeProblemHTML } from '@/lib/sanitize-problem';
 import { CHOICE_ANSWER_RE } from './answers';
 import { AREA_TREE } from './areas';
+import { textOf } from './body-text';
 import { answerWithinChoices } from './draft-schema';
 import { ingestWarning, passageTarget, problemTarget } from './draft-warnings';
+import { headingMissing, headingUnlinked } from './heading-slots';
 import { ESSAY_SECTION, inEssaySection } from './problem-slot';
+import { UNREAD_CHOICE, UNREAD_HTML } from './unread';
 import { DRAFT_LIMITS as L, type AutoIngestDraft, type AutoIngestWarning, type WarningTarget } from './types';
 
-/** 못 읽은 본문 자리 글 */
-export const UNREAD_HTML = '<p>(읽지 못했어요 — 시험지를 보고 적어 주세요)</p>';
-/** 못 읽은 선지 자리 글 */
-export const UNREAD_CHOICE = '(읽지 못함)';
-/** 못 읽은 선지가 남았을 때 — 확인 화면은 선지를 못 고친다 */
-const UNREAD_CHOICE_TEXT = '읽지 못한 선지가 있어요. 이 화면에서는 선지를 고칠 수 없어요 — 버리고 사진을 다시 올리거나 원장님께 알려 주세요.';
 /** 문자 사용 영역(PUA) — 글꼴 전용 기호가 섞이면 다른 화면에서 깨진다 */
 const PUA_RE = /[\uE000-\uF8FF]/;
 /** 지문에 붙은 발문 꼴('12. … 것은?') */
 const GLUED_STEM_RE = /(?:^|[\s>])\d{1,2}\s*\.\s*[^<]{0,120}?(?:것은|것끼리|않은 것은)\s*\?/;
-
-/** 견줄 때 푸는 글자 참조 */
-const ENTITIES: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", '#x27': "'" };
-
-/**
- * 태그를 걷은 글(빈칸을 접는다) — 정화 전후 글자가 사라졌는지 견준다.
- * @param html - HTML
- * @returns 글
- */
-export function textOf(html: string): string {
-  return html.replace(/<[^>]*>/g, ' ')
-    .replace(/&(nbsp|amp|lt|gt|quot|#39|#x27);/g, (_m, e: string) => ENTITIES[e] ?? ' ')
-    .replace(/\s+/g, ' ').trim();
-}
-
 
 /**
  * 본문 HTML 을 은행 모양으로 다듬는다.
@@ -57,11 +40,12 @@ export function cleanBody(html: string, figures: number, target: WarningTarget, 
   if (fitted !== clean) out.push(ingestWarning('figure_places', 'info', '그림 자리를 그림 수에 맞췄어요. 그림 위치를 봐 주세요.', target));
   if (PUA_RE.test(fitted)) out.push(ingestWarning('pua_char', 'warn', '화면에서 깨질 수 있는 특수 글자가 있어요.', target));
   if (!textOf(fitted) && figures === 0) {
-    out.push(ingestWarning('body_unread', 'block', '본문을 읽지 못했어요. 적어 주세요.', target));
+    out.push(ingestWarning('body_unread', 'block', '본문을 읽지 못했어요. [본문 고치기] 로 시험지를 보고 적어 주세요.', target));
     return UNREAD_HTML;
   }
+  if (!textOf(fitted) && target.kind === 'problem') out.push(ingestWarning('stem_unread', 'warn', '그림만 있고 발문이 없어요. 시험지에 물음이 있는지 봐 주세요.', target));
   if (fitted.length > L.html) {
-    out.push(ingestWarning('body_too_long', 'block', '본문이 너무 길어 잘렸어요. 시험지를 보고 고쳐 주세요.', target));
+    out.push(ingestWarning('body_too_long', 'block', '본문이 너무 길어 담지 못했어요. [본문 고치기] 로 시험지를 보고 적어 주세요.', target));
     return UNREAD_HTML;
   }
   return fitted || UNREAD_HTML;
@@ -89,14 +73,15 @@ export function checkArea(path: string[], target: WarningTarget, out: AutoIngest
  */
 export function checkChoices(choices: string[], target: WarningTarget, out: AutoIngestWarning[]): string[] {
   const clean = choices.map((c) => [...sanitizeInlineHTML(c).trim()].slice(0, L.choiceText).join(''));
-  const filled = clean.map((c) => c || UNREAD_CHOICE);
-  // 못 읽은 선지가 합친 뒤에도 남았으면 막는다 — 이 화면은 선지를 못 고치고, 정답이 그 자리를 가리킬 수 있다(코덱스 13R)
-  if (clean.some((c) => !textOf(c) || c === UNREAD_CHOICE)) out.push(ingestWarning('choice_unread', 'block', UNREAD_CHOICE_TEXT, target));
+  // 빈 태그만 남은 선지도 못 읽은 것이다 — 자리 글이 없으면 다른 칸만 고쳐도 막힘이 풀렸다
+  const filled = clean.map((c) => (textOf(c) ? c : UNREAD_CHOICE));
+  // 못 읽은 선지가 합친 뒤에도 남았으면 적을 때까지 막는다 — 정답이 그 자리를 가리킬 수 있다(코덱스 13R)
+  if (filled.includes(UNREAD_CHOICE)) out.push(ingestWarning('choice_unread', 'block', '읽지 못한 선지가 있어요. [본문 고치기] 로 적어 주세요(그림·표 선지면 ① 처럼 번호만 적어도 돼요).', target));
   if (filled.length >= 2) {
     if (filled.length !== 5) out.push(ingestWarning('choice_count', 'warn', `선지가 ${filled.length}개예요. 시험지와 견줘 주세요.`, target));
     return filled;
   }
-  out.push(ingestWarning('choices_unread', 'block', '선지를 읽지 못했어요. 적어 주세요.', target));
+  out.push(ingestWarning('choices_unread', 'block', '선지를 읽지 못했어요. [본문 고치기] 로 적어 주세요(그림·표 선지면 ① 처럼 번호만 적어도 돼요).', target));
   return [...filled, UNREAD_CHOICE, UNREAD_CHOICE].slice(0, Math.max(2, filled.length));
 }
 
@@ -158,7 +143,8 @@ export function checkDraft(draft: AutoIngestDraft): AutoIngestDraft {
   const out: AutoIngestWarning[] = [];
   checkPassages(draft, out);
   checkProblems(draft, out);
-  const missing = missingSlots(draft.problems);
+  const missing = [...new Set([...missingSlots(draft.problems), ...headingMissing(draft)])];
+  out.push(...headingUnlinked(draft));
   if (missing.length > 0) {
     out.push(ingestWarning('number_gap', 'warn', `빠진 문항 번호: ${missing.slice(0, 20).join(', ')}${missing.length > 20 ? ' …' : ''}`));
   }

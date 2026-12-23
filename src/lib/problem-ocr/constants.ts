@@ -73,6 +73,9 @@ export const OCR_CONFIRM_BATCH_THRESHOLD = 3;
  */
 export const OCR_HTML_MAX = 20000;
 
+/** 사진 경로의 지문 머리글 상한 — 끝에 풀이 조건이 붙은 머리글까지(넘치는 몫은 초안이 알린다) */
+export const PHOTO_LABEL_MAX = 300;
+
 /**
  * 2단 조판 쪽을 **단별 이미지 두 장**으로 갈라 보낼 것인가.
  *

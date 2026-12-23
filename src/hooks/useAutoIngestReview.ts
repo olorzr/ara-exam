@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { applyDraftEdits, type DraftEdit } from '@/lib/auto-ingest/draft-edits';
+import { tidyContentEdit } from '@/lib/auto-ingest/content-edits';
+import { applyDraftEdits, duplicateNumberProblem, type DraftEdit } from '@/lib/auto-ingest/draft-edits';
 import { duplicateWorkPassage, splitWorkPassage } from '@/lib/auto-ingest/draft-schema';
 import { confirmReview, discardReview, fetchReview, saveReviewEdits } from '@/lib/auto-ingest/review-client';
 import { canApplyEdit, editsOverLimit, mergeEdit } from '@/lib/auto-ingest/review-edits';
@@ -132,9 +133,13 @@ export function useAutoIngestReview(jobId: string): AutoIngestReview {
     return applied.ok ? applied.draft : saved.draft;
   }, [saved, edits]);
 
-  const addEdit = useCallback((edit: DraftEdit) => {
-    if (busy !== null || draft === null || !canApplyEdit(draft, edit)) return false;
-    const next = mergeEdit(editsRef.current, edit);
+  const addEdit = useCallback((raw: DraftEdit) => {
+    const edit = tidyContentEdit(raw);
+    // 다시 불러오는 동안은 받지 않는다 — 옛 판에서 고친 글이 새 판 번호로 나가 다른 탭의 고침을 덮었다
+    if (busy !== null || phase === 'loading' || !saved?.draft || draft === null || !canApplyEdit(draft, edit)) return false;
+    const next = mergeEdit(editsRef.current, edit, draft);
+    // 바꿔 끼운 목록 전체가 저장본에 맞는지 본다 — 안 맞는 목록을 들면 미리 보기가 저장본으로 돌아가고 저장이 거절된다
+    if (!applyDraftEdits(saved.draft, next).ok) return false;
     // 저장 한 번 상한을 넘기면 더 받지 않는다 — 받아 두면 저장이 통째로 거절된다. 저장하면 목록이 비어 이어서 고칠 수 있다(코덱스 13R)
     if (editsOverLimit(next)) {
       setNotice(noticeOf({ code: 'too_many_edits' }));
@@ -142,7 +147,7 @@ export function useAutoIngestReview(jobId: string): AutoIngestReview {
     }
     replaceEdits(next);
     return true;
-  }, [busy, draft, replaceEdits]);
+  }, [busy, phase, saved, draft, replaceEdits]);
 
   const save = useCallback(async () => {
     if (!saved || edits.length === 0 || busy !== null) return;
@@ -153,6 +158,10 @@ export function useAutoIngestReview(jobId: string): AutoIngestReview {
     }
     if (draft !== null && duplicateWorkPassage(draft) !== null) {
       setNotice(noticeOf({ code: 'duplicate_work' }));
+      return;
+    }
+    if (draft !== null && duplicateNumberProblem(draft) !== null) {
+      setNotice(noticeOf({ code: 'duplicate_number' }));
       return;
     }
     setBusy('save');
@@ -168,7 +177,7 @@ export function useAutoIngestReview(jobId: string): AutoIngestReview {
   }, [jobId, saved, edits, busy, draft, setSaved, replaceEdits]);
 
   const confirm = useCallback(async () => {
-    if (!saved || editsRef.current.length > 0 || statusRef.current.size > 0 || busy !== null) return;
+    if (!saved || phase === 'loading' || editsRef.current.length > 0 || statusRef.current.size > 0 || busy !== null) return;
     setBusy('confirm');
     const res = await confirmReview(jobId, saved.job.draftRev);
     setBusy(null);
@@ -178,7 +187,7 @@ export function useAutoIngestReview(jobId: string): AutoIngestReview {
     }
     setNotice(null);
     setOutcome({ kind: 'confirmed', sourceId: res.sourceId, assetsPending: res.assetsPending });
-  }, [jobId, saved, busy]);
+  }, [jobId, saved, busy, phase]);
 
   const discard = useCallback(async () => {
     if (busy !== null) return;

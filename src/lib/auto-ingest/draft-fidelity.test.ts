@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MergeResult } from '@/lib/problem-ocr/merge';
-import { UNREAD_CHOICE } from './checks';
+import { UNREAD_CHOICE } from './unread';
 import { draftFidelityWarnings, sameField, snapshotFidelity } from './draft-fidelity';
 import type { AutoIngestDraft } from './types';
 
@@ -24,12 +24,12 @@ describe('draft-fidelity — 코덱스 22R', () => {
     expect(draftFidelityWarnings(snap, draft('<p>지문 <u>밑줄</u></p>', '<p>알맞은 것은?</p>', ['가', '나']))).toEqual([]);
   });
 
-  it('밑줄이 빠지거나 글이 줄면 그 항목을 막는다', () => {
+  it('밑줄이 빠지거나 글이 줄면 그 항목을 알린다', () => {
     const codes = draftFidelityWarnings(snap, draft('<p>지문 밑줄</p>', '<p>알맞은 것?</p>', ['가', '나'])).map((w) => [w.code, w.level]);
-    expect(codes).toEqual([['content_changed', 'block'], ['content_changed', 'block']]);
+    expect(codes).toEqual([['content_changed', 'warn'], ['content_changed', 'warn']]);
   });
 
-  it('선지가 줄거나 바뀌면 막는다 — 못 읽은 자리 글·객관식 아닌 문항의 선지는 견주지 않는다', () => {
+  it('선지가 줄거나 바뀌면 알린다 — 못 읽은 자리 글·객관식 아닌 문항의 선지는 견주지 않는다', () => {
     expect(draftFidelityWarnings(snap, draft('<p>지문 <u>밑줄</u></p>', '<p>알맞은 것은?</p>', ['가']))).toHaveLength(1);
     expect(draftFidelityWarnings(snap, draft('<p>지문 <u>밑줄</u></p>', '<p>알맞은 것은?</p>', ['가', UNREAD_CHOICE]))).toEqual([]);
     expect(draftFidelityWarnings(snap, draft('<p>지문 <u>밑줄</u></p>', '<p>알맞은 것은?</p>', [], '주관식'))).toEqual([]);

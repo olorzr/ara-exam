@@ -33,29 +33,29 @@ describe('completeness', () => {
     expect([...got.keys()]).toEqual(['1', '2']);
   });
 
-  it('읽은 자리가 초안에 없으면 막는다', () => {
-    expect(codes(slotWarnings(summary(), undefined))).toEqual([['problem_lost', 'block']]);
+  it('읽은 자리가 초안에 없으면 알린다', () => {
+    expect(codes(slotWarnings(summary(), undefined))).toEqual([['problem_lost', 'warn']]);
   });
 
-  it('선지를 읽었는데 객관식이 아니면 · 칸이 줄었으면 · 잘렸으면 막는다', () => {
+  it('선지를 읽었는데 객관식이 아니면 · 칸이 줄었으면 · 잘렸으면 알린다', () => {
     const q = sampleDraft().problems[0];
     expect(slotWarnings(summary(), q)).toEqual([]);
-    expect(codes(slotWarnings(summary(), { ...q, type: '주관식', choices: [] }))).toEqual([['type_choices_conflict', 'block']]);
+    expect(codes(slotWarnings(summary(), { ...q, type: '주관식', choices: [] }))).toEqual([['type_choices_conflict', 'warn']]);
     // 칸 하나라도 글자가 있거나, 빈 칸이라도 둘 이상이면 막는다(코덱스 16R)
-    expect(codes(slotWarnings(summary({ choiceCount: 5, filledChoices: 1 }), { ...q, type: '주관식', choices: [] }))).toEqual([['type_choices_conflict', 'block']]);
-    expect(codes(slotWarnings(summary({ choiceCount: 2, filledChoices: 0 }), { ...q, type: '주관식', choices: [] }))).toEqual([['type_choices_conflict', 'block']]);
+    expect(codes(slotWarnings(summary({ choiceCount: 5, filledChoices: 1 }), { ...q, type: '주관식', choices: [] }))).toEqual([['type_choices_conflict', 'warn']]);
+    expect(codes(slotWarnings(summary({ choiceCount: 2, filledChoices: 0 }), { ...q, type: '주관식', choices: [] }))).toEqual([['type_choices_conflict', 'warn']]);
     // 빈 칸 하나라도 막는다(코덱스 21R), 선지 칸이 없으면 안 막는다
-    expect(codes(slotWarnings(summary({ choiceCount: 1, filledChoices: 0 }), { ...q, type: '주관식', choices: [] }))).toEqual([['type_choices_conflict', 'block']]);
+    expect(codes(slotWarnings(summary({ choiceCount: 1, filledChoices: 0 }), { ...q, type: '주관식', choices: [] }))).toEqual([['type_choices_conflict', 'warn']]);
     expect(slotWarnings(summary({ choiceCount: 0, filledChoices: 0 }), { ...q, type: '주관식', choices: [] })).toEqual([]);
-    expect(codes(slotWarnings(summary(), { ...q, choices: ['가', '나', '다', '라'] }))).toEqual([['choice_count_lost', 'block']]);
+    expect(codes(slotWarnings(summary(), { ...q, choices: ['가', '나', '다', '라'] }))).toEqual([['choice_count_lost', 'warn']]);
     expect(codes(slotWarnings(summary({ choiceCount: 4 }), { ...q, choices: ['가', '나', '다', '라'] }))).toEqual([]);
-    expect(codes(slotWarnings(summary({ choiceCut: true }), q))).toEqual([['choice_cut', 'block']]);
+    expect(codes(slotWarnings(summary({ choiceCut: true }), q))).toEqual([['choice_cut', 'warn']]);
   });
 
-  it('파서가 원문 항목을 버린 묶음마다 하나씩 막는다', () => {
+  it('파서가 원문 항목을 버린 묶음마다 하나씩 알린다', () => {
     expect(droppedWarnings([gate([ocr('Q1')], 1)])).toEqual([]);
     const got = droppedWarnings([gate([ocr('Q1')], 3), gate([], 0)]);
-    expect(codes(got)).toEqual([['item_dropped', 'block']]);
+    expect(codes(got)).toEqual([['item_dropped', 'warn']]);
     expect(got[0].message).toContain('2개');
   });
 
@@ -64,6 +64,6 @@ describe('completeness', () => {
     const clean = { ...gate([ocr('Q1', { figure_need: [1] })]), evidence: { ...evidence({ problems: [slot()] }), rawItems: 1 } };
     expect(completenessWarnings([clean], [ids([['Q1', QID]])], draft)).toEqual([]);
     const bad = { ...gate([ocr('Q1')], 2), evidence: { ...evidence({ problems: [slot(), slot({ slot: '서술형 1', label: '서술형 1번' })] }), rawItems: 2 } };
-    expect(codes(completenessWarnings([bad], [ids([['Q1', QID]])], draft))).toEqual([['problem_lost', 'block'], ['item_dropped', 'block']]);
+    expect(codes(completenessWarnings([bad], [ids([['Q1', QID]])], draft))).toEqual([['problem_lost', 'warn'], ['item_dropped', 'warn']]);
   });
 });

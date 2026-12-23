@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { UNREAD_HTML } from '@/lib/auto-ingest/unread';
 
 vi.mock('@/lib/require-session', async () => (await import('@/lib/auto-ingest/route-test-kit')).sessionModule);
 vi.mock('@/lib/supabase-admin', async () => (await import('@/lib/auto-ingest/route-test-kit')).adminModule);
@@ -91,6 +92,27 @@ describe('PATCH /api/auto-ingest/[jobId]', () => {
       { op: 'work', passageId: P, index: 1, title: '동백꽃', author: '김유정' },
     ] });
     expect(both.status).toBe(200);
+  });
+
+  it('번호가 겹치는 저장은 422 duplicate_number(부르지 않는다)', async () => {
+    const draft = sampleDraft();
+    const other = { ...draft.problems[0], id: '00000000-0000-4000-8000-000000000009', number: draft.problems[0].number + 1 };
+    kit.row = reviewRow({ draft: { ...draft, problems: [...draft.problems, other] } });
+    const res = await patch({ rev: 2, edits: [{ op: 'number', problemId: Q, number: other.number }] });
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ code: 'duplicate_number' });
+    expect(kit.rpc).not.toHaveBeenCalled();
+  });
+
+  it('못 읽은 본문을 고치면 막힘이 풀린 초안을 저장한다', async () => {
+    const draft = sampleDraft();
+    const warning = { code: 'body_unread', level: 'block' as const, message: 'm', target: { kind: 'problem' as const, id: Q, label: '1번' } };
+    kit.row = reviewRow({ draft: { ...draft, problems: [{ ...draft.problems[0], html: UNREAD_HTML }], warnings: [warning] } });
+    kit.rpc.mockResolvedValue({ data: { ok: true, rev: 3 }, error: null });
+    const res = await patch({ rev: 2, edits: [{ op: 'html', id: Q, html: '<p>새 물음</p>' }] });
+    expect(res.status).toBe(200);
+    const [, args] = kit.rpc.mock.calls[0] as [string, { p_draft: { warnings: unknown[] } }];
+    expect(args.p_draft.warnings).toEqual([]);
   });
 
   it('띄어쓰기만 다른 작품명도 미리 거르고, SQL 이 은행 규칙(동의어 등)으로 거절해도 422 duplicate_work', async () => {

@@ -595,7 +595,8 @@ src/
   - 계약·모양: `types.ts`·`draft-schema.ts`·`json-guards.ts`·`job-row.ts`·`rpc.ts`·`jobs.ts`
   - 크론·파이프라인: `cron.ts`·`cron-deps.ts`·`runs.ts`·`usage.ts`·`pipeline*.ts`·`transcribe.ts`·`proof.ts`·`answers.ts`·`assemble.ts`·`checks.ts`·`draft*.ts`·`photos.ts`·`image-fit.ts`·`photo-marks.ts`·`figures.ts`
   - 확인 라우트(서버): `route-access.ts`(세션 + 주인·원장 판정, 오류 JSON) · `job-photos.ts`(쪽 사진 한 장씩 · 그림 쿼리) · `bank-assets.ts`(은행 버킷 올리기·되돌리기) · `confirm.ts`(올리기 → 확정 → 결과 모름 다시 읽기)
-  - 확인 화면(브라우저에서도 가져오는 순수 파일): `draft-edits.ts`(고친 것 적용 — 라우트와 같은 함수) · `review-view.ts`(코드 → 상태·화면 글, 목록·작업 모양) · `review-edits.ts`(고친 것 묶기·넣기 잠금 까닭) · `review-render.ts`(초안 → 그리개 모양·그림 열쇠) · `review-client.ts`(authFetch 래퍼 — index 에서 내보내지 않는다)
+  - 읽기 견주기(0.9.119): `loose-text.ts`(표기 차이를 걷은 글) · `loose-diff.ts`(다른 토막) · `reading-diffs.ts`(두 읽기를 함께 보이는 경고) · `unread.ts`(못 읽은 자리표·막는 경고) · `problem-numbers.ts` · `photo-labels.ts` · `quiet-notes.ts`(겹치는 메모 줄이기)
+  - 확인 화면(브라우저에서도 가져오는 순수 파일): `body-text.ts`·`content-edits.ts`(본문·선지·번호·지문·빼기) · `draft-edits.ts`(고친 것 적용 — 라우트와 같은 함수) · `review-view.ts`(코드 → 상태·화면 글, 목록·작업 모양) · `review-edits.ts`(고친 것 묶기·넣기 잠금 까닭) · `review-render.ts`(초안 → 그리개 모양·그림 열쇠) · `review-client.ts`(authFetch 래퍼 — index 에서 내보내지 않는다)
   - 라우트: `src/app/api/auto-ingest/{mine, [jobId], [jobId]/pages/[n], [jobId]/figure, [jobId]/confirm, [jobId]/discard}/route.ts`, `src/app/api/cron/auto-ingest/route.ts`
   - 화면: `src/app/(main)/problems/auto-ingest/{page.tsx, [jobId]/page.tsx}`, `src/components/auto-ingest/`, 훅 `useAutoIngestList`·`useAutoIngestReview`·`useAuthedImages`(Bearer 사진 → blob, 동시 3)·`useCommitField`
   - `/problems/sources` 띠(`AutoIngestPendingBanner`) · 사이드바는 '기출 시험지' 의 `extraPrefixes`

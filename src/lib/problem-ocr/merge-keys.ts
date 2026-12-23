@@ -30,6 +30,47 @@ export function normalizeLabel(label: string | null | undefined): string {
     .trim();
 }
 
+/** 꺾쇠로 감싼 번호 범위 + 뒤에 붙은 글 */
+const RANGE_TAIL_RE = /^\s*[\[［【〔]?([^\[\]］】〕]*\d[^\]］】〕]*)[\]］】〕]\s*(\S[\s\S]*)$/u;
+/** 대괄호를 빠뜨리거나 다른 괄호로 읽은 것('1~2 단, …'·'〈1~2〉 단, …') */
+const BARE_TAIL_RE = /^\s*[〈<《(（]?\s*(\d{1,3}\s*번?\s*[~∼〜～\u2012-\u2015\u2212-]\s*\d{1,3}(?:\s*번)?)\s*[〉>》)）]?\s*([^\d\])］】〕〉>》）][\s\S]*[가-힣][\s\S]*)$/u;
+/** 다른 괄호로 묶은 번호 하나('〈1〉 단, …') */
+const ANGLE_ONE_RE = /^\s*[〈<《(（]\s*(\d{1,3})\s*[〉>》)）]\s*(\S[\s\S]*)$/u;
+/** 번호를 뒤에 적은 머리글('※ 다음 글을 읽고 물음에 답하시오.(6~8)' — 시험 운전 대광중) */
+const RANGE_LAST_RE = /^\s*([^\d][\s\S]*[가-힣][\s\S]*?)\s*[\[［(（〈<]\s*(\d{1,3}\s*번?\s*[~∼〜～\u2012-\u2015\u2212-]\s*\d{1,3}(?:\s*번)?)\s*[\]］)）〉>]\s*$/u;
+/** 한글이 이만큼 들면 번호가 아니라 글이다 — 붙임표를 맞추지 않는다 */
+const WORDS_RE = /(?:[가-힣][^가-힣]*){3}/u;
+
+/** 번호 앞의 글머리표('※ 1~2번: …'·'[※ 1~2]') — 번호가 뒤따를 때만 */
+const LEAD_BULLET_RE = /^\s*([\[［【〔〈<《(（]?)\s*[※*◎●○■□▶▷◆◇★☆]+\s*(?=[\[［【〔〈<《(（]?\s*(?:[가-힣]{1,5}형\s*|객관식\s*|주관식\s*)?제?\d)/u;
+
+/** 말로 적은 범위('1번부터 2번까지') */
+const WORD_RANGE_RE = /^(\s*[\[［【〔〈<《(（]?\s*(?:[가-힣·]{1,6}형\s*)?)(\d{1,3})\s*번?\s*(?:부터|에서)\s*(?:[가-힣·]{1,6}형\s*)?(\d{1,3})\s*번?(?:\s*까지)?/u;
+/** 안내 문장 뒤 괄호 속의 말로 적은 범위('… 답하시오. (1번부터 2번까지)') */
+const WORD_RANGE_LAST_RE = /([\[［(（〈<]\s*)(\d{1,3})\s*번?\s*(?:부터|에서)\s*(\d{1,3})\s*번?(?:\s*까지)?(\s*[\]］)）〉>]\s*)$/u;
+
+/** 번호 범위의 '번'('1~2번'·'1번~2번') — 떼지 않으면 범위로 읽히지 않아 지문에 안 붙은 문항을 못 알린다 */
+const rangeLabel = (raw: string | null | undefined): string => {
+  const label = normalizeLabel(raw);
+  return /^\d{1,3}번?~\d{1,3}번?(?:문항|문제)?$/.test(label) ? label.replace(/[^\d~]/g, '') : label;
+};
+
+/**
+ * 사진 전사의 머리글 — 번호 범위만 표기를 맞추고 뒤의 글(풀이 조건)은 그대로 둔다. 전체에 normalizeLabel 을 쓰면 조건 속
+ * 선어말 어미 '-았-' 이 '~았~' 이 됐다. 중복 판정 키는 passageKeyBase 가 따로 맞춘다.
+ * @param label - 모델이 읽은 머리글
+ * @returns 다듬은 표기
+ */
+export function tidyPhotoLabel(label: string | null | undefined): string {
+  const src = (label ?? '').replace(LEAD_BULLET_RE, '$1').replace(WORD_RANGE_RE, '$1$2~$3').replace(WORD_RANGE_LAST_RE, '$1$2~$3$4');
+  const m = RANGE_TAIL_RE.exec(src) ?? BARE_TAIL_RE.exec(src) ?? ANGLE_ONE_RE.exec(src);
+  const oneLine = (s: string) => s.replace(/\s+/g, ' ').replace(/^\s*[:：.]\s*/, '').trim();
+  if (m) return `[${rangeLabel(m[1])}] ${oneLine(m[2])}`;
+  const last = RANGE_LAST_RE.exec(src);
+  if (last) return `[${rangeLabel(last[2])}] ${oneLine(last[1])}`;
+  return WORDS_RE.test(src) ? oneLine(src) : rangeLabel(src);
+}
+
 /** 태그를 걷어낸 본문 — 길이 비교와 중복 판정에 쓴다 */
 export function textOf(html: string): string {
   // ⚠️ **견주기 전에만** NFC 로 접는다(코덱스 리뷰 3R). 저장 형태는 첫가끝이지만, 이미 저장된
@@ -37,6 +78,12 @@ export function textOf(html: string): string {
   //    중복으로 남는다. 저장값은 건드리지 않는다(여기 결과는 비교에만 쓴다)
   return html.normalize('NFC').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 }
+/** 라벨·번호가 없는 항목을 가리킬 앞글 — 사진 자동 적재는 느슨하게 견준 것을 준다(auto-ingest/loose-heads.ts) */
+export type HeadOf = (item: OcrItem) => string;
+
+/** 기본 앞글 — 본문(문항은 발문) 앞 40자 그대로 */
+const headOfItem: HeadOf = (item) => textOf(item.kind === 'passage' ? item.html : item.stem_html).slice(0, 40);
+
 /**
  * 중복 판정 키. 라벨이 없으면 본문 앞부분으로 대신한다.
  *
@@ -45,12 +92,12 @@ export function textOf(html: string): string {
  *    붙는다. 쪽 경계에서 잘릴 수 있는 지문은 그 쪽의 **마지막 하나뿐**이므로
  *    (쪽 하나에 이어지는 조각이 둘일 수 없다) 쪽 번호만으로 충분하다.
  */
-export function passageKeyBase(item: OcrItem): string {
+export function passageKeyBase(item: OcrItem, headOf: HeadOf = headOfItem): string {
   if (item.continued) return `${item.page}|C`;
   const label = normalizeLabel(item.label);
   return label
     ? `${item.page}|L|${label}`
-    : `${item.page}|H|${textOf(item.html).slice(0, 40)}`;
+    : `${item.page}|H|${headOf(item)}`;
 }
 
 /**
@@ -62,10 +109,11 @@ export function passageKeyBase(item: OcrItem): string {
  * 묶음을 넘나드는 병합도 그대로 동작한다.
  * @param item - 검증된 항목
  * @param seenInBatch - 이 묶음에서 기본 키가 몇 번 나왔는지 (호출하며 증가시킨다)
+ * @param headOf - 라벨 없는 지문의 앞글(기본은 본문 앞 40자)
  * @returns 순번이 붙은 키
  */
-export function passageKeyIn(item: OcrItem, seenInBatch: Map<string, number>): string {
-  const base = passageKeyBase(item);
+export function passageKeyIn(item: OcrItem, seenInBatch: Map<string, number>, headOf?: HeadOf): string {
+  const base = passageKeyBase(item, headOf);
   const nth = seenInBatch.get(base) ?? 0;
   seenInBatch.set(base, nth + 1);
   return `${base}#${nth}`;
@@ -78,14 +126,14 @@ export function passageKeyIn(item: OcrItem, seenInBatch: Map<string, number>): s
  *    문제집·프린트처럼 **한 쪽 안에서 번호가 다시 시작하는** 자료에서 서로 다른 문항이
  *    같은 키를 받아 하나가 통째로 사라진다(코덱스 리뷰 14R).
  */
-export function problemKeyBase(item: OcrItem): string {
+export function problemKeyBase(item: OcrItem, headOf: HeadOf = headOfItem): string {
   // ⚠️ 번호 키에는 구역(서술형인가)을 싣는다(2026-12-23 자동 적재 코덱스 2R) — 서술형 번호를 따로 세는 시험에서 겹쳐 읽은 쪽의
   //    객관식 1번과 서술형 1번이 같은 키를 받아 하나로 합쳐졌다. 묶음마다 구역을 달리 읽은 경우는 자동 적재가 막는 경고로 잡는다
   //    (auto-ingest/section-overlap.ts)
   //    구역은 유형과 따로 든 essay_section 도 본다(코덱스 12R — 서답형 구역의 단답형 1번이 객관식 1번과 합쳐졌다)
   return item.number !== null
     ? `${item.page}|N|${item.question_type === '서술형' || item.essay_section === true ? 'E' : 'M'}|${item.number}`
-    : `${item.page}|S|${textOf(item.stem_html).slice(0, 40)}`;
+    : `${item.page}|S|${headOf(item)}`;
 }
 
 /**
@@ -96,10 +144,11 @@ export function problemKeyBase(item: OcrItem): string {
  * 순번을 붙이면 그 둘이 갈린다: 같은 자리끼리만 합쳐진다.
  * @param item - 검증된 항목
  * @param seenInBatch - 이 묶음에서 기본 키가 몇 번 나왔는지 (호출하며 증가시킨다)
+ * @param headOf - 번호 없는 문항의 앞글(기본은 발문 앞 40자)
  * @returns 순번이 붙은 키
  */
-export function problemKeyIn(item: OcrItem, seenInBatch: Map<string, number>): string {
-  const base = problemKeyBase(item);
+export function problemKeyIn(item: OcrItem, seenInBatch: Map<string, number>, headOf?: HeadOf): string {
+  const base = problemKeyBase(item, headOf);
   const nth = seenInBatch.get(base) ?? 0;
   seenInBatch.set(base, nth + 1);
   return `${base}#${nth}`;

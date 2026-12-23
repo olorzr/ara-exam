@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeLabel, passageKeyIn, problemKeyIn, textOf } from './merge-keys';
+import { normalizeLabel, passageKeyIn, problemKeyIn, textOf, tidyPhotoLabel } from './merge-keys';
 import type { OcrItem } from './schema';
 
 function item(over: Partial<OcrItem> = {}): OcrItem {
@@ -110,5 +110,23 @@ describe('problemKeyIn — 구역', () => {
     const s = problemKeyIn(item({ kind: 'problem', page: 3, number: 1, question_type: '주관식', essay_section: true }), new Map());
     expect(s).not.toBe(m);
     expect(s).toBe(e);
+  });
+});
+
+describe('tidyPhotoLabel', () => {
+  it('번호 범위만 맞추고 풀이 조건의 표기는 그대로 둔다', () => {
+    expect(tidyPhotoLabel("[ 1 - 2 ] 다음 글을 읽고 답하시오. 단,  어미 '-았-'은 제외한다.")).toBe("[1~2] 다음 글을 읽고 답하시오. 단, 어미 '-았-'은 제외한다.");
+    expect(tidyPhotoLabel("1 ~ 2 단, '-았-'은 제외.")).toBe("[1~2] 단, '-았-'은 제외.");
+    expect(tidyPhotoLabel("〈1~2〉 단, '-았-'은 제외.")).toBe("[1~2] 단, '-았-'은 제외.");
+    expect(tidyPhotoLabel("〈1〉 단, '-았-'은 제외.")).toBe("[1] 단, '-았-'은 제외.");
+    expect(tidyPhotoLabel("단, '-았-'은 제외.")).toBe("단, '-았-'은 제외.");
+    expect(tidyPhotoLabel('〈1~2〉')).toBe('1~2');
+    expect(tidyPhotoLabel('※ 다음 글을 읽고 물음에 답하시오.(6~8)')).toBe('[6~8] ※ 다음 글을 읽고 물음에 답하시오.');
+    for (const raw of ['[1~2번] 다음 글을 읽고', '[1번 ~ 2번] 다음 글을 읽고', '1~2번 다음 글을 읽고', '다음 글을 읽고 (1~2번)']) expect(tidyPhotoLabel(raw)).toBe('[1~2] 다음 글을 읽고');
+    for (const raw of ['※ 1~2번: 다음 글을 읽고', '※ [1~2] 다음 글을 읽고', '[※ 1~2] 다음 글을 읽고', '[1번부터 2번까지] 다음 글을 읽고', '다음 글을 읽고 (1번부터 2번까지)', '[1~2번 문항] 다음 글을 읽고', '※ 1번에서 2번까지 다음 글을 읽고']) expect(tidyPhotoLabel(raw)).toBe('[1~2] 다음 글을 읽고');
+    expect(tidyPhotoLabel('※ 1~2')).toBe('1~2');
+    expect(tidyPhotoLabel('[1~2번]')).toBe('1~2');
+    expect(tidyPhotoLabel('9-11]다음 글을 읽고')).toBe('[9~11] 다음 글을 읽고');
+    expect([tidyPhotoLabel('[1 ∼ 3]'), tidyPhotoLabel('1-3'), tidyPhotoLabel(null)]).toEqual(['1~3', '1~3', '']);
   });
 });

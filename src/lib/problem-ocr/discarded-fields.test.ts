@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { discardedFields } from './discarded-fields';
 
 describe('discardedFields — 코덱스 25R', () => {
+  it('이름표 칸에 문장이 들었으면 따로 표시한다', () => {
+    expect(discardedFields({ label: '단, 갑은 제외한다.' }, 'problem')).toEqual(['label', 'label_text']);
+    expect(discardedFields({ label: '갑만 포함' }, 'problem')).toEqual(['label', 'label_text']);
+    for (const label of ['서·논술형 2', '선택형 5번', '서답형1', '[서술형 2]', '3.', '논술형 1번']) expect(discardedFields({ label }, 'problem')).toEqual(['label']);
+  });
+
   it('문항이 버리는 칸(지문 본문·머리글·이어짐)에 값이 있으면 그 이름', () => {
     expect(discardedFields({ html: '<p>단, 갑은 제외한다.</p>', label: '[1~3]', continued: true, continues: true }, 'problem'))
       .toEqual(['html', 'label', 'continued', 'continues']);
