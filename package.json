@@ -1,6 +1,6 @@
 {
   "name": "ara-exam",
-  "version": "0.9.117",
+  "version": "0.9.118",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -56,5 +56,10 @@
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^4.0.18"
+  },
+  "overrides": {
+    "isomorphic-dompurify": {
+      "jsdom": "26.1.0"
+    }
   }
 }
