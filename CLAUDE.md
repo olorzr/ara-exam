@@ -304,6 +304,10 @@ node /Users/ara/Projects/Ara-system/scripts/post-update.js "<HTML>"
 - [2026-11-07] **배포 뒤 '안 고쳐졌다' 는 제보는 먼저 그 탭의 코드를 의심할 것.** 문제 은행·문제지 조합은 머무는 동안 Next 서버를 안 불러 옛 코드가 그대로 돈다. 0.9.73 전에 연 탭은 감시 코드도 없으니 한 번은 손으로 새로 고쳐야 한다
 
 ## Architecture Decisions
+- [2026-12-26] **2015 개정 교과서 네 권(미래엔·비상(김진수)·천재(노미숙)·천재(박영목), 전부 중3 1학기)의 단어·개념지·단원 구분·단어시험지를 지웠다 — 문제는 전부 남겼다**([sql/146](sql/146_remove_2015_curriculum.sql)). 원장님: "2015 개정 관련은 다 삭제, 문제들은 냅둬, 단어라던가 나누는 거". 되돌리지 말아야 할 판단들:
+  - 대원국제중 기출 22건은 교과서 칸·단원 칸(문항 169·지문 42)만 비웠다 — 다른 2015 기출과 같이 **비어 있는 것이 맞다**. 다시 채우거나 `(2015개정)` 교과서를 다시 만들지 말 것
+  - 다른 단원이 섞인 단어시험지 1장(`6f12a3c7…`)은 남겼다. 관리자센터 `curriculum_textbooks` 의 2015 행은 지우지 않는다(내신 분석 4건이 참조) — 야간 동기화가 숨긴다
+  - 지우기 전 내용은 원장님 맥 `~/Backups/ara-exam/curriculum-2015-removal-2026-12-26/`(JSON). 아래 옛 항목의 '비상(김진수)(2015개정) … 남은 빈칸' 이야기는 이제 할 일이 아니다
 - [2026-12-23 · 0.9.119] **사진 전사 초안은 의심스러워도 잠그지 않는다 — 확인할 곳으로 알리고, 본문·선지까지 확인 화면에서 고쳐 넣는다**([reading-diffs.ts](src/lib/auto-ingest/reading-diffs.ts), [loose-text.ts](src/lib/auto-ingest/loose-text.ts), [loose-diff.ts](src/lib/auto-ingest/loose-diff.ts), [content-edits.ts](src/lib/auto-ingest/content-edits.ts), [unread.ts](src/lib/auto-ingest/unread.ts), [BodyEditPanel.tsx](src/components/auto-ingest/BodyEditPanel.tsx), [ProblemPlaceFields.tsx](src/components/auto-ingest/ProblemPlaceFields.tsx)). 원장님: "왜 잠그는거임..? 넌 어떻게하는게 맞는거같아?" — 시험 운전 4건이 모두 잠겼다(막는 경고 5~22개). DB 변경 없음. 되돌리지 말아야 할 판단들(⚠️ **아래 0.9.117 항목의 '막는 경고'·'잠근다' 기록보다 이것이 이긴다**):
   - ⚠️⚠️ **리뷰 지적에 잠금으로 답하지 말 것.** 선생님이 시험지 사진을 옆에 두고 확인하는 단계가 이미 있다. 의심스러운 자리는 `warn`('확인해 주세요')이고, 두 묶음이 다르게 읽었으면 **두 글을 함께** 보인다(`reading_conflict`). 막는 것(`block`)은 **넣을 글이 없는 것** 넷뿐이다 — `body_unread`·`body_too_long`·`choice_unread`·`choices_unread`. 그 밖에 넣기가 안 되는 것은 은행에 같은 시험이 있음('건너뜀')·사진이 다른 시험('보류')이다
   - **막힘은 그 자리를 고치면 풀린다** — `applyDraftEdits` 끝의 `tidyWarnings`(못 읽은 자리표가 사라졌으면 그 막힘을 뺀다 `dropResolvedUnread` · 뺀 문항의 경고를 뺀다 · 번호가 바뀌면 이름표를 맞춘다). 라우트가 같은 함수를 지금 초안에 적용해 `draft.warnings` 를 저장하므로 SQL(`sql/145` 의 block 검사)은 그대로다
