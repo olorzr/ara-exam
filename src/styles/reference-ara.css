@@ -4,7 +4,7 @@
  * 자리 · 크기 · 행간은 reference-sheet.css 그대로 두고 **색과 제목 모양만** 바꾼다 — 구절 풀이는 글자를 재서 자리를 잡으므로
  * 여기서 본문 글자 크기나 행간을 바꾸면 잰 자리가 틀어진다. 편집기에는 걸지 않는다(쓰는 동안은 공통 모양이다).
  * ⚠️ 접두를 줄이지 말 것 — 공통 규칙의 `:is(…, .pb-editor.pb-editor--reference .ProseMirror)` 특이성(0,3,0)을 이겨야 한다.
- * 색은 화면에만 건다. 인쇄는 공통 규칙의 회색 한 벌이 그대로 맡는다.
+ * 색은 화면에만 건다. 인쇄는 공통 규칙의 회색 한 벌이 그대로 맡는다(맨 아래 세모 모양만 인쇄에도 걸린다).
  */
 
 /* 이름칸은 낱말 가운데서 꺾지 않는다 — 좁은 칸의 '화자' 가 '화 / 자' 두 줄로 갈라졌다. 인쇄도 같다 */
@@ -42,4 +42,41 @@
     --ref-box-line: #ecd3df;
     color: #8a1f57;
   }
+}
+
+/*
+ * △ 는 낱말 앞에 작은 기호를 다는 대신 책처럼 낱말을 통째로 감싼다 — 원장 "목마름에 세모인거임? 그럼 목마름에 세모를 해줘".
+ * - 양옆 빈칸을 `fr` 로 두어 세모 폭이 낱말 길이를 따라 늘고, 칸이 좁으면 낱말이 그 안에서 꺾인다.
+ * - **글자만 든 세모**에만 건다. 밑줄 · 구절 풀이 안에 들거나 속에 다른 표시가 있으면 공통 규칙의 △ 기호가 남는다 —
+ *   한 덩이로 만들면 바깥 밑줄이 끊기고, 줄 위 풀이는 글자 높이만 재므로 꼭짓점과 겹친다.
+ * 화면 · 인쇄가 같은 모양이다.
+ */
+.pb-sheet.ref-sheet.ref-sheet--ara span[data-shape='triangle']:not(:has(*), [data-note], [data-note] *, u *, a *) {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 5fr 11fr 5fr;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding-top: 1.2em;
+  margin-top: 0.35em;
+  line-height: 1.35;
+  text-indent: 0;
+  text-align: center;
+  text-decoration: none;
+}
+/* 왼쪽 빈칸 — 폭 없는 글자를 넣어야 줄의 기준선이 낱말과 맞는다 */
+.pb-sheet.ref-sheet.ref-sheet--ara span[data-shape='triangle']:not(:has(*), [data-note], [data-note] *, u *, a *)::after {
+  content: '\200b';
+  order: -1;
+}
+.pb-sheet.ref-sheet.ref-sheet--ara span[data-shape='triangle']:not(:has(*), [data-note], [data-note] *, u *, a *)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  background: var(--ref-note-line, currentColor);
+  /* 선을 배경으로 그리므로, 없으면 '배경 그래픽' 을 끈 인쇄에서 세모가 사라진다 */
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+  clip-path: polygon(evenodd, 50% 0, 100% 100%, 0 100%, 50% 0, 50% 2.4px, 2.6px calc(100% - 1.2px), calc(100% - 2.6px) calc(100% - 1.2px), 50% 2.4px);
 }
