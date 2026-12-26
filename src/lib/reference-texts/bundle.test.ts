@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isReferenceBundle, referenceAttachSlot, referenceDeletePrompt } from './bundle';
+import { isAraTextbook, isReferenceBundle, referenceAttachSlot, referenceDeletePrompt } from './bundle';
 
 const BUNDLE_KEY = '평가문제집|동아|중2-1학기|묶음|단원|1. 생각을 키우는 소통 > (1) 효과적으로 듣고 말하기';
 
@@ -38,5 +38,13 @@ describe('referenceAttachSlot', () => {
   it('모르는 열쇠는 맨 위다 — 오른쪽 칸은 도구가 지은 여백 글만', () => {
     expect(referenceAttachSlot({ source_key: null })).toBe('top');
     expect(referenceAttachSlot({ source_key: '평가문제집|동아|동아-1-1|개념|10' })).toBe('top');
+  });
+});
+
+describe('isAraTextbook', () => {
+  it('자체교재에서 내보낸 열쇠만 우리 교재다', () => {
+    expect(isAraTextbook({ source_key: '아라교재|천재(정호웅)|중2-1-정호웅-아라교재-1-1|개념|90' })).toBe(true);
+    expect(isAraTextbook({ source_key: BUNDLE_KEY })).toBe(false);
+    expect(isAraTextbook({ source_key: null })).toBe(false);
   });
 });

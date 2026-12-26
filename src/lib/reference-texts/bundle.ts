@@ -6,6 +6,12 @@ import type { ReferenceTextListItem } from '@/types/reference-text';
  */
 const BUNDLE_KEY_MARK = '|묶음|';
 
+/**
+ * 우리 교재(자체교재)에서 내보낸 글의 적재 열쇠 머리 (`아라교재|<교과서>|<slug>|개념|…`).
+ * ⚠️ 내보내기 도구 `자체교재/tools/naesin-export-refs.cjs` 가 짓는 열쇠와 같아야 한다.
+ */
+const ARA_TEXTBOOK_KEY_PREFIX = '아라교재|';
+
 /** 붙은 글의 자리 — 작품 맨 위(제재 정리) / 단원 총괄 오른쪽 칸(여백 글) */
 export type ReferenceAttachSlot = 'top' | 'wing';
 
@@ -28,6 +34,15 @@ export function referenceAttachSlot(row: Pick<ReferenceTextListItem, 'source_key
  */
 export function isReferenceBundle(row: Pick<ReferenceTextListItem, 'source_key'>): boolean {
   return row.source_key?.includes(BUNDLE_KEY_MARK) ?? false;
+}
+
+/**
+ * 우리 교재 글인가 — 보기 화면이 자체교재 색을 입힌다(styles/reference-ara.css).
+ * @param row - 글 한 편
+ * @returns 자체교재에서 내보낸 글이면 true
+ */
+export function isAraTextbook(row: Pick<ReferenceTextListItem, 'source_key'>): boolean {
+  return row.source_key?.startsWith(ARA_TEXTBOOK_KEY_PREFIX) ?? false;
 }
 
 /**

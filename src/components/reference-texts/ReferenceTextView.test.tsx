@@ -49,6 +49,14 @@ describe('ReferenceTextView — 묶음의 부분과 붙은 글', () => {
     expect(within(aside).getByText('여백 본문')).toBeTruthy();
   });
 
+  it('우리 교재 글만 자체교재 색을 입는다', () => {
+    const { unmount } = render(<ReferenceTextView row={{ ...row, source_key: '아라교재|천재(정호웅)|s|개념|90' }} backHref="/reference-texts" />);
+    expect(screen.getByTestId('body').getAttribute('data-class')).toBe('ref-sheet--ara');
+    unmount();
+    render(<ReferenceTextView row={row} backHref="/reference-texts" />);
+    expect(screen.getByTestId('body').getAttribute('data-class')).toBe('');
+  });
+
   it('고치기는 원장에게만 — 붙은 글 자신의 화면으로 간다', () => {
     const { unmount } = render(<ReferenceTextView row={row} attachments={[top, wing]} backHref="/reference-texts" />);
     expect(screen.queryByRole('link', { name: '고치기' })).toBeNull();

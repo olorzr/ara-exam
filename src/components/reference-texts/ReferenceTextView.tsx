@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { Pencil, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { referenceAttachSlot } from '@/lib/reference-texts/bundle';
+import { isAraTextbook, referenceAttachSlot } from '@/lib/reference-texts/bundle';
 import { unitKey, unitLabel } from '@/lib/reference-texts/units';
 import type { ReferenceText } from '@/types/reference-text';
 import ReferenceAttachedBody from './ReferenceAttachedBody';
@@ -50,7 +50,8 @@ export default function ReferenceTextView({
   const tops = attachments.filter((a) => referenceAttachSlot(a) === 'top');
   const wings = attachments.filter((a) => referenceAttachSlot(a) === 'wing');
   const editHref = (a: ReferenceText) => (onEdit ? `${backHref}/${a.id}` : undefined);
-  const body = <ReferenceBodyView body={row.body} format={row.format} kind={row.kind} />;
+  const look = isAraTextbook(row) ? 'ref-sheet--ara' : undefined;
+  const body = <ReferenceBodyView body={row.body} format={row.format} kind={row.kind} className={look} />;
   return (
     <article className="ref-page mx-auto max-w-4xl space-y-4">
       <style data-reference-page>{PRINT_PAGE_STYLE}</style>
