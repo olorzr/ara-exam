@@ -50,11 +50,13 @@ describe('ReferenceTextView — 묶음의 부분과 붙은 글', () => {
   });
 
   it('우리 교재 글만 자체교재 색을 입는다', () => {
-    const { unmount } = render(<ReferenceTextView row={{ ...row, source_key: '아라교재|천재(정호웅)|s|개념|90' }} backHref="/reference-texts" />);
+    const { unmount } = render(<ReferenceTextView row={{ ...row, source_key: '아라교재|천재(정호웅)|중2-1-s|개념|90' }} backHref="/reference-texts" />);
     expect(screen.getByTestId('body').getAttribute('data-class')).toBe('ref-sheet--ara');
+    expect(screen.getByRole('article').style.getPropertyValue('--ara-book')).toBe('#ADDDAA');
     unmount();
     render(<ReferenceTextView row={row} backHref="/reference-texts" />);
     expect(screen.getByTestId('body').getAttribute('data-class')).toBe('');
+    expect(screen.getByRole('article').style.getPropertyValue('--ara-book')).toBe('');
   });
 
   it('고치기는 원장에게만 — 붙은 글 자신의 화면으로 간다', () => {

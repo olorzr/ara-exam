@@ -79,6 +79,6 @@ describe('표식', () => {
   });
 
   it('두르는 표식(□ ○)에는 앞붙임 기호가 없다', () => {
-    expect(Object.keys(SHAPE_GLYPHS).sort()).toEqual(['diamond', 'star', 'triangle']);
+    expect(Object.keys(SHAPE_GLYPHS).sort()).toEqual(['diamond', 'star']);
   });
 });

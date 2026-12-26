@@ -221,29 +221,45 @@
   border: 1px solid currentColor;
   border-radius: 999px;
 }
-:is(.ref-sheet, .pb-editor.pb-editor--reference .ProseMirror) span:is([data-shape='triangle'], [data-shape='diamond'], [data-shape='star']) {
+/*
+ * △ — 낱말을 낮은 세모로 덮어 그린다. 원장 "정삼각형일 필요 없지, 글자를 가려도 되니까, 높이는 낮아도 됨, 다른 데도 다 그렇게".
+ * 배경 선 셋(왼 빗변 · 오른 빗변 · 밑변)이라 줄 높이가 안 바뀌고 바깥 밑줄 · 구절 풀이도 그대로 이어진다. 줄이 갈리면 조각마다 세모다(위 clone).
+ */
+:is(.ref-sheet, .pb-editor.pb-editor--reference .ProseMirror) span[data-shape='triangle'] {
+  --tri: var(--ref-note-line, #22b8cf);
+  padding: 0.12em 0.35em 0.06em;
+  background:
+    linear-gradient(to bottom right, transparent calc(50% - 0.7px), var(--tri) calc(50% - 0.6px), var(--tri) calc(50% + 0.6px), transparent calc(50% + 0.7px)) 0 0 / 50% 100% no-repeat,
+    linear-gradient(to bottom left, transparent calc(50% - 0.7px), var(--tri) calc(50% - 0.6px), var(--tri) calc(50% + 0.6px), transparent calc(50% + 0.7px)) 100% 0 / 50% 100% no-repeat,
+    linear-gradient(var(--tri), var(--tri)) 0 100% / 100% 1.2px no-repeat;
+  /* 선이 배경이라, 없으면 '배경 그래픽' 을 끈 인쇄에서 세모가 사라진다 */
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+/* 세모 안 형광펜은 바탕이 빗변을 덮는다 — 곱하기로 겹쳐 선과 형광을 함께 보인다 */
+:is(.ref-sheet, .pb-editor.pb-editor--reference .ProseMirror) span[data-shape='triangle'] mark { mix-blend-mode: multiply; }
+:is(.ref-sheet, .pb-editor.pb-editor--reference .ProseMirror) span:is([data-shape='diamond'], [data-shape='star']) {
   text-decoration: underline dotted;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
-:is(.ref-sheet, .pb-editor.pb-editor--reference .ProseMirror) span:is([data-shape='triangle'], [data-shape='diamond'], [data-shape='star'])::before {
+:is(.ref-sheet, .pb-editor.pb-editor--reference .ProseMirror) span:is([data-shape='diamond'], [data-shape='star'])::before {
   display: inline-block;
   margin-right: 1px;
   font-size: 0.75em;
   vertical-align: 0.15em;
   text-decoration: none;
 }
-:is(.ref-sheet, .pb-editor.pb-editor--reference .ProseMirror) span[data-shape='triangle']::before { content: '△'; }
 :is(.ref-sheet, .pb-editor.pb-editor--reference .ProseMirror) span[data-shape='diamond']::before { content: '◇'; }
 :is(.ref-sheet, .pb-editor.pb-editor--reference .ProseMirror) span[data-shape='star']::before { content: '☆'; }
 
 /*
- * 네모 · 표식의 선도 밑줄과 같은 색 — 원장 "네모도 밑줄이랑 같은 색으루, 통일되게". 기호(△ ◇ ☆)는 글자색 그대로다.
+ * 네모 · 표식의 선도 밑줄과 같은 색 — 원장 "네모도 밑줄이랑 같은 색으루, 통일되게". 기호(◇ ☆)는 글자색 그대로다.
  * 네모(`code`)는 기출과 한 규칙(problem-paper.css)이라 보기 화면에서만 덮는다. 위 표식 규칙과 특이성이 같아 뒤에 둔다
  */
 .pb-sheet.ref-sheet code { border-color: var(--ref-note-line); }
 :is(.ref-sheet, .pb-editor.pb-editor--reference .ProseMirror) span:is([data-shape='box'], [data-shape='circle']) { border-color: var(--ref-note-line, #22b8cf); }
-:is(.ref-sheet, .pb-editor.pb-editor--reference .ProseMirror) span:is([data-shape='triangle'], [data-shape='diamond'], [data-shape='star']) { text-decoration-color: var(--ref-note-line, #22b8cf); }
+:is(.ref-sheet, .pb-editor.pb-editor--reference .ProseMirror) span:is([data-shape='diamond'], [data-shape='star']) { text-decoration-color: var(--ref-note-line, #22b8cf); }
 
 /* ── 인쇄 — 회색 한 벌. 표식은 currentColor 라 규칙이 없고, 밑줄 · ✦ · 어휘 목록은 위 변수를 덮어 함께 회색이 된다 ─── */
 @media print {

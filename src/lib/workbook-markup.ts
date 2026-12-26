@@ -16,7 +16,7 @@ import { VERSE_LAYOUT } from './sanitize-problem';
  * | 화살표 도식 | `<ul data-flow="down">` / `"right"` |
  * | 구절 풀이 | `<span data-note="시각적 심상">푸른 파도가</span>` — 구절 바로 밑(`data-note-pos="over"` 면 위)에 작은 글씨, 밑줄은 따로 `<u>` |
  * | 어휘 풀이(낱말) | `<span data-note="닭의 수컷" data-note-kind="vocab">수탉</span>` — 낱말 오른쪽 위 ✦, 뜻은 글 끝 어휘 목록(`vocab-list.ts`) |
- * | 표식 | `<span data-shape="box">바다</span>` — □ ○ 는 낱말을 두르고, △ ◇ ☆ 는 낱말 앞 작은 기호(범례는 여백 해설 칸에 글로) |
+ * | 표식 | `<span data-shape="box">바다</span>` — □ ○ 는 낱말을 두르고, △ 는 낮은 세모로 덮고, ◇ ☆ 는 낱말 앞 작은 기호(범례는 여백 해설 칸에 글로) |
  *
  * ⚠️ 문항 정화기(`sanitizeProblemHTML`)는 이 표시를 **하나도** 받지 않는다 — 기출 지문·발문의 규칙은 그대로다.
  * ⚠️ 참고자료 편집기는 `code`(네모) 마크의 `excludes` 를 푼다(`ReferenceCodeMark`) — StarterKit 의 `code` 는 다른 마크를
@@ -174,9 +174,8 @@ export const SHAPE_LABELS: Readonly<Record<ShapeKind, string>> = {
   star: '☆ 별',
 };
 
-/** 낱말 앞에 붙는 기호 — 테두리로 두르는 표식(□ ○)은 없다. 화면 CSS 의 `::before` 와 짝(reference-phrase-marks.test 가 대조) */
+/** 낱말 앞에 붙는 기호 — 낱말을 두르거나 덮는 표식(□ ○ △)은 없다. 화면 CSS 의 `::before` 와 짝(reference-phrase-marks.test 가 대조) */
 export const SHAPE_GLYPHS: Readonly<Partial<Record<ShapeKind, string>>> = {
-  triangle: '△',
   diamond: '◇',
   star: '☆',
 };

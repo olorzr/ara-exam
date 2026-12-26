@@ -1,9 +1,11 @@
 'use client';
 
 import Link from 'next/link';
+import type { CSSProperties } from 'react';
 import { Pencil, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { isAraTextbook, referenceAttachSlot } from '@/lib/reference-texts/bundle';
+import { araTextbookColor } from '@/lib/reference-texts/textbook-colors';
 import { unitKey, unitLabel } from '@/lib/reference-texts/units';
 import type { ReferenceText } from '@/types/reference-text';
 import ReferenceAttachedBody from './ReferenceAttachedBody';
@@ -51,9 +53,11 @@ export default function ReferenceTextView({
   const wings = attachments.filter((a) => referenceAttachSlot(a) === 'wing');
   const editHref = (a: ReferenceText) => (onEdit ? `${backHref}/${a.id}` : undefined);
   const look = isAraTextbook(row) ? 'ref-sheet--ara' : undefined;
+  // 교과서 표지 색 — styles/reference-ara.css 가 `--ara-book` 으로 읽는다
+  const bookColor = araTextbookColor(row);
   const body = <ReferenceBodyView body={row.body} format={row.format} kind={row.kind} className={look} />;
   return (
-    <article className="ref-page mx-auto max-w-4xl space-y-4">
+    <article className="ref-page mx-auto max-w-4xl space-y-4" style={bookColor ? { '--ara-book': bookColor } as CSSProperties : undefined}>
       <style data-reference-page>{PRINT_PAGE_STYLE}</style>
       <div className="flex flex-wrap items-center justify-end gap-2" data-no-print>
         <Link href={backHref}>

@@ -101,7 +101,7 @@ describe('reference-phrase-marks.css', () => {
     const frame = `:is(.ref-sheet, ${EDITOR}) span:is([data-shape='box'], [data-shape='circle'])`;
     expect(ruleOf(frame)).toContain('border-color: var(--ref-note-line');
     expect(rules.indexOf(frame)).toBeGreaterThan(rules.indexOf(`:is(.ref-sheet, ${EDITOR}) span[data-shape='circle'] {`));
-    const dotted = `:is(.ref-sheet, ${EDITOR}) span:is([data-shape='triangle'], [data-shape='diamond'], [data-shape='star']) {`;
+    const dotted = `:is(.ref-sheet, ${EDITOR}) span:is([data-shape='diamond'], [data-shape='star']) {`;
     const last = rules.slice(rules.lastIndexOf(dotted));
     expect(last.slice(0, last.indexOf('}'))).toContain('text-decoration-color: var(--ref-note-line');
   });
@@ -144,6 +144,16 @@ describe('reference-phrase-marks.css', () => {
     for (const [kind, glyph] of Object.entries(SHAPE_GLYPHS)) {
       expect(css).toContain(`span[data-shape='${kind}']::before { content: '${glyph}'; }`);
     }
+  });
+
+  it('세모는 배경 선으로 낱말을 덮는다 — 줄 높이가 그대로고, 배경을 끈 인쇄에도 남는다', () => {
+    const mark = ruleOf(`:is(.ref-sheet, ${EDITOR}) span[data-shape='triangle']`);
+    expect(mark).toContain('linear-gradient(to bottom right');
+    expect(mark).toContain('linear-gradient(to bottom left');
+    expect(mark).toContain('print-color-adjust: exact');
+    expect(mark).not.toMatch(/display|position|line-height/);
+    // 안에 든 형광펜이 빗변을 가리지 않는다
+    expect(ruleOf(`:is(.ref-sheet, ${EDITOR}) span[data-shape='triangle'] mark`)).toContain('mix-blend-mode: multiply');
   });
 
   it('인쇄는 회색 한 벌이다', () => {
