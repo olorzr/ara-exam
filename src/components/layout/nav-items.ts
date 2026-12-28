@@ -1,6 +1,7 @@
 import {
   BookOpen,
   BookText,
+  CalendarCheck,
   ClipboardCheck,
   Flag,
   FileScan,
@@ -18,6 +19,7 @@ import {
   Sparkles,
   type LucideIcon,
 } from 'lucide-react';
+import { DAILY_TEST_BOOKS, dailyTestHref } from '@/lib/daily-test';
 
 /** 사이드바의 개별 메뉴 항목 */
 export interface NavItem {
@@ -102,6 +104,21 @@ export function buildNavSections(isAdmin: boolean): NavSection[] {
       id: 'home',
       items: [{ href: '/dashboard', label: '대시보드', icon: Home }],
     },
+    // 수업에서 바로 뽑는 시험지 — 맨 위 묶음(2026-12-29 원장님)
+    {
+      kind: 'group',
+      id: 'daily',
+      label: '데일리 테스트',
+      labelEn: 'DAILY TEST',
+      icon: CalendarCheck,
+      items: [
+        // 매주 미니 모의고사 — 교육청 고1 학평에서 회차마다 조립하고 선생님 한 분이 확인한다(sql/138, 2026-12-15).
+        // 주소는 문제 은행 아래 그대로다 — 학원 시스템의 아침 브리핑·클리닉 카드가 이 주소로 건다
+        { href: '/problems/mini-mock', label: '미니 모의고사', icon: ClipboardCheck },
+        // 주차별 테스트지가 있는 자체교재 — 목록은 lib/daily-test/catalog.ts
+        ...DAILY_TEST_BOOKS.map((book) => ({ href: dailyTestHref(book), label: book.title, icon: BookText })),
+      ],
+    },
     {
       kind: 'group',
       id: 'concept',
@@ -166,8 +183,6 @@ export function buildNavSections(isAdmin: boolean): NavSection[] {
         },
         // 저장된 문제지 보기(/problems/papers/[id])도 이 항목 아래다
         { href: '/problems/papers', label: '문제지 조합', icon: Layers },
-        // 매주 미니 모의고사 — 교육청 고1 학평에서 회차마다 조립하고 선생님 한 분이 확인한다(sql/138, 2026-12-15)
-        { href: '/problems/mini-mock', label: '미니 모의고사', icon: ClipboardCheck },
         // 문제지를 풀리다 찾은 오류 신고 — 선생님 모두 보고 원장이 처리한다(sql/113, 2026-11-22)
         { href: '/problems/reports', label: '오류 신고', icon: Flag },
         // 지문을 넣으면 AI 가 O,X·단답형을 만든다. 만든 문항은 저장하지 않아 하위 경로가 없다

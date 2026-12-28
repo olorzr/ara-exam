@@ -286,7 +286,7 @@ export default function MiniMockPage() {
   return (
     <div className="space-y-4">
       <div className="border-b-2 border-ink pb-3">
-        <PageTitle eyebrow="PROBLEM BANK">미니 모의고사</PageTitle>
+        <PageTitle eyebrow="DAILY TEST">미니 모의고사</PageTitle>
         <p className="mt-1 text-sm text-gray-500">
           교육청 고1 학력평가에서 매 회차 지문을 뽑아 중1·중2·중3 판을 만들어요. 학원 시스템이 시험 3주 전에 미리 뽑아 두고 확인을
           부탁드려요. 마음에 안 드는 지문은 바꿔 뽑고, [확인 완료]를 누르면 문제지와 정답이 바로 등록돼요.

@@ -906,6 +906,11 @@
 - 만든 날짜: 문제지 머리글의 'N학년도'는 문제지를 만든 날짜(`problem_papers.created_at`)의 연도로 찍힌다. 그래서 확정할 때 이 날짜를 그 학원연도 안으로 맞춘다 — 전해 12월에 확정하면 1월 1일, 해를 넘겨 확정하면 12월 31일로 남고 문제지 목록에도 그 날짜 자리에 선다. 실제로 확정한 때는 `mini_mock_sets.confirmed_at` 이다
 - 관련 파일: sql/138_mini_mock.sql, src/lib/mini-mock/, src/components/mini-mock/, src/app/(main)/problems/mini-mock/page.tsx, src/app/api/mini-mock/
 
+## 데일리 테스트 (daily test)
+- 정의: 수업에서 바로 뽑아 보는 짧은 시험지를 모은 메뉴. 미니 모의고사와, 주차별 테스트지가 있는 자체교재(THE ARA 어휘 01·02)가 들어 있다. 교재 테스트지는 만들어 둔 PDF 를 여는 것이라 문제 은행 문항이 아니다. 성적은 학원 시스템의 중등 주간 테스트 › 어휘 테스트에 회차마다 적는다
+- 코드에서의 사용: `DailyTestBook`(`slug`·`title`·`rev` = 올린 PDF 의 판·`weeks`), `DailyTestWeek`, `DAILY_TEST_BOOKS`, `dailyTestPath`, `DailyTestKind`(test·answer)
+- 관련 파일: src/lib/daily-test/, src/components/daily-test/, src/app/(main)/daily-tests/[book]/page.tsx
+
 ## 자동 적재 작업 (auto-ingest job)
 - 정의: 관리자센터 내신 분석에 올린 시험지 사진 한 벌을 기출 초안으로 만들어 문제은행에 넣기까지의 작업 하나(분석마다 살아 있는 작업은 하나). 상태는 대기 → 진행중 → 확인대기 → 완료 이고, 그 밖에 건너뜀·보류(머리글이 분석과 다름)·실패(세 번 못 읽음)·취소(분석이 지워짐·올린 선생님 퇴직)·만료(확인 30일 지남)·버림(선생님이 버림)으로 끝난다. 화면 이름은 '사진 전사'
 - 코드에서의 사용: 표 `exam.auto_ingest_jobs`, `AutoIngestJob`, `AutoIngestState`, `AutoIngestReason`, `AutoIngestJobView`(화면에 보내는 모양 — 임대 토큰·묶음 결과 없음), `AutoIngestListItem`, `stateLabel`, 스위치 `AUTO_INGEST_ENABLED`, 은행 출처 표시 `ocr_meta.auto_ingest`({job, confirmedBy, answerSources} — 이 열쇠가 있으면 기출 공유가 가져가지 않는다)

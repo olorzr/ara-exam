@@ -69,6 +69,22 @@ describe('학교 프린트 시험지 메뉴', () => {
   });
 });
 
+describe('데일리 테스트 메뉴', () => {
+  it('대시보드 바로 아래 첫 묶음이고, 미니 모의고사와 자체교재 이름이 있다(2026-12-29)', () => {
+    const daily = sections[1];
+    expect(daily.id).toBe('daily');
+    expect(daily.kind === 'group' && daily.label).toBe('데일리 테스트');
+    expect(daily.items.map((i) => i.label)).toEqual(['미니 모의고사', 'THE ARA 어휘 01', 'THE ARA 어휘 02']);
+  });
+
+  it('교재끼리, 문제 은행 메뉴와 서로를 켜지 않는다', () => {
+    const active = (path: string) => sections.flatMap((s) => s.items).filter((i) => isNavItemActive(path, i)).map((i) => i.label);
+    expect(active('/daily-tests/the-ara-vocab-01')).toEqual(['THE ARA 어휘 01']);
+    expect(active('/daily-tests/the-ara-vocab-02')).toEqual(['THE ARA 어휘 02']);
+    expect(active('/problems/mini-mock')).toEqual(['미니 모의고사']);
+  });
+});
+
 describe('문제 은행 메뉴', () => {
   it('형제 경로가 서로를 켜지 않는다 — /problems 를 실제 경로로 두지 않은 이유', () => {
     const archive = findItem(sections, '/problems/archive');
@@ -120,7 +136,7 @@ describe('isNavSectionActive', () => {
 
 describe('buildNavSections', () => {
   it('요청한 메뉴 구조를 순서대로 만든다', () => {
-    expect(sections.map((s) => s.id)).toEqual(['home', 'concept', 'words', 'problems', 'etc']);
+    expect(sections.map((s) => s.id)).toEqual(['home', 'daily', 'concept', 'words', 'problems', 'etc']);
 
     const concept = sections.find((s) => s.id === 'concept')!;
     expect(concept.kind).toBe('group');
@@ -137,7 +153,7 @@ describe('buildNavSections', () => {
     // 그룹 이름은 '문제 은행' — 접힘 상태 저장 키(id)는 'problems' 그대로다
     expect(problems.kind === 'group' && problems.label).toBe('문제 은행');
     expect(problems.items.map((i) => i.label)).toEqual([
-      '문제 아카이브', '기출 시험지', '문제지 조합', '미니 모의고사', '오류 신고', 'O,X·단답형',
+      '문제 아카이브', '기출 시험지', '문제지 조합', '오류 신고', 'O,X·단답형',
     ]);
 
     const etc = sections.find((s) => s.id === 'etc')!;
@@ -150,9 +166,9 @@ describe('buildNavSections', () => {
       expect(all.flatMap((s) => s.items).some((i) => i.href.startsWith('/books'))).toBe(false);
     }
     const admin = buildNavSections(true);
-    expect(admin.map((s) => s.id)).toEqual(['home', 'concept', 'words', 'problems', 'etc', 'admin']);
+    expect(admin.map((s) => s.id)).toEqual(['home', 'daily', 'concept', 'words', 'problems', 'etc', 'admin']);
     const adminProblems = admin.find((s) => s.id === 'problems')!;
-    expect(adminProblems.items.map((i) => i.label)).toEqual(['문제 아카이브', '기출 시험지', '문제지 조합', '미니 모의고사', '오류 신고', 'O,X·단답형']);
+    expect(adminProblems.items.map((i) => i.label)).toEqual(['문제 아카이브', '기출 시험지', '문제지 조합', '오류 신고', 'O,X·단답형']);
   });
 
   it('감사 로그는 관리자에게만, 하단 구간으로 나온다', () => {
