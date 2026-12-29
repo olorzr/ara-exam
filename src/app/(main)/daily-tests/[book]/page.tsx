@@ -7,7 +7,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { findDailyTestBook } from '@/lib/daily-test';
 
 /**
- * 자체교재 한 권의 주차별 테스트지 (`/daily-tests/[book]`, 2026-12-29).
+ * 자체교재 한 권의 주차·회차별 테스트지 (`/daily-tests/[book]`, 2026-12-29).
  * 테스트지와 정답을 골라 같은 화면에서 보고 인쇄한다. 성적은 학원 시스템의 주간 테스트에 적는다.
  */
 export default function DailyTestBookPage() {

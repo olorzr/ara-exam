@@ -13,7 +13,7 @@ interface DailyTestBookScreenProps {
   book: DailyTestBook;
 }
 
-/** 책 한 권의 화면 — 왼쪽에서 주차를 고르면 오른쪽에 테스트지가 펼쳐진다(좁은 화면은 위아래) */
+/** 책 한 권의 화면 — 왼쪽에서 주차·회차를 고르면 오른쪽에 테스트지가 펼쳐진다(좁은 화면은 위아래) */
 export default function DailyTestBookScreen({ book }: DailyTestBookScreenProps) {
   const [picked, setPicked] = useState<DailyTestPick | null>(null);
   const path = picked && dailyTestPath(book, picked.part, picked.kind);
@@ -44,7 +44,7 @@ export default function DailyTestBookScreen({ book }: DailyTestBookScreenProps) 
           <DailyTestViewer key={path} path={path} label={dailyTestPickLabel(book, picked)} />
         ) : (
           <p className="rounded-lg border border-dashed border-gray-300 px-4 py-24 text-center text-sm break-keep text-gray-500 max-lg:hidden">
-            주차의 테스트지나 정답을 누르면 여기에 보여요.
+            {book.unit}차의 테스트지나 정답을 누르면 여기에 보여요.
           </p>
         )}
       </div>

@@ -107,6 +107,15 @@ describe('데일리 테스트 책 화면', () => {
     expect(screen.queryByRole('img')).toBeNull();
   });
 
+  it('단원마다 보는 책은 주가 아니라 회로 센다', () => {
+    params.book = 'munhak-03';
+    render(<DailyTestBookPage />);
+    expect(screen.getAllByRole('button', { name: /^\d+회 테스트지$/ })).toHaveLength(12);
+    fireEvent.click(button('12회 정답'));
+    expect(usePdfPrintPages).toHaveBeenLastCalledWith('daily-tests/munhak-03/r1/w12-answer.pdf');
+    expect(screen.queryByText(/\d주|주차/)).toBeNull();
+  });
+
   it('모르는 교재면 안내만 보인다', () => {
     params.book = 'nope';
     render(<DailyTestBookPage />);

@@ -116,7 +116,7 @@ export function buildNavSections(isAdmin: boolean): NavSection[] {
         // 매주 미니 모의고사 — 교육청 고1 학평에서 회차마다 조립하고 선생님 한 분이 확인한다(sql/138, 2026-12-15).
         // 주소는 문제 은행 아래 그대로다 — 학원 시스템의 아침 브리핑·클리닉 카드가 이 주소로 건다
         { href: '/problems/mini-mock', label: '미니 모의고사', icon: ClipboardCheck },
-        // 주차별 테스트지가 있는 자체교재 — 목록은 lib/daily-test/catalog.ts
+        // 데일리 테스트지가 있는 자체교재 — 목록은 lib/daily-test/catalog.ts
         ...DAILY_TEST_BOOKS.map((book) => ({ href: dailyTestHref(book), label: book.title, icon: BookText })),
       ],
     },

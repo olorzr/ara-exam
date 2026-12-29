@@ -580,8 +580,8 @@ src/
 - 의존: `ProblemPaperView`(미리보기·확정 문제지 모두 수능형), `useLookFonts`·`useSignedImageUrls`, `authFetch`, 학원 시스템 아침 브리핑(3주 앞 회차를 `mini_mock_generate`, 5일 전 미확인이면 `mini_mock_confirm(NULL)`)
 - 주요 파일: `src/lib/mini-mock/editions.ts`(자리·학년판 — SQL 거울), `preview.ts`(미리보기 읽기·학년판 문항), `request.ts`·`errors.ts`(라우트 본문·거절), `next-round.ts`, `src/hooks/useMiniMockSets.ts`, `src/components/mini-mock/`, `src/app/(main)/problems/mini-mock/page.tsx`
 
-## lib/daily-test (데일리 테스트 — 2026-12-29 · 0.9.123)
-- 역할: 자체교재의 주차별 테스트지·정답 PDF 를 책마다 한 화면에 늘어놓는다. 책 목록은 코드(`catalog.ts`)이고 파일은 비공개 버킷 `exam-problem-bank` 의 `daily-tests/{slug}/r{rev}/` 아래에 있다(표 없음). 파일은 저장소 밖 도구로 올린다
+## lib/daily-test (데일리 테스트 — 2026-12-29 · 0.9.123, 문학·문법 0.9.126)
+- 역할: 자체교재의 주차별(어휘)·회차별(문학·문법, 책의 `unit`) 테스트지·정답 PDF 를 책마다 한 화면에 늘어놓는다. 책 목록은 코드(`catalog.ts`)이고 파일은 비공개 버킷 `exam-problem-bank` 의 `daily-tests/{slug}/r{rev}/` 아래에 있다(표 없음). 파일은 저장소 밖 도구로 올린다
 - 보기·인쇄(0.9.125): 고른 PDF 를 `usePdfPrintPages` 가 쪽마다 300dpi PNG(`lib/pdf/pdfPrintImage.ts`)로 그려 같은 화면에 펼치고, 그 그림을 그대로 A4 로 찍는다(`styles/daily-test-print.css`)
 - 의존: `lib/pdf`(pdf.js), `signProblemFile`(고를 때 서명), `SignedFileButton`(새 탭에서 열기), 사이드바 `nav-items.ts`(책 이름을 목록에서 그린다)
 - 주요 파일: `src/lib/daily-test/catalog.ts`·`paths.ts`·`pick.ts`, `src/components/daily-test/DailyTestBookScreen.tsx`·`DailyTestViewer.tsx`, `src/app/(main)/daily-tests/[book]/page.tsx`
