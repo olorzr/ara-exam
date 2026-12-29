@@ -100,6 +100,16 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
     ]),
   },
   {
+    slug: 'vocab-10',
+    title: '어휘 10',
+    rev: 1,
+    unit: '주',
+    weeks: toWeeks([
+      '기분을 나타내는 말', '생각과 판단', '음악과 미술', '지구, 대륙 그리고 국가들', '계절의 변화', '성격을 나타내는 말',
+      '물질의 연소', '전통 예술', '기록과 유산', '어려움을 이기는 말', '사고와 안전', '뜻을 굳게',
+    ]),
+  },
+  {
     slug: 'munhak-01',
     title: '문학 01',
     rev: 1,
