@@ -17,7 +17,7 @@ describe('데일리 테스트 책 목록', () => {
   it('책마다 테스트지 수와 차례를 세는 말이 맞는다', () => {
     expect(DAILY_TEST_BOOKS.map((b) => `${b.title} ${b.weeks.length}${b.unit}`)).toEqual([
       'THE ARA 어휘 01 20주', 'THE ARA 어휘 02 20주',
-      '어휘 01 12주', '어휘 02 12주', '어휘 03 12주', '어휘 04 12주', '어휘 10 12주', '어휘 11 12주',
+      '어휘 01 12주', '어휘 02 12주', '어휘 03 12주', '어휘 04 12주', '어휘 10 12주', '어휘 11 12주', '어휘 12 12주',
       '문학 01 8회', '문학 02 11회', '문학 03 12회', '문법 01 25회', '문법 02 39회',
     ]);
   });
@@ -47,6 +47,6 @@ describe('dailyTestPath', () => {
   it('모든 책의 파일 경로가 서로 다르다', () => {
     const paths = DAILY_TEST_BOOKS.flatMap((b) => [...b.weeks.map((w) => w.no), 'all' as const]
       .flatMap((part) => [dailyTestPath(b, part, 'test'), dailyTestPath(b, part, 'answer')]));
-    expect(new Set(paths).size).toBe((20 * 2 + 12 * 6 + 8 + 11 + 12 + 25 + 39 + DAILY_TEST_BOOKS.length) * 2);
+    expect(new Set(paths).size).toBe((20 * 2 + 12 * 7 + 8 + 11 + 12 + 25 + 39 + DAILY_TEST_BOOKS.length) * 2);
   });
 });

@@ -120,6 +120,16 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
     ]),
   },
   {
+    slug: 'vocab-12',
+    title: '어휘 12',
+    rev: 1,
+    unit: '주',
+    weeks: toWeeks([
+      '꾸며 주는 말', '움직임을 나타내는 말 5', '시장경제와 국가 간 거래', '지구촌 사람들', '전쟁과 피란', '상태를 나타내는 말 2',
+      '한자어 짝꿍 4', '동식물의 세계', '느낌을 나타내는 말', '상태를 나타내는 말 3', '꾸밈새를 나타내는 말', '뜻이 여러 개인 말',
+    ]),
+  },
+  {
     slug: 'munhak-01',
     title: '문학 01',
     rev: 1,
