@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DAILY_TEST_BOOKS, dailyTestHref, dailyTestPath, findDailyTestBook } from '.';
+import {
+  DAILY_TEST_BOOKS, dailyTestHref, dailyTestPath, dailyTestSeriesGroups, dailyTestVolumeLabel, findDailyTestBook,
+} from '.';
 
 describe('데일리 테스트 책 목록', () => {
   it('책 이름과 주소가 겹치지 않는다', () => {
@@ -26,6 +28,26 @@ describe('데일리 테스트 책 목록', () => {
     expect(findDailyTestBook('the-ara-vocab-02')?.title).toBe('THE ARA 어휘 02');
     expect(findDailyTestBook('nope')).toBeUndefined();
     expect(dailyTestHref({ slug: 'the-ara-vocab-01' })).toBe('/daily-tests/the-ara-vocab-01');
+  });
+});
+
+describe('dailyTestSeriesGroups', () => {
+  it('책을 하나도 빠뜨리지 않고 종류별로 묶는다', () => {
+    const groups = dailyTestSeriesGroups();
+    expect(groups.map((g) => `${g.series.title} ${g.books.length}`)).toEqual(['THE ARA 어휘 2', '어휘 16', '문학 3', '문법 2']);
+    expect(groups.flatMap((g) => g.books)).toHaveLength(DAILY_TEST_BOOKS.length);
+  });
+
+  it('책이 없는 종류는 뺀다', () => {
+    const munhak = DAILY_TEST_BOOKS.filter((b) => b.series === 'munhak');
+    expect(dailyTestSeriesGroups(munhak).map((g) => g.series.id)).toEqual(['munhak']);
+  });
+
+  it('⚠️ 책 제목은 종류 이름으로 시작한다 — 메뉴에는 권 번호만 남는다', () => {
+    for (const { series, books } of dailyTestSeriesGroups()) {
+      for (const book of books) expect(dailyTestVolumeLabel(book, series)).toMatch(/^\d{2}$/);
+    }
+    expect(dailyTestVolumeLabel({ title: '한자 특강' }, { title: '어휘' })).toBe('한자 특강');
   });
 });
 

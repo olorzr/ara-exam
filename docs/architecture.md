@@ -27,7 +27,7 @@ src/
 │       └── problems/         # 문제 은행 (archive 아카이브 · sources 올라간 기출 ·
 │                             #            papers 문제지 조합 · quiz O,X·단답형)
 ├── components/
-│   ├── layout/              # 앱 셸 (AppShell·Sidebar·nav-items — 좌측 사이드바 네비게이션)
+│   ├── layout/              # 앱 셸 (AppShell·Sidebar·SidebarNav·nav-items — 좌측 사이드바 네비게이션)
 │   ├── print-scan/          # 학교 프린트 스캔 (스캔 정보 폼·쪽 묶기·묶음 폼·목록 줄·원본 쪽 패널·쪽 크게 보기)
 │   ├── reference-texts/     # 작품 전문 (목록 줄·편집 폼·파일 가져오기·분류 섹션·단원/작품 고르기·왼쪽 패널·붙은 글)
 │   ├── words/               # 단어 입력 관련 분리 컴포넌트
@@ -583,8 +583,8 @@ src/
 ## lib/daily-test (데일리 테스트 — 2026-12-29 · 0.9.123, 문학·문법 0.9.126, 어휘 01~04 0.9.128)
 - 역할: 자체교재의 주차별(어휘)·회차별(문학·문법, 책의 `unit`) 테스트지·정답 PDF 를 책마다 한 화면에 늘어놓는다. 책 목록은 코드(`catalog.ts`)이고 파일은 비공개 버킷 `exam-problem-bank` 의 `daily-tests/{slug}/r{rev}/` 아래에 있다(표 없음). 파일은 저장소 밖 도구로 올린다
 - 보기·인쇄(0.9.125): 고른 PDF 를 `usePdfPrintPages` 가 쪽마다 300dpi PNG(`lib/pdf/pdfPrintImage.ts`)로 그려 같은 화면에 펼치고, 그 그림을 그대로 A4 로 찍는다(`styles/daily-test-print.css`)
-- 의존: `lib/pdf`(pdf.js), `signProblemFile`(고를 때 서명), `SignedFileButton`(새 탭에서 열기), 사이드바 `nav-items.ts`(책 이름을 목록에서 그린다)
-- 주요 파일: `src/lib/daily-test/catalog.ts`·`paths.ts`·`pick.ts`, `src/components/daily-test/DailyTestBookScreen.tsx`·`DailyTestViewer.tsx`, `src/app/(main)/daily-tests/[book]/page.tsx`
+- 의존: `lib/pdf`(pdf.js), `signProblemFile`(고를 때 서명), `SignedFileButton`(새 탭에서 열기), 사이드바 `nav-items.ts`(종류마다 접히는 묶음 `NavBranch` 하나, 0.9.137 — `series.ts` 의 `dailyTestSeriesGroups` 로 만든다. 펼칠 묶음은 `resolveOpenBranch` 가 하나만 고른다)
+- 주요 파일: `src/lib/daily-test/catalog.ts`·`series.ts`·`paths.ts`·`pick.ts`, `src/components/daily-test/DailyTestBookScreen.tsx`·`DailyTestViewer.tsx`, `src/app/(main)/daily-tests/[book]/page.tsx`
 
 ## lib/auto-ingest (문제은행 자동 적재 — 사진 전사, 2026-12-23 · 0.9.117)
 - 역할: 관리자센터 내신 분석에 올린 시험지 사진으로 기출 **초안**을 만들고(크론), 올린 선생님이 확인 화면에서 고쳐 넣는다.

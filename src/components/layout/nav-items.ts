@@ -20,13 +20,15 @@ import {
   Sparkles,
   type LucideIcon,
 } from 'lucide-react';
-import { DAILY_TEST_BOOKS, dailyTestHref } from '@/lib/daily-test';
+import { dailyTestHref, dailyTestSeriesGroups, dailyTestVolumeLabel } from '@/lib/daily-test';
 
 /** 사이드바의 개별 메뉴 항목 */
 export interface NavItem {
   /** 이동할 경로 (활성 판정의 기본 접두사이기도 하다) */
   href: string;
   label: string;
+  /** 보이는 글만으로 무엇인지 모를 때 화면 읽기 프로그램에 줄 이름(가지 아래의 권 번호) */
+  ariaLabel?: string;
   /** 그룹 하위 항목은 아이콘 없이 들여쓰기만 한다 */
   icon?: LucideIcon;
   /**
@@ -36,17 +38,27 @@ export interface NavItem {
   extraPrefixes?: string[];
 }
 
+/** 그룹 안에서 한 번 더 접히는 묶음 — 이름만 보이고 누르면 하위 항목이 펼쳐진다 */
+export interface NavBranch {
+  id: string;
+  label: string;
+  children: NavItem[];
+}
+
+/** 그룹 안에 놓이는 것 — 링크 하나이거나 접히는 묶음 */
+export type NavEntry = NavItem | NavBranch;
+
 interface NavSectionBase {
   /** 접힘 상태 저장 키 */
   id: string;
   /** true 면 사이드바 하단(구분선 아래)에 렌더한다 */
   footer?: boolean;
-  items: NavItem[];
 }
 
 /** 그룹 제목 없이 항목만 나열하는 구간 */
 export interface NavItemsSection extends NavSectionBase {
   kind: 'items';
+  items: NavItem[];
 }
 
 /** 접기/펼치기가 되는 상위 카테고리 */
@@ -56,6 +68,7 @@ export interface NavGroupSection extends NavSectionBase {
   /** 사이드바 목차의 영문 작은 대문자 라벨(잡지 테마, 2026-11-12) — 꾸밈이라 화면 읽기 프로그램에는 숨긴다 */
   labelEn: string;
   icon: LucideIcon;
+  items: NavEntry[];
 }
 
 export type NavSection = NavItemsSection | NavGroupSection;
@@ -83,6 +96,55 @@ export function isNavItemActive(pathname: string, item: NavItem): boolean {
 }
 
 /**
+ * 그룹 안의 것이 접히는 묶음인지 가린다.
+ * @param entry - 링크 또는 접히는 묶음
+ * @returns 접히는 묶음이면 true
+ */
+export function isNavBranch(entry: NavEntry): entry is NavBranch {
+  return 'children' in entry;
+}
+
+/**
+ * 접히는 묶음 안의 것까지 풀어 링크만 늘어놓는다.
+ * @param section - 구간
+ * @returns 구간의 모든 링크
+ */
+export function flattenNavItems(section: NavSection): NavItem[] {
+  const entries: NavEntry[] = section.items;
+  return entries.flatMap((entry) => (isNavBranch(entry) ? entry.children : [entry]));
+}
+
+/**
+ * 접히는 묶음에 활성 항목이 있는지 판정한다.
+ * @param pathname - 현재 경로
+ * @param branch - 검사할 묶음
+ * @returns 활성 항목이 있으면 true
+ */
+export function isNavBranchActive(pathname: string, branch: NavBranch): boolean {
+  return branch.children.some((item) => isNavItemActive(pathname, item));
+}
+
+/** 손으로 펴거나 접은 것 — 그때의 경로를 같이 기억한다 */
+export interface BranchChoice {
+  /** 편 묶음의 id. null 이면 다 접었다 */
+  id: string | null;
+  at: string;
+}
+
+/**
+ * 한 그룹에서 펼쳐 둘 묶음 하나를 고른다 — 여럿을 펼치면 메뉴가 다시 길어진다.
+ * 손으로 고른 것은 그 화면에 있는 동안만 따르고, 다른 화면으로 옮기면 지금 보는 항목이 든 묶음이 펼쳐진다.
+ * @param pathname - 현재 경로
+ * @param entries - 그룹 안의 것들
+ * @param choice - 손으로 펴거나 접은 것(없으면 null)
+ * @returns 펼칠 묶음의 id, 없으면 null
+ */
+export function resolveOpenBranch(pathname: string, entries: NavEntry[], choice: BranchChoice | null): string | null {
+  if (choice && choice.at === pathname) return choice.id;
+  return entries.filter(isNavBranch).find((branch) => isNavBranchActive(pathname, branch))?.id ?? null;
+}
+
+/**
  * 구간에 활성 항목이 하나라도 있는지 판정한다.
  * 접힌 그룹 안의 경로로 이동했을 때 그 그룹을 강제로 펼치는 데 쓴다.
  * @param pathname - 현재 경로
@@ -90,7 +152,21 @@ export function isNavItemActive(pathname: string, item: NavItem): boolean {
  * @returns 활성 항목이 있으면 true
  */
 export function isNavSectionActive(pathname: string, section: NavSection): boolean {
-  return section.items.some((item) => isNavItemActive(pathname, item));
+  return flattenNavItems(section).some((item) => isNavItemActive(pathname, item));
+}
+
+/** 데일리 테스트지가 있는 자체교재 — 종류마다 접히는 묶음 하나. 책이 한 권뿐이면 펼칠 것 없이 바로 링크다 */
+function dailyTestEntries(): NavEntry[] {
+  return dailyTestSeriesGroups().map(({ series, books }) => {
+    if (books.length === 1) return { href: dailyTestHref(books[0]), label: books[0].title };
+    return {
+      id: series.id,
+      label: series.title,
+      children: books.map((book) => (
+        { href: dailyTestHref(book), label: dailyTestVolumeLabel(book, series), ariaLabel: book.title }
+      )),
+    };
+  });
 }
 
 /**
@@ -117,7 +193,7 @@ export function buildNavSections(isAdmin: boolean): NavSection[] {
         // 주소는 문제 은행 아래 그대로다 — 학원 시스템의 아침 브리핑·클리닉 카드가 이 주소로 건다
         { href: '/problems/mini-mock', label: '미니 모의고사', icon: ClipboardCheck },
         // 데일리 테스트지가 있는 자체교재 — 목록은 lib/daily-test/catalog.ts
-        ...DAILY_TEST_BOOKS.map((book) => ({ href: dailyTestHref(book), label: book.title, icon: BookText })),
+        ...dailyTestEntries(),
       ],
     },
     {

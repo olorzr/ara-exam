@@ -9,10 +9,26 @@ export interface DailyTestWeek {
 /** 차례를 세는 말 — 매주 보는 책은 '주', 단원마다 보는 책은 '회' */
 export type DailyTestUnit = '주' | '회';
 
+/**
+ * 책의 종류 — 사이드바는 이 차례로 종류 이름만 보이고, 누르면 권이 펼쳐진다(2026-12-29 원장님).
+ * 책 제목은 '종류 이름 + 권'(예: `어휘 01`)으로 짓는다 — 메뉴의 권 줄은 종류 이름을 뗀 나머지만 적는다.
+ */
+export const DAILY_TEST_SERIES = [
+  { id: 'the-ara-vocab', title: 'THE ARA 어휘' },
+  { id: 'vocab', title: '어휘' },
+  { id: 'munhak', title: '문학' },
+  { id: 'munbeop', title: '문법' },
+] as const;
+
+/** 책의 종류 하나 */
+export type DailyTestSeries = (typeof DAILY_TEST_SERIES)[number];
+
 /** 데일리 테스트지가 있는 자체교재 한 권 */
 export interface DailyTestBook {
   /** 주소와 저장소 경로에 쓰는 이름(영문 소문자·숫자·하이픈) */
   slug: string;
+  /** 종류 — 새 종류면 `DAILY_TEST_SERIES` 에 먼저 더한다 */
+  series: DailyTestSeries['id'];
   title: string;
   /**
    * 올린 PDF 의 판. 테스트지를 다시 만들면 덮어쓰지 말고 이 수를 올려 새 경로에 올린다
@@ -37,6 +53,7 @@ function toWeeks(topics: readonly string[]): DailyTestWeek[] {
 export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   {
     slug: 'the-ara-vocab-01',
+    series: 'the-ara-vocab',
     title: 'THE ARA 어휘 01',
     rev: 1,
     unit: '주',
@@ -49,6 +66,7 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   },
   {
     slug: 'the-ara-vocab-02',
+    series: 'the-ara-vocab',
     title: 'THE ARA 어휘 02',
     rev: 1,
     unit: '주',
@@ -61,6 +79,7 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   },
   {
     slug: 'vocab-01',
+    series: 'vocab',
     title: '어휘 01',
     rev: 1,
     unit: '주',
@@ -71,6 +90,7 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   },
   {
     slug: 'vocab-02',
+    series: 'vocab',
     title: '어휘 02',
     rev: 1,
     unit: '주',
@@ -81,6 +101,7 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   },
   {
     slug: 'vocab-03',
+    series: 'vocab',
     title: '어휘 03',
     rev: 1,
     unit: '주',
@@ -91,6 +112,7 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   },
   {
     slug: 'vocab-04',
+    series: 'vocab',
     title: '어휘 04',
     rev: 1,
     unit: '주',
@@ -101,6 +123,7 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   },
   {
     slug: 'vocab-05',
+    series: 'vocab',
     title: '어휘 05',
     rev: 1,
     unit: '주',
@@ -111,6 +134,7 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   },
   {
     slug: 'vocab-06',
+    series: 'vocab',
     title: '어휘 06',
     rev: 1,
     unit: '주',
@@ -121,6 +145,7 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   },
   {
     slug: 'vocab-07',
+    series: 'vocab',
     title: '어휘 07',
     rev: 1,
     unit: '주',
@@ -131,6 +156,7 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   },
   {
     slug: 'vocab-08',
+    series: 'vocab',
     title: '어휘 08',
     rev: 1,
     unit: '주',
@@ -141,6 +167,7 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   },
   {
     slug: 'vocab-09',
+    series: 'vocab',
     title: '어휘 09',
     rev: 1,
     unit: '주',
@@ -151,6 +178,7 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   },
   {
     slug: 'vocab-10',
+    series: 'vocab',
     title: '어휘 10',
     rev: 1,
     unit: '주',
@@ -161,6 +189,7 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   },
   {
     slug: 'vocab-11',
+    series: 'vocab',
     title: '어휘 11',
     rev: 1,
     unit: '주',
@@ -171,6 +200,7 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   },
   {
     slug: 'vocab-12',
+    series: 'vocab',
     title: '어휘 12',
     rev: 1,
     unit: '주',
@@ -181,6 +211,7 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   },
   {
     slug: 'vocab-13',
+    series: 'vocab',
     title: '어휘 13',
     rev: 1,
     unit: '주',
@@ -191,6 +222,7 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   },
   {
     slug: 'vocab-14',
+    series: 'vocab',
     title: '어휘 14',
     rev: 1,
     unit: '주',
@@ -201,6 +233,7 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   },
   {
     slug: 'vocab-15',
+    series: 'vocab',
     title: '어휘 15',
     rev: 1,
     unit: '주',
@@ -211,6 +244,7 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   },
   {
     slug: 'vocab-16',
+    series: 'vocab',
     title: '어휘 16',
     rev: 1,
     unit: '주',
@@ -221,6 +255,7 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   },
   {
     slug: 'munhak-01',
+    series: 'munhak',
     title: '문학 01',
     rev: 1,
     unit: '회',
@@ -231,6 +266,7 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   },
   {
     slug: 'munhak-02',
+    series: 'munhak',
     title: '문학 02',
     rev: 1,
     unit: '회',
@@ -241,6 +277,7 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   },
   {
     slug: 'munhak-03',
+    series: 'munhak',
     title: '문학 03',
     rev: 1,
     unit: '회',
@@ -251,6 +288,7 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   },
   {
     slug: 'munbeop-01',
+    series: 'munbeop',
     title: '문법 01',
     rev: 1,
     unit: '회',
@@ -263,6 +301,7 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   },
   {
     slug: 'munbeop-02',
+    series: 'munbeop',
     title: '문법 02',
     rev: 1,
     unit: '회',

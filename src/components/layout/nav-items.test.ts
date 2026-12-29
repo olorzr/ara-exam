@@ -1,8 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildNavSections,
+  flattenNavItems,
+  isNavBranch,
   isNavItemActive,
   isNavSectionActive,
+  resolveOpenBranch,
   type NavItem,
   type NavSection,
 } from './nav-items';
@@ -10,7 +13,7 @@ import {
 /** 구간 목록에서 href 로 항목을 찾는다 */
 function findItem(sections: NavSection[], href: string): NavItem {
   for (const section of sections) {
-    const hit = section.items.find((item) => item.href === href);
+    const hit = flattenNavItems(section).find((item) => item.href === href);
     if (hit) return hit;
   }
   throw new Error(`nav item not found: ${href}`);
@@ -70,21 +73,46 @@ describe('학교 프린트 시험지 메뉴', () => {
 });
 
 describe('데일리 테스트 메뉴', () => {
-  it('대시보드 바로 아래 첫 묶음이고, 미니 모의고사와 자체교재 이름이 있다(2026-12-29)', () => {
-    const daily = sections[1];
+  const daily = sections[1];
+  const branches = daily.kind === 'group' ? daily.items.filter(isNavBranch) : [];
+
+  it('대시보드 바로 아래 첫 묶음이고, 책은 종류 이름만 늘어선다(2026-12-29)', () => {
     expect(daily.id).toBe('daily');
     expect(daily.kind === 'group' && daily.label).toBe('데일리 테스트');
-    expect(daily.items.map((i) => i.label)).toEqual([
-      '미니 모의고사', 'THE ARA 어휘 01', 'THE ARA 어휘 02',
-      '어휘 01', '어휘 02', '어휘 03', '어휘 04', '어휘 05', '어휘 06', '어휘 07', '어휘 08', '어휘 09', '어휘 10', '어휘 11', '어휘 12', '어휘 13', '어휘 14', '어휘 15', '어휘 16', '문학 01', '문학 02', '문학 03', '문법 01', '문법 02',
-    ]);
+    expect(daily.items.map((i) => i.label)).toEqual(['미니 모의고사', 'THE ARA 어휘', '어휘', '문학', '문법']);
+  });
+
+  it('종류 안에는 권 번호가 있고, 화면 읽기 프로그램에는 책 이름을 준다', () => {
+    const volumes = (count: number) => Array.from({ length: count }, (_, i) => String(i + 1).padStart(2, '0'));
+    expect(branches.map((b) => b.children.map((i) => i.label))).toEqual([volumes(2), volumes(16), volumes(3), volumes(2)]);
+    expect(findItem(sections, '/daily-tests/the-ara-vocab-02').ariaLabel).toBe('THE ARA 어휘 02');
+    expect(findItem(sections, '/daily-tests/vocab-16').ariaLabel).toBe('어휘 16');
   });
 
   it('교재끼리, 문제 은행 메뉴와 서로를 켜지 않는다', () => {
-    const active = (path: string) => sections.flatMap((s) => s.items).filter((i) => isNavItemActive(path, i)).map((i) => i.label);
-    expect(active('/daily-tests/the-ara-vocab-01')).toEqual(['THE ARA 어휘 01']);
-    expect(active('/daily-tests/the-ara-vocab-02')).toEqual(['THE ARA 어휘 02']);
-    expect(active('/problems/mini-mock')).toEqual(['미니 모의고사']);
+    const active = (path: string) => sections.flatMap(flattenNavItems).filter((i) => isNavItemActive(path, i)).map((i) => i.href);
+    expect(active('/daily-tests/the-ara-vocab-01')).toEqual(['/daily-tests/the-ara-vocab-01']);
+    expect(active('/daily-tests/vocab-01')).toEqual(['/daily-tests/vocab-01']);
+    expect(active('/problems/mini-mock')).toEqual(['/problems/mini-mock']);
+  });
+
+  it('묶음 안의 책을 보고 있으면 데일리 테스트 그룹도 활성이다', () => {
+    expect(isNavSectionActive('/daily-tests/munhak-02', daily)).toBe(true);
+    expect(isNavSectionActive('/words', daily)).toBe(false);
+  });
+
+  it('손대지 않으면 지금 보는 책의 종류만 펼치고, 책 화면이 아니면 다 접는다', () => {
+    expect(resolveOpenBranch('/dashboard', branches, null)).toBeNull();
+    expect(resolveOpenBranch('/daily-tests/vocab-07', branches, null)).toBe('vocab');
+    expect(resolveOpenBranch('/daily-tests/the-ara-vocab-01', branches, null)).toBe('the-ara-vocab');
+  });
+
+  it('손으로 펴거나 접은 것은 그 화면에서만 따르고, 옮기면 경로를 따른다', () => {
+    const at = '/daily-tests/vocab-07';
+    expect(resolveOpenBranch(at, branches, { id: 'munhak', at })).toBe('munhak');
+    expect(resolveOpenBranch(at, branches, { id: null, at })).toBeNull();
+    expect(resolveOpenBranch('/daily-tests/munbeop-01', branches, { id: 'munhak', at })).toBe('munbeop');
+    expect(resolveOpenBranch('/dashboard', branches, { id: 'munhak', at })).toBeNull();
   });
 });
 
@@ -166,7 +194,7 @@ describe('buildNavSections', () => {
   it('책 만들기 메뉴는 없다 — 원장에게도(2026-12-16 걷음)', () => {
     for (const all of [sections, buildNavSections(true)]) {
       expect(all.some((s) => s.id === 'books')).toBe(false);
-      expect(all.flatMap((s) => s.items).some((i) => i.href.startsWith('/books'))).toBe(false);
+      expect(all.flatMap(flattenNavItems).some((i) => i.href.startsWith('/books'))).toBe(false);
     }
     const admin = buildNavSections(true);
     expect(admin.map((s) => s.id)).toEqual(['home', 'daily', 'concept', 'words', 'problems', 'etc', 'admin']);
@@ -181,13 +209,13 @@ describe('buildNavSections', () => {
     const admin = adminSections.at(-1)!;
     expect(admin.id).toBe('admin');
     expect(admin.footer).toBe(true);
-    expect(admin.items.map((i) => i.href)).toEqual(['/admin/audit']);
+    expect(flattenNavItems(admin).map((i) => i.href)).toEqual(['/admin/audit']);
   });
 });
 
 describe('작품 전문 · 개념 메뉴', () => {
   it('원장에게만 보인다 — 읽기도 원장만(2026-12-16, sql/142)', () => {
-    expect(buildNavSections(false).flatMap((s) => s.items).some((i) => i.href.startsWith('/reference-texts'))).toBe(false);
+    expect(buildNavSections(false).flatMap(flattenNavItems).some((i) => i.href.startsWith('/reference-texts'))).toBe(false);
     const admin = buildNavSections(true);
     expect(findItem(admin, '/reference-texts').label).toBe('작품 전문 · 개념');
     const concept = admin.find((s) => s.id === 'concept')!;
@@ -199,7 +227,7 @@ describe('작품 전문 · 개념 메뉴', () => {
 
 describe('비공개 보관함 메뉴', () => {
   it('⚠️ 원장에게만 보인다(2026-12-29, sql/147)', () => {
-    expect(buildNavSections(false).flatMap((s) => s.items).some((i) => i.href.startsWith('/problems/vault'))).toBe(false);
+    expect(buildNavSections(false).flatMap(flattenNavItems).some((i) => i.href.startsWith('/problems/vault'))).toBe(false);
     expect(findItem(buildNavSections(true), '/problems/vault').label).toBe('비공개 보관함');
   });
 });
