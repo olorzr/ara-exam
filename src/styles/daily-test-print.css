@@ -1,0 +1,49 @@
+/* =========================================================
+   데일리 테스트 미리보기 (DailyTestViewer, 2026-12-29)
+
+   화면에 보이는 쪽 그림을 그대로 A4 한 장씩 찍는다. `@page`(A4 · 여백 0)와 `[data-no-print]` 감추기는
+   print-a4.css 의 규칙을 탄다 — 그 파일은 기출 공유 사이트가 원본 그대로 옮겨 쓰므로 여기 규칙을 거기 넣지 말 것.
+   ========================================================= */
+
+.daily-test-page {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.daily-test-page + .daily-test-page {
+  border-top: 1px solid var(--border);
+}
+.daily-test-wait {
+  display: none;
+}
+
+@media print {
+  .daily-test-layout {
+    display: block !important;
+  }
+  /* 화면의 따라오기·안쪽 스크롤을 풀지 않으면 첫 쪽만 찍힌다 */
+  .daily-test-viewer {
+    position: static !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+  }
+  .daily-test-page {
+    width: 210mm !important;
+    height: 297mm !important;
+    max-width: none !important;
+    border: 0 !important;
+    object-fit: contain;
+    break-inside: avoid;
+    break-after: page;
+  }
+  /* 마지막 쪽 뒤에서 넘기면 빈 장이 딸려 나온다 */
+  .daily-test-page:last-child {
+    break-after: auto;
+  }
+  .daily-test-wait {
+    display: block;
+    padding: 20mm;
+  }
+}

@@ -908,7 +908,7 @@
 
 ## 데일리 테스트 (daily test)
 - 정의: 수업에서 바로 뽑아 보는 짧은 시험지를 모은 메뉴. 미니 모의고사와, 주차별 테스트지가 있는 자체교재(THE ARA 어휘 01·02)가 들어 있다. 교재 테스트지는 만들어 둔 PDF 를 여는 것이라 문제 은행 문항이 아니다. 성적은 학원 시스템의 중등 주간 테스트 › 어휘 테스트에 회차마다 적는다
-- 코드에서의 사용: `DailyTestBook`(`slug`·`title`·`rev` = 올린 PDF 의 판·`weeks`), `DailyTestWeek`, `DAILY_TEST_BOOKS`, `dailyTestPath`, `DailyTestKind`(test·answer)
+- 코드에서의 사용: `DailyTestBook`(`slug`·`title`·`rev` = 올린 PDF 의 판·`weeks`), `DailyTestWeek`, `DAILY_TEST_BOOKS`, `dailyTestPath`, `DailyTestKind`(test·answer), `DailyTestPick`(화면에서 고른 파일 — 주차 또는 전체 + 종류)
 - 관련 파일: src/lib/daily-test/, src/components/daily-test/, src/app/(main)/daily-tests/[book]/page.tsx
 
 ## 자동 적재 작업 (auto-ingest job)

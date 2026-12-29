@@ -49,8 +49,14 @@ export async function getPdfDocument(
     ...(typeof source === 'string' ? { url: source } : { data: source }),
     wasmUrl: '/pdfjs-wasm/',
   })
-  const pdf = await loadingTask.promise
-  return { pdf, numPages: pdf.numPages }
+  try {
+    const pdf = await loadingTask.promise
+    return { pdf, numPages: pdf.numPages }
+  } catch (error) {
+    // 못 연 문서는 부른 쪽이 닫을 수 없다 — 여기서 닫지 않으면 깨진 파일을 열 때마다 워커가 남는다
+    await loadingTask.destroy().catch(() => undefined)
+    throw error
+  }
 }
 
 // 이미 연 PDF 문서의 특정 페이지를 캔버스에 렌더링.
