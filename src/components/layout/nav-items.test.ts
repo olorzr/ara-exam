@@ -75,7 +75,8 @@ describe('데일리 테스트 메뉴', () => {
     expect(daily.id).toBe('daily');
     expect(daily.kind === 'group' && daily.label).toBe('데일리 테스트');
     expect(daily.items.map((i) => i.label)).toEqual([
-      '미니 모의고사', 'THE ARA 어휘 01', 'THE ARA 어휘 02', '문학 01', '문학 02', '문학 03', '문법 01', '문법 02',
+      '미니 모의고사', 'THE ARA 어휘 01', 'THE ARA 어휘 02',
+      '어휘 01', '어휘 02', '어휘 03', '어휘 04', '문학 01', '문학 02', '문학 03', '문법 01', '문법 02',
     ]);
   });
 
