@@ -19,13 +19,21 @@ const row = (n: number, over: object = {}) => ({
 beforeEach(() => { fetchSimilarProblems.mockReset(); });
 
 describe('SimilarProblemsPanel', () => {
-  it('단마다 앞의 다섯 줄만 보이고 펼치면 나머지가 나온다', async () => {
+  it('앞의 다섯 줄만 보이고 펼치면 나머지가 나온다', async () => {
     fetchSimilarProblems.mockResolvedValue([1, 2, 3, 4, 5, 6, 7].map((n) => row(n)));
     render(<SimilarProblemsPanel problemId="q" onOpen={vi.fn()} />);
     expect(await screen.findByText('물음 5')).toBeTruthy();
     expect(screen.queryByText('물음 6')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '2개 더 보기' }));
     expect(screen.getByText('물음 7')).toBeTruthy();
+    expect(screen.getByText('7문항')).toBeTruthy();
+  });
+
+  it('⚠️ 꼴이 같지 않은 줄(옛 2 · 3단)만 오면 아무것도 그리지 않는다', async () => {
+    fetchSimilarProblems.mockResolvedValue([row(1, { tier: 2 }), row(2, { tier: 3 })]);
+    const { container } = render(<SimilarProblemsPanel problemId="q" onOpen={vi.fn()} />);
+    await vi.waitFor(() => expect(fetchSimilarProblems).toHaveBeenCalled());
+    await vi.waitFor(() => expect(container.textContent).toBe(''));
   });
 
   it('줄을 누르면 보관함 문항인지까지 함께 넘긴다', async () => {
@@ -35,6 +43,14 @@ describe('SimilarProblemsPanel', () => {
     fireEvent.click(await screen.findByText('물음 1'));
     expect(onOpen).toHaveBeenCalledWith({ id: 'p1', vault: true });
     expect(screen.getByText('자습서 1-1 1번')).toBeTruthy();
+  });
+
+  it('꼴 이름은 작품 이름을 떼고 보인다 — 문법 현상은 그대로', async () => {
+    fetchSimilarProblems.mockResolvedValue([row(1, { focus: ['동백꽃 > 사건 순서대로 배열'] }), row(2, { focus: ['구개음화'] })]);
+    render(<SimilarProblemsPanel problemId="q" onOpen={vi.fn()} />);
+    expect(await screen.findByText('· 사건 순서대로 배열')).toBeTruthy();
+    expect(screen.getByText('· 구개음화')).toBeTruthy();
+    expect(screen.queryByText(/동백꽃 >/)).toBeNull();
   });
 
   it('이어진 문항이 없으면 아무것도 그리지 않는다', async () => {

@@ -5,9 +5,9 @@ import { Badge } from '@/components/ui/badge';
 import { useSimilarProblems } from '@/hooks/useSimilarProblems';
 import { excerptHtml } from '@/lib/html-excerpt';
 import { sourceLabelWithNumber } from '@/lib/problem-bank/source-label';
-import type { SimilarGroup, SimilarProblem } from '@/lib/problem-bank/similar-queries';
+import { shapeLabel, type SimilarProblem } from '@/lib/problem-bank/similar-queries';
 
-/** 접힌 단에서 보여 줄 줄 수 */
+/** 접힌 채 보여 줄 줄 수 */
 const FOLDED_ROWS = 5;
 /** 줄에 보여 줄 발문 길이 */
 const EXCERPT_LENGTH = 70;
@@ -28,43 +28,44 @@ interface SimilarProblemsPanelProps {
 }
 
 /**
- * 비슷한 문제 — 같은 작품 · 같은 문법 · 같은 소단원 안에서 가까운 것부터 세 단으로 보인다(sql/148).
- * 이어진 문항이 없으면 아무것도 그리지 않는다(낱개 어휘 문항처럼 견줄 울타리가 없는 문항).
+ * 비슷한 문제 — 유형도 꼴(묻는 것)도 같은 문항만 보인다(sql/149). 같은 작품 · 같은 문법 현상 · 같은 소단원 안에서다.
+ * 이어진 문항이 없으면 아무것도 그리지 않는다 — 유형이 아직 안 붙었거나 짝이 없는 문항.
+ * (원장님: "비슷한 게 없으면 냅둬도 되지만 진짜 비슷한 것만" — '같은 유형' · '같은 작품의 다른 문제' 단을 되살리지 말 것)
  */
 export default function SimilarProblemsPanel({ problemId, vault = false, onOpen }: SimilarProblemsPanelProps) {
-  const { groups, loading, failed } = useSimilarProblems(problemId, vault);
+  const { list, loading, failed } = useSimilarProblems(problemId, vault);
   if (loading) return <p className="border-t border-gray-100 pt-3 text-xs text-gray-400">비슷한 문제를 찾는 중…</p>;
   if (failed) return <p className="border-t border-gray-100 pt-3 text-xs text-amber-700">비슷한 문제를 불러오지 못했어요.</p>;
-  if (groups.length === 0) return null;
+  if (list.rows.length === 0) return null;
   return (
-    <section aria-label="비슷한 문제" className="space-y-3 border-t border-gray-100 pt-3">
-      <h3 className="text-sm font-bold text-ink">비슷한 문제</h3>
-      {/* 문항이 바뀌면 펼친 단도 접는다 */}
-      {groups.map((group) => <TierList key={`${problemId}-${group.tier}`} group={group} onOpen={onOpen} />)}
+    <section aria-label="비슷한 문제" className="space-y-2 border-t border-gray-100 pt-3">
+      <h3 className="text-sm font-bold text-ink">
+        비슷한 문제 <span className="text-xs font-normal text-gray-400">{list.total.toLocaleString()}문항</span>
+      </h3>
+      {/* 문항이 바뀌면 펼친 목록도 접는다 */}
+      <SimilarRows key={problemId} rows={list.rows} total={list.total} onOpen={onOpen} />
     </section>
   );
 }
 
-/** 단 하나 — 앞의 몇 줄만 보이고 나머지는 펼쳐 본다 */
-function TierList({ group, onOpen }: { group: SimilarGroup; onOpen: (target: DetailTarget) => void }) {
+/** 목록 — 앞의 몇 줄만 보이고 나머지는 펼쳐 본다 */
+function SimilarRows({ rows, total, onOpen }: { rows: SimilarProblem[]; total: number; onOpen: (target: DetailTarget) => void }) {
   const [open, setOpen] = useState(false);
-  const rows = open ? group.rows : group.rows.slice(0, FOLDED_ROWS);
+  const shown = open ? rows : rows.slice(0, FOLDED_ROWS);
   return (
     <div className="space-y-1">
-      <p className="text-xs font-medium text-gray-700">
-        {group.title} <span className="text-gray-400">{group.total.toLocaleString()}문항</span>
-      </p>
       <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200">
-        {rows.map((row) => <SimilarRow key={row.problem_id} row={row} onOpen={onOpen} />)}
+        {shown.map((row) => <SimilarRow key={`${row.vault}-${row.problem_id}`} row={row} onOpen={onOpen} />)}
       </ul>
-      {group.rows.length > FOLDED_ROWS && (
+      {rows.length > FOLDED_ROWS && (
         <button
           type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
           className="text-xs text-primary underline underline-offset-2"
         >
-          {open ? '접기' : `${group.rows.length - FOLDED_ROWS}개 더 보기`}
+          {open ? '접기' : `${rows.length - FOLDED_ROWS}개 더 보기`}
         </button>
       )}
+      {open && total > rows.length && <p className="text-xs text-gray-400">가까운 것부터 {rows.length}문항만 보여요.</p>}
     </div>
   );
 }
@@ -82,7 +83,7 @@ function SimilarRow({ row, onOpen }: { row: SimilarProblem; onOpen: (target: Det
           <Badge variant={row.vault ? 'secondary' : 'muted'}>{row.source.source_type}</Badge>
           <span>{sourceLabelWithNumber(row.source, row.number)}</span>
           {row.kind && <span>· {row.kind}</span>}
-          {row.focus.map((f) => <span key={f}>· {f}</span>)}
+          {row.focus.map((f) => <span key={f}>· {shapeLabel(f)}</span>)}
         </span>
         <span className="block text-sm text-gray-900">{excerptHtml(row.stem_html, EXCERPT_LENGTH) || '글 없이 그림만 있는 문항'}</span>
       </button>

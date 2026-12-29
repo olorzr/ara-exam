@@ -78,3 +78,27 @@ describe('sql/148 거울 — 보관함 유형 태그와 비슷한 문제', () =>
     expect(body.split("'vault_problems'")).toHaveLength(2);
   });
 });
+
+describe('sql/149 거울 — 비슷한 문제는 같은 유형 · 같은 꼴만', () => {
+  const exact = readFileSync(path.resolve(__dirname, '../../../sql/149_similar_exact.sql'), 'utf8');
+  const body = exact.slice(exact.indexOf('CREATE OR REPLACE FUNCTION exam.similar_problems'), exact.indexOf('REVOKE ALL ON FUNCTION exam.similar_problems'));
+
+  it('⚠️ 함수를 갈아 끼워도 원장일 때만 보관함 표를 질의에 넣는다', () => {
+    expect(body).toContain('LANGUAGE plpgsql STABLE SECURITY DEFINER');
+    expect(body).toContain("IF exam.archive_caller_allowed() IS NOT TRUE THEN");
+    expect(body).toContain('v_owner := COALESCE(exam.is_owner_email(), false);');
+    expect(body).toContain('IF p_from_vault AND NOT v_owner THEN RETURN; END IF;');
+    expect(body).toMatch(/IF v_owner THEN\s+v_sql := v_sql \|\| ' UNION ALL ' \|\| format\(v_arm, true, 'vault_problems'/);
+    expect(body.split("'vault_problems'")).toHaveLength(2);
+    expect(exact).not.toMatch(/GRANT [^;]*vault_/);
+  });
+
+  it('⚠️ 꼴이 같은 것만 고르고, 유형 · 꼴이 없으면 돌려주지 않는다', () => {
+    expect(body).toContain('IF NOT FOUND OR v_kind IS NULL THEN RETURN; END IF;');
+    // 작품 · 소단원 울타리 — 꼴 이름은 작품마다 지어서 울타리를 풀면 다른 작품의 같은 이름이 섞인다
+    expect(body).toContain("v_where := 't.focus && $5 AND k.domain <> ''grammar'' AND q.work_titles && $1';");
+    expect(body).toContain("v_where := 't.focus && $5 AND k.domain <> ''grammar'' AND q.unit_path = $3 AND s.textbook = $6 AND s.grade = $7';");
+    // 문법은 유형까지 같아야 한다(현상만 같으면 '구개음화 이름 찾기' 아래에 '구개음화 표준 발음' 이 뜬다)
+    expect(body).toContain("v_where := 't.kind_id = $4 AND ' || CASE WHEN cardinality(v_focus) > 0 THEN 't.focus && $5' ELSE 'cardinality(t.focus) = 0' END;");
+  });
+});

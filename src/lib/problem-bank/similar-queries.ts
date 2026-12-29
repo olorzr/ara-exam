@@ -3,17 +3,18 @@ import type { SourceLabelInput } from './source-label';
 import type { QuestionType } from '@/types/problem-bank';
 
 /**
- * 비슷한 문제 (sql/148 `exam.similar_problems`).
+ * 비슷한 문제 (sql/149 `exam.similar_problems`).
  *
- * 함수가 견줄 울타리를 하나 고르고(같은 작품 · 같은 문법 · 같은 소단원) 세 단으로 나눠 준다.
+ * 함수가 **유형도 같고 꼴(묻는 것)도 같은 문항만** 돌려준다 — 같은 작품 · 같은 문법 현상 · 같은 소단원 안에서.
+ * 유형이 아직 안 붙었거나 짝이 없는 문항은 빈 결과다(원장님: "비슷한 게 없으면 냅둬도 되지만 진짜 비슷한 것만").
  * 보관함 문항은 **원장 계정일 때만** 섞여 온다 — 그 판정은 함수 안에 있다(여기서 거르지 않는다).
  */
 
 /** 무엇이 같은 문항끼리 견줬는가 */
 export type SimilarAxis = 'work' | 'grammar' | 'unit';
 
-/** 가까운 정도 — 1 유형도 묻는 곳도 같다 · 2 한쪽이 같다 · 3 울타리만 같다 */
-export type SimilarTier = 1 | 2 | 3;
+/** 가까운 정도 — 이제 늘 1 이다(유형도 꼴도 같다). 칸은 함수가 그대로 준다 */
+export type SimilarTier = 1;
 
 /** 함수가 주는 한 줄 */
 export interface SimilarProblem {
@@ -22,7 +23,7 @@ export interface SimilarProblem {
   vault: boolean;
   axis: SimilarAxis;
   tier: SimilarTier;
-  /** 이 단 · 이 자료 종류의 전체 수 (줄은 그중 앞의 몇 개다) */
+  /** 이 자료 종류의 전체 수 (줄은 그중 앞의 몇 개다) */
   tier_total: number;
   kind: string | null;
   focus: string[];
@@ -33,51 +34,46 @@ export interface SimilarProblem {
   source: SourceLabelInput;
 }
 
-/** 화면에 그리는 단 하나 */
-export interface SimilarGroup {
-  tier: SimilarTier;
-  title: string;
+/** 화면에 그리는 목록 */
+export interface SimilarList {
   /** 자료 종류를 다 더한 전체 수 */
   total: number;
   rows: SimilarProblem[];
 }
 
-const TIER_TITLES: Record<SimilarAxis, Record<SimilarTier, string>> = {
-  work: { 1: '같은 곳을 묻는 문제', 2: '같은 유형', 3: '같은 작품의 다른 문제' },
-  grammar: { 1: '같은 문법을 같은 방식으로 묻는 문제', 2: '같은 문법 현상', 3: '같은 문법 단원의 다른 문제' },
-  unit: { 1: '같은 곳을 묻는 문제', 2: '같은 유형', 3: '같은 소단원의 다른 문제' },
-};
+/** 자료 종류마다 가져오는 줄 수 */
+const ROWS_PER_SOURCE_TYPE = 20;
 
 /**
  * 비슷한 문제를 읽는다.
  * @param problemId - 기준 문항 id
  * @param fromVault - 기준 문항이 보관함 문항인가
- * @returns 단 · 자료 종류마다 앞의 몇 개
+ * @returns 자료 종류마다 앞의 몇 개 (꼴이 꼭 같은 것 → 같은 문항 형태 → 최근 연도)
  */
 export async function fetchSimilarProblems(problemId: string, fromVault: boolean): Promise<SimilarProblem[]> {
-  const { data, error } = await supabase.rpc('similar_problems', { p_problem_id: problemId, p_from_vault: fromVault });
+  const { data, error } = await supabase.rpc('similar_problems', { p_problem_id: problemId, p_from_vault: fromVault, p_limit: ROWS_PER_SOURCE_TYPE });
   if (error) throw error;
   return (data ?? []) as SimilarProblem[];
 }
 
 /**
- * 단마다 묶는다.
- * @param rows - 함수 결과 (단 → 자료 종류 차례로 온다)
- * @returns 비지 않은 단만, 가까운 것부터
+ * 목록 하나로 묶는다.
+ * @param rows - 함수 결과 (자료 종류 차례로 온다)
+ * @returns 전체 수와 줄. 옛 함수(sql/148)가 섞어 주던 2 · 3단 줄은 버린다 — DB 보다 앱이 먼저 나가도 섞이지 않게
  */
-export function groupSimilar(rows: SimilarProblem[]): SimilarGroup[] {
-  const groups: SimilarGroup[] = [];
-  for (const tier of [1, 2, 3] as const) {
-    const inTier = rows.filter((r) => r.tier === tier);
-    if (inTier.length === 0) continue;
-    // 전체 수는 자료 종류마다 같은 값이 줄줄이 실려 온다 — 종류별로 한 번만 더한다
-    const totals = new Map(inTier.map((r) => [r.source.source_type, Number(r.tier_total)]));
-    groups.push({
-      tier,
-      title: TIER_TITLES[inTier[0].axis][tier],
-      total: [...totals.values()].reduce((a, b) => a + b, 0),
-      rows: inTier,
-    });
-  }
-  return groups;
+export function listSimilar(rows: SimilarProblem[]): SimilarList {
+  const exact = rows.filter((r) => Number(r.tier) === 1);
+  // 전체 수는 자료 종류마다 같은 값이 줄줄이 실려 온다 — 종류별로 한 번만 더한다
+  const totals = new Map(exact.map((r) => [r.source.source_type, Number(r.tier_total)]));
+  return { total: [...totals.values()].reduce((a, b) => a + b, 0), rows: exact };
+}
+
+/**
+ * 줄에 보일 꼴 이름. 작품 문항의 focus 는 '작품 > 꼴 이름' 이다(다른 작품의 같은 이름과 섞이지 않게 붙여 둔다) — 화면에는 꼴 이름만 보인다.
+ * @param focus - 태그의 focus 값 하나 (문법은 현상 이름 그대로)
+ * @returns 꼴 이름
+ */
+export function shapeLabel(focus: string): string {
+  const at = focus.indexOf(' > ');
+  return at < 0 ? focus : focus.slice(at + 3);
 }
