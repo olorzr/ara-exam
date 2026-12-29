@@ -74,9 +74,11 @@ BEGIN
   ELSIF cardinality(v_works) > 0 THEN
     v_axis := 'work';
     v_where := 't.focus && $5 AND k.domain <> ''grammar'' AND q.work_titles && $1';
-  ELSIF v_focus[1] LIKE '화법·작문 %' THEN
+  ELSIF EXISTS (SELECT 1 FROM unnest(v_focus) f WHERE f LIKE '화법·작문 %') THEN
     -- 화법·작문 개념 꼴('화법·작문 토론 > 논제의 요건'): 꼴 이름에 개념이 들어 있어 교과서 · 단원이 달라도 잇는다. 작품 없는 문항끼리만.
     -- 돌려주는 axis 는 옛 화면이 아는 이름(unit)으로 둔다
+    -- 다른 이름(단원 꼴)이 함께 붙어 있으면 그것으로는 울타리를 넘지 않게 개념 이름만 남겨 견준다
+    v_focus := ARRAY(SELECT f FROM unnest(v_focus) f WHERE f LIKE '화법·작문 %');
     v_axis := 'unit';
     v_where := 't.focus && $5 AND k.domain <> ''grammar'' AND COALESCE(cardinality(q.work_titles), 0) = 0';
   ELSIF cardinality(v_unit) > 0 AND v_book <> '' THEN
@@ -125,7 +127,7 @@ NOTIFY pgrst, 'reload schema';
 DO $verify$
 DECLARE
   v_uid UUID; v_s1 UUID; v_s2 UUID; v_vs UUID; v_k UUID;
-  v_a UUID; v_b UUID; v_c UUID; v_w UUID; v_u1 UUID; v_u2 UUID; v_va UUID;
+  v_a UUID; v_b UUID; v_c UUID; v_w UUID; v_u1 UUID; v_u2 UUID; v_va UUID; v_p UUID; v_m UUID; v_h UUID;
   v_got TEXT; v_teacher TEXT; v_owner TEXT;
 BEGIN
   SELECT s.user_id INTO v_uid FROM exam.problem_sources s LIMIT 1;
@@ -136,7 +138,7 @@ BEGIN
     INSERT INTO exam.problem_sources (source_type, title, textbook, grade, user_id) VALUES ('내신기출', '__sql150_probe1__', '__검증 가__', '중2', v_uid) RETURNING id INTO v_s1;
     INSERT INTO exam.problem_sources (source_type, title, textbook, grade, user_id) VALUES ('내신기출', '__sql150_probe2__', '__검증 나__', '고1', v_uid) RETURNING id INTO v_s2;
     INSERT INTO exam.vault_sources (source_type, title, user_id) VALUES ('자습서', '__sql150_probe__', v_uid) RETURNING id INTO v_vs;
-    -- 1 기준(단원 없음) · 2 다른 교과서 같은 꼴 · 3 다른 꼴 · 4 같은 꼴이지만 작품 문항 · 5·6 단원 꼴(교과서가 다르다) · 7 보관함
+    -- 1 기준(단원 없음) · 2 다른 교과서 같은 꼴 · 3 다른 꼴 · 4 같은 꼴이지만 작품 문항 · 5·6 단원 꼴(교과서가 다르다) · 7 보관함 · 8 꼴이 둘(단원 꼴이 앞) · 9·10 같은 지문 형제
     INSERT INTO exam.problems (source_id, number, user_id) VALUES (v_s1, 1, v_uid) RETURNING id INTO v_a;
     INSERT INTO exam.problems (source_id, number, unit_path, user_id) VALUES (v_s2, 2, ARRAY['3', '(1)'], v_uid) RETURNING id INTO v_b;
     INSERT INTO exam.problems (source_id, number, user_id) VALUES (v_s2, 3, v_uid) RETURNING id INTO v_c;
@@ -144,10 +146,16 @@ BEGIN
     INSERT INTO exam.problems (source_id, number, unit_path, user_id) VALUES (v_s1, 5, ARRAY['1', '(1)'], v_uid) RETURNING id INTO v_u1;
     INSERT INTO exam.problems (source_id, number, unit_path, user_id) VALUES (v_s2, 6, ARRAY['1', '(1)'], v_uid) RETURNING id INTO v_u2;
     INSERT INTO exam.vault_problems (source_id, number, user_id) VALUES (v_vs, 7, v_uid) RETURNING id INTO v_va;
+    INSERT INTO exam.problems (source_id, number, unit_path, user_id) VALUES (v_s2, 8, ARRAY['2', '(1)'], v_uid) RETURNING id INTO v_m;
+    INSERT INTO exam.passages (source_id, html, user_id) VALUES (v_s1, '<p>검증</p>', v_uid) RETURNING id INTO v_p;
+    INSERT INTO exam.problems (source_id, number, passage_id, user_id) VALUES (v_s1, 9, v_p, v_uid) RETURNING id INTO v_h;
+    INSERT INTO exam.problems (source_id, number, passage_id, user_id) VALUES (v_s1, 10, v_p, v_uid);
     INSERT INTO exam.problem_kinds (domain, name) VALUES ('media', '__sql150_probe__') RETURNING id INTO v_k;
     INSERT INTO exam.problem_kind_tags (problem_id, kind_id, focus) VALUES
       (v_a, v_k, ARRAY['화법·작문 검증 > 가']), (v_b, v_k, ARRAY['화법·작문 검증 > 가']), (v_c, v_k, ARRAY['화법·작문 검증 > 나']),
-      (v_w, v_k, ARRAY['화법·작문 검증 > 가']), (v_u1, v_k, ARRAY['검증 > 가']), (v_u2, v_k, ARRAY['검증 > 가']);
+      (v_w, v_k, ARRAY['화법·작문 검증 > 가']), (v_u1, v_k, ARRAY['검증 > 가']), (v_u2, v_k, ARRAY['검증 > 가']),
+      (v_m, v_k, ARRAY['검증 > 가', '화법·작문 검증 > 다']);
+    INSERT INTO exam.problem_kind_tags (problem_id, kind_id, focus) SELECT q.id, v_k, ARRAY['화법·작문 검증 > 다'] FROM exam.problems q WHERE q.passage_id = v_p;
     INSERT INTO exam.vault_problem_kind_tags (problem_id, kind_id, focus) VALUES (v_va, v_k, ARRAY['화법·작문 검증 > 가']);
 
     SET LOCAL ROLE authenticated;
@@ -155,6 +163,11 @@ BEGIN
     SELECT string_agg(r.number || r.axis, ' ' ORDER BY r.number) INTO v_got FROM exam.similar_problems(v_a) r;
     IF v_got IS DISTINCT FROM '2unit' THEN RAISE EXCEPTION 'sql/150: 선생님 개념 결과가 다르다 — %', v_got; END IF;
     IF EXISTS (SELECT 1 FROM exam.similar_problems(v_u1)) THEN RAISE EXCEPTION 'sql/150: 단원 꼴이 교과서를 넘어 이어졌다'; END IF;
+    -- 꼴이 둘인 문항: 개념 꼴이 같은 9·10 만 잇고, 단원 꼴만 같은 5·6(다른 단원)은 빠진다
+    SELECT string_agg(r.number::text, ' ' ORDER BY r.number) INTO v_got FROM exam.similar_problems(v_m) r;
+    IF v_got IS DISTINCT FROM '9 10' THEN RAISE EXCEPTION 'sql/150: 꼴이 둘인 문항의 결과가 다르다 — %', v_got; END IF;
+    SELECT string_agg(r.number::text, ' ' ORDER BY r.number) INTO v_got FROM exam.similar_problems(v_h) r;
+    IF v_got IS DISTINCT FROM '8' THEN RAISE EXCEPTION 'sql/150: 같은 지문 형제가 섞였다 — %', v_got; END IF;
     IF EXISTS (SELECT 1 FROM exam.similar_problems(v_va, true)) THEN RAISE EXCEPTION 'sql/150: 선생님 계정에 보관함이 보인다'; END IF;
     PERFORM set_config('request.jwt.claims', v_owner, true);
     SELECT string_agg(r.number::text, ' ' ORDER BY r.number) INTO v_got FROM exam.similar_problems(v_a) r;

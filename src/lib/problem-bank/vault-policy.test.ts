@@ -79,8 +79,9 @@ describe('sql/148 거울 — 보관함 유형 태그와 비슷한 문제', () =>
   });
 });
 
-describe('sql/149 거울 — 비슷한 문제는 같은 유형 · 같은 꼴만', () => {
-  const exact = readFileSync(path.resolve(__dirname, '../../../sql/149_similar_exact.sql'), 'utf8');
+// 지금 운영의 정의는 sql/150 이다(149 는 되돌릴 때 쓴다) — 둘 다 지킨다
+describe.each(['149_similar_exact.sql', '150_similar_concept.sql'])('sql/%s 거울 — 비슷한 문제는 같은 유형 · 같은 꼴만', (file) => {
+  const exact = readFileSync(path.resolve(__dirname, '../../../sql', file), 'utf8');
   const body = exact.slice(exact.indexOf('CREATE OR REPLACE FUNCTION exam.similar_problems'), exact.indexOf('REVOKE ALL ON FUNCTION exam.similar_problems'));
 
   it('⚠️ 함수를 갈아 끼워도 원장일 때만 보관함 표를 질의에 넣는다', () => {
@@ -100,5 +101,14 @@ describe('sql/149 거울 — 비슷한 문제는 같은 유형 · 같은 꼴만'
     expect(body).toContain("v_where := 't.focus && $5 AND k.domain <> ''grammar'' AND q.unit_path = $3 AND s.textbook = $6 AND s.grade = $7';");
     // 문법은 유형까지 같아야 한다(현상만 같으면 '구개음화 이름 찾기' 아래에 '구개음화 표준 발음' 이 뜬다)
     expect(body).toContain("v_where := 't.kind_id = $4 AND ' || CASE WHEN cardinality(v_focus) > 0 THEN 't.focus && $5' ELSE 'cardinality(t.focus) = 0' END;");
+  });
+});
+
+describe('sql/150 거울 — 화법·작문은 개념 이름이 붙은 꼴만 단원 울타리를 넘는다', () => {
+  const concept = readFileSync(path.resolve(__dirname, '../../../sql/150_similar_concept.sql'), 'utf8');
+
+  it('⚠️ 개념 이름만 남겨 견주고, 작품 없는 문항끼리만 잇는다', () => {
+    expect(concept).toContain("v_focus := ARRAY(SELECT f FROM unnest(v_focus) f WHERE f LIKE '화법·작문 %');");
+    expect(concept).toContain("v_where := 't.focus && $5 AND k.domain <> ''grammar'' AND COALESCE(cardinality(q.work_titles), 0) = 0';");
   });
 });
