@@ -110,6 +110,16 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
     ]),
   },
   {
+    slug: 'vocab-11',
+    title: '어휘 11',
+    rev: 1,
+    unit: '주',
+    weeks: toWeeks([
+      '맛과 부엌', '헷갈리는 말 7', '전기의 이용', '곳과 때', '과학과 나의 진로', '말하는 모습 1',
+      '옛이야기 속 낱말', '꾸밈없는 마음', '세계의 자연환경', '헤아리는 마음', '한자어 짝꿍 3', '몸과 생김새',
+    ]),
+  },
+  {
     slug: 'munhak-01',
     title: '문학 01',
     rev: 1,
