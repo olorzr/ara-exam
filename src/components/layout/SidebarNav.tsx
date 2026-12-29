@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -54,7 +54,8 @@ interface NavBranchRowProps {
 
 /** 그룹 안에서 한 번 더 접히는 줄 — 이름을 누르면 하위 항목이 들여써서 펼쳐진다 */
 function NavBranchRow({ branch, pathname, open, onToggle, onNavigate }: NavBranchRowProps) {
-  const listId = `nav-branch-${branch.id}`;
+  // 데스크톱 사이드바와 모바일 서랍이 함께 떠 있을 수 있어 id 를 자리마다 새로 짓는다
+  const listId = useId();
   // 접었을 때도 지금 보는 항목이 어디 있는지 잃지 않게 이름을 칠한다
   const marked = !open && isNavBranchActive(pathname, branch);
 
@@ -102,8 +103,10 @@ interface NavGroupProps {
 
 /** 접기/펼치기가 되는 상위 카테고리와 그 하위 항목들 */
 export function NavGroup({ section, pathname, open, active, onToggle, onNavigate }: NavGroupProps) {
-  const listId = `nav-group-${section.id}`;
+  const listId = useId();
   const [choice, setChoice] = useState<BranchChoice | null>(null);
+  // 화면을 옮기면 손으로 편 것을 버린다 — 남겨 두면 [뒤로]로 돌아왔을 때 되살아난다
+  if (choice && choice.at !== pathname) setChoice(null);
   const openBranchId = resolveOpenBranch(pathname, section.items, choice);
 
   return (

@@ -53,6 +53,21 @@ describe('사이드바의 접히는 묶음', () => {
     expect(link('문법 01')).not.toBeNull();
   });
 
+  it('옮겼다가 [뒤로]로 돌아와도 전에 손으로 편 것이 되살아나지 않는다', () => {
+    const { rerender } = render(group('/daily-tests/vocab-01'));
+    fireEvent.click(branch('문학'));
+    rerender(group('/daily-tests/munhak-01'));
+    rerender(group('/daily-tests/vocab-01'));
+    expect(link('문학 01')).toBeNull();
+    expect(link('어휘 01')).not.toBeNull();
+  });
+
+  it('사이드바가 둘 떠 있어도 단추마다 자기 목록을 가리킨다', () => {
+    const { container } = render(<>{group('/daily-tests/munhak-01')}{group('/daily-tests/munhak-01')}</>);
+    const ids = [...container.querySelectorAll('ul[id]')].map((ul) => ul.id);
+    expect(new Set(ids).size).toBe(4);
+  });
+
   it('펴고 접을 때는 메뉴 서랍을 닫지 않고, 권을 누르면 닫는다', () => {
     const onNavigate = vi.fn();
     render(group('/dashboard', onNavigate));
