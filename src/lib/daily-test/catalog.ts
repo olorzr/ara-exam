@@ -130,6 +130,16 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
     ]),
   },
   {
+    slug: 'vocab-13',
+    title: '어휘 13',
+    rev: 1,
+    unit: '주',
+    weeks: toWeeks([
+      '생물의 구성과 다양성', '고비를 넘는 말', '두려움과 놀람', '변화와 결과', '태도를 나타내는 말', '과학과 인류의 지속가능한 삶',
+      '세계화 시대의 지리', '바뀌는 사회', '부사와 짧은 말', '인간과 사회생활', '다양한 문화의 이해', '모양과 태도',
+    ]),
+  },
+  {
     slug: 'munhak-01',
     title: '문학 01',
     rev: 1,
