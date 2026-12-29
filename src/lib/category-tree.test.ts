@@ -69,6 +69,26 @@ describe('buildCategoryTree — 외부지문', () => {
     expect(node?.category?.id).toBe('a');
   });
 
+  it('년도 없이 학년이 하나뿐인 책(어휘책)은 주차를 바로 아래 차례대로 보인다', () => {
+    const tree = buildCategoryTree([
+      external({ id: 'b', school_name: '어휘 05', year: '', grade: '초등', chapter: '02주 글과 말' }),
+      external({ id: 'a', school_name: '어휘 05', year: '', grade: '초등', chapter: '01주 지층과 화석' }),
+    ]);
+
+    const book = findByPath(tree, ['외부지문 및 프린트', '어휘 05']);
+    expect(book?.children.map((n) => n.label)).toEqual(['01주 지층과 화석', '02주 글과 말']);
+    expect(book?.children[0]).toMatchObject({ type: 'material', children: [], category: { id: 'a' } });
+  });
+
+  it('년도가 비어도 학년이 둘이면 학년 폴더를 남긴다', () => {
+    const tree = buildCategoryTree([
+      external({ id: 'a', year: '', grade: '중1' }),
+      external({ id: 'b', year: '', grade: '중2' }),
+    ]);
+    const year = findByPath(tree, ['외부지문 및 프린트', '상현중학교', '미지정']);
+    expect(year?.children.map((n) => n.label)).toEqual(['중1', '중2']);
+  });
+
   it('프린트 노드는 leaf 이고 category 를 갖는다(선택 가능)', () => {
     const tree = buildCategoryTree([external({ id: 'a', year: '2026', grade: '중2' })]);
     const node = findByPath(tree, ['외부지문 및 프린트', '상현중학교', '2026학년도', '중2', '소나기']);

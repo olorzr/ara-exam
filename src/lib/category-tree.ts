@@ -18,6 +18,7 @@ export interface CategoryTreeNode {
  *   (학기가 빈 '학기 구분 없는' 교과서는 semester 층 없이 publisher > chapter,
  *    학년이 빈 고등 교과서는 grade 폴더 이름이 '선택과목')
  * 외부지문: level > school > year > grade > material
+ *   (자체교재 어휘책처럼 년도 없이 학년이 하나뿐인 묶음은 level > school > material)
  */
 export function buildCategoryTree(categories: Category[]): CategoryTreeNode[] {
   const byLevel = groupBy(categories, (c) => c.level);
@@ -32,6 +33,27 @@ export function buildCategoryTree(categories: Category[]): CategoryTreeNode[] {
   return sortChildren(tree);
 }
 
+/** 외부지문의 잎 — 프린트(어휘책은 한 주) 하나 */
+function materialNode(cat: Category): CategoryTreeNode {
+  return {
+    id: cat.id,
+    label: cat.chapter || '(미분류)',
+    type: 'material',
+    children: [],
+    category: cat,
+  };
+}
+
+/**
+ * 년도가 모두 비고 학년이 (비지 않은) 하나뿐인가 — 자체교재 어휘책이 이 꼴이다.
+ * 이때 '미지정 › 초등' 폴더는 고를 것이 없으니 건너뛴다. 학년까지 빈 옛 프린트는 '미지정' 을 그대로 보인다.
+ * @param cats - 한 학교(책)의 카테고리
+ * @returns 폴더 두 층을 건너뛰어도 되면 true
+ */
+function isYearlessSingleGrade(cats: Category[]): boolean {
+  return cats.every((c) => !c.year && !!c.grade && c.grade === cats[0].grade);
+}
+
 function buildExternalTree(level: string, cats: Category[]): CategoryTreeNode {
   const bySchool = groupBy(cats, (c) => c.school_name || '외부');
 
@@ -40,6 +62,15 @@ function buildExternalTree(level: string, cats: Category[]): CategoryTreeNode {
     label: level,
     type: 'level',
     children: Object.entries(bySchool).map(([school, schoolCats]) => {
+      if (isYearlessSingleGrade(schoolCats)) {
+        return {
+          id: `school-${school}`,
+          label: school,
+          type: 'school' as const,
+          children: schoolCats.map(materialNode),
+        };
+      }
+
       // 년도/학년이 비어 있는(미지정) 과거 데이터도 자기 노드 아래에 그대로 노출한다.
       const byYear = groupBy(schoolCats, (c) => c.year || UNSPECIFIED_OPTION);
 
@@ -58,13 +89,7 @@ function buildExternalTree(level: string, cats: Category[]): CategoryTreeNode {
               id: `school-${school}-${year}-${grade}`,
               label: grade,
               type: 'grade' as const,
-              children: gradeCats.map((cat) => ({
-                id: cat.id,
-                label: cat.chapter || '(미분류)',
-                type: 'material' as const,
-                children: [],
-                category: cat,
-              })),
+              children: gradeCats.map(materialNode),
             })),
           };
         }),
