@@ -140,6 +140,16 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
     ]),
   },
   {
+    slug: 'vocab-14',
+    title: '어휘 14',
+    rev: 1,
+    unit: '주',
+    weeks: toWeeks([
+      '민주주의와 시민', '힘의 작용', '옛 살림살이', '따지고 말하기', '읽고 따지기', '정치과정과 시민 참여',
+      '속마음을 나타내는 말', '태양계와 우주', '일상생활과 법', '오늘의 소식', '일과 조직', '인권과 기본권',
+    ]),
+  },
+  {
     slug: 'munhak-01',
     title: '문학 01',
     rev: 1,
