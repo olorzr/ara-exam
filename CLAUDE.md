@@ -304,6 +304,12 @@ node /Users/ara/Projects/Ara-system/scripts/post-update.js "<HTML>"
 - [2026-11-07] **배포 뒤 '안 고쳐졌다' 는 제보는 먼저 그 탭의 코드를 의심할 것.** 문제 은행·문제지 조합은 머무는 동안 Next 서버를 안 불러 옛 코드가 그대로 돈다. 0.9.73 전에 연 탭은 감시 코드도 없으니 한 번은 손으로 새로 고쳐야 한다
 
 ## Architecture Decisions
+- [2026-12-29 · 0.9.124] **비공개 보관함(평가문제집·자습서·출판사 문제) + 비슷한 문제**([sql/147](sql/147_private_vault.sql), [sql/148](sql/148_problem_kinds.sql), [similar-queries.ts](src/lib/problem-bank/similar-queries.ts), [SimilarProblemsPanel.tsx](src/components/problem-bank/SimilarProblemsPanel.tsx), [lib/vault/](src/lib/vault/), [problems/vault](src/app/(main)/problems/vault/page.tsx), 저장소 밖 `~/.claude/tools/ingest-vault.js`·`exam-specs/vault-load/`·`exam-specs/유형분류-2026-12/`). 원장님: "같은 지문 내에서, 문법 같은 경우에는 같은 문법 내에서 비슷한 유형을 연결 … 남들은 안보이게". 되돌리지 말아야 할 판단들:
+  - **보관함은 표도 버킷도 따로다**(`exam.vault_*` · `exam-vault`). 기출 표에 넣고 가리면 RLS 를 건너뛰는 함수(패싯·목록·문제지·신고)를 하나하나 막아야 하고 새 함수마다 샌다. **기출 표를 읽는 코드는 보관함을 모른다** — 브라우저 롤에는 보관함 **표 권한이 없다**(RLS 로 0행이어도 `count=planned` 가 행 수를 흘린다) — 원장도 `vault_source_heads`·`vault_source_problems`·`vault_problem_detail` 함수로만 읽는다. 12-16 의 '평가문제집은 맥에만' 결정은 이 방식으로 바뀌었다(기출 표에는 여전히 못 들어간다, sql/143 CHECK)
+  - **정본은 맥의 정리 파일(specs)** — 앱은 읽기만 한다. 문항 id 는 열쇠로 정해져(uuidv5) 다시 올려도 같다(유형 태그가 안 지워진다)
+  - **유형은 문항 표의 칸이 아니라 별도 표**(`problem_kind_tags`) — 기출 공유가 출처 행 전체의 md5 로 판을 재서 칸을 더하면 전부 다시 가져간다(sql/119)
+  - **`similar_problems` 는 DEFINER 이고 보관함을 섞는 권위는 함수 안의 `is_owner_email()` 이다** — 울타리는 하나만(문법 → 작품 → 교과서+소단원), 단은 셋(유형+묻는 곳 → 유형(문법은 같은 현상) → 울타리). 문법 문항은 작품 지문에 딸려 있어도 문법으로 잇는다
+  - 태그의 정본은 맥의 장부(`유형분류-2026-12/ledger/`)다. 손으로 고친 태그(`origin='manual'`)는 AI 재분류가 덮지 않는다. 보관함 문항을 문제지에 담는 것은 원장님이 아직 정하지 않았다 — 상세 창에 담기·편집을 달지 말 것
 - [2026-12-29 · 0.9.123] **사이드바 첫 묶음은 '데일리 테스트' — 미니 모의고사 + 주차별 테스트지가 있는 자체교재**([daily-test/](src/lib/daily-test/), [nav-items.ts](src/components/layout/nav-items.ts), [daily-tests/[book]](src/app/(main)/daily-tests/[book]/page.tsx)). 원장님: "맨 위쪽을 데일리 테스트로 … 테스트지들을 각 주차별로 올려서 선생님들이 바로 거기서 뽑게". 되돌리지 말아야 할 판단들:
   - **미니 모의고사 주소(`/problems/mini-mock`)는 옮기지 않았다** — 학원 시스템의 아침 브리핑·클리닉 카드가 그 주소로 건다. 메뉴 자리만 바뀌었다
   - **표를 만들지 않았다** — 책 목록·주제는 `catalog.ts`, PDF 는 버킷의 `daily-tests/{slug}/r{rev}/`(도구 `~/.claude/tools/daily-tests/publish.cjs` 가 catalog 를 읽어 올리고 `--check` 로 확인). 책을 더할 때는 **PDF 를 먼저 올리고** 앱을 배포한다. PDF 를 다시 만들면 덮지 말고 `rev` 를 올린다

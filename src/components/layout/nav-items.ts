@@ -14,6 +14,7 @@ import {
   Library,
   Lightbulb,
   ListChecks,
+  Lock,
   ScrollText,
   ShieldCheck,
   Sparkles,
@@ -94,7 +95,7 @@ export function isNavSectionActive(pathname: string, section: NavSection): boole
 
 /**
  * 사이드바 메뉴 구조를 만든다. 경로는 바뀌지 않고 이름만 기능 기준으로 묶여 있다.
- * @param isAdmin - 관리자(원장) 계정 여부 — 감사 로그·작품 전문 · 개념 노출 조건
+ * @param isAdmin - 관리자(원장) 계정 여부 — 감사 로그·작품 전문 · 개념·비공개 보관함 노출 조건
  * @returns 렌더 순서대로 정렬된 구간 목록
  */
 export function buildNavSections(isAdmin: boolean): NavSection[] {
@@ -187,6 +188,8 @@ export function buildNavSections(isAdmin: boolean): NavSection[] {
         { href: '/problems/reports', label: '오류 신고', icon: Flag },
         // 지문을 넣으면 AI 가 O,X·단답형을 만든다. 만든 문항은 저장하지 않아 하위 경로가 없다
         { href: '/problems/quiz', label: 'O,X·단답형', icon: ListChecks },
+        // 비공개 보관함 — **원장 전용**(2026-12-29 원장님 "남들은 안 보이게"). 화면은 useDirectorGate, 권위는 sql/147 RLS 다
+        ...(isAdmin ? [{ href: '/problems/vault', label: '비공개 보관함', icon: Lock }] : []),
       ],
     },
     {

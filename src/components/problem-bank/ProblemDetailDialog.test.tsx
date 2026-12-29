@@ -15,6 +15,14 @@ vi.mock('./ProblemDetailActions', () => ({
   ),
 }));
 
+const auth = { user: { id: 'u1' } };
+vi.mock('@/lib/auth-context', () => ({ useAuth: () => auth }));
+vi.mock('./SimilarProblemsPanel', () => ({
+  default: ({ problemId, onOpen }: { problemId: string; onOpen: (t: { id: string; vault: boolean }) => void }) => (
+    <button type="button" onClick={() => onOpen({ id: 'q9', vault: false })}>{`${problemId} 비슷한 문제`}</button>
+  ),
+}));
+
 const { default: ProblemDetailDialog } = await import('./ProblemDetailDialog');
 
 const problem = {
@@ -117,5 +125,31 @@ describe('ProblemDetailDialog — 지금 빼기 조건에 걸린 문항은 담�
     draw({ no_passage: true });
     expect(await screen.findByText('담기 없음')).toBeTruthy();
     expect(screen.getByRole('status').textContent).toContain("'지문 없는 문항만' 에 걸려");
+  });
+
+  it('비슷한 문제를 누르면 그 문항으로 넘어가고, 앞에 보던 문항으로 되돌아온다(sql/148)', async () => {
+    fetchProblemDetail.mockImplementation(async (id: string) => ({
+      problem: { ...problem, id, number: id === 'q9' ? 9 : 3, passage_id: null }, source, passage: null, siblings: [{ ...problem, id, number: id === 'q9' ? 9 : 3 }],
+    }));
+    draw({});
+    expect(await screen.findByRole('heading', { name: '3번 문항' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /앞에 보던 문항으로/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'q1 비슷한 문제' }));
+    expect(await screen.findByRole('heading', { name: '9번 문항' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /앞에 보던 문항으로/ }));
+    expect(await screen.findByRole('heading', { name: '3번 문항' })).toBeTruthy();
+  });
+
+  it('⚠️ 계정이 바뀌면 옮겨 다닌 길을 버리고 처음부터 다시 읽는다', async () => {
+    fetchProblemDetail.mockImplementation(async (id: string) => ({
+      problem: { ...problem, id, number: id === 'q9' ? 9 : 3 }, source, passage: null, siblings: [],
+    }));
+    const { rerender } = render(<ProblemDetailDialog problemId="q1" onClose={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'q1 비슷한 문제' }));
+    expect(await screen.findByRole('heading', { name: '9번 문항' })).toBeTruthy();
+    auth.user = { id: 'u2' };
+    rerender(<ProblemDetailDialog problemId="q1" onClose={vi.fn()} />);
+    expect(await screen.findByRole('heading', { name: '3번 문항' })).toBeTruthy();
+    auth.user = { id: 'u1' };
   });
 });

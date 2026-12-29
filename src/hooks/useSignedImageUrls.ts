@@ -78,9 +78,10 @@ function onlyWanted(urls: Map<string, string>, wanted: readonly string[]): Map<s
  * @param paths - 버킷 기준 경로들
  * @param timeoutMs - 서명을 기다릴 기한. 넘기면 못 받은 것(`missing`)으로 내 [다시 시도]가 나오고, 다시 시도하는 동안도 `loading` 이다.
  *   서명이 만료되기 전에 스스로 새로 받는다(오래 열어 둔 화면, 코덱스 미니모의 r104). 안 주면 끝날 때까지 기다린다
+ * @param bucket - 버킷 — 비공개 보관함 그림만 넘긴다. 화면이 사는 동안 바뀌지 않는 값이어야 한다
  * @returns 서명 결과와 상태
  */
-export function useSignedImageUrls(paths: string[], timeoutMs?: number): SignedImages {
+export function useSignedImageUrls(paths: string[], timeoutMs?: number, bucket?: string): SignedImages {
   const [urls, setUrls] = useState<Map<string, string>>(new Map());
   const [loaded, setLoaded] = useState({ key: '', attempt: 0, renewAt: 0 });
   const [attempt, setAttempt] = useState(0);
@@ -109,7 +110,7 @@ export function useSignedImageUrls(paths: string[], timeoutMs?: number): SignedI
     let alive = true;
     // 만료는 서명을 청한 때부터 센다 — 응답 뒤에 맥이 잠들어도 새로 받을 때가 밀리지 않게(코덱스 미니모의 r105)
     const renewAt = timeoutMs === undefined ? 0 : renewTime();
-    const sign = () => signProblemFiles(key.split('|'));
+    const sign = () => (bucket ? signProblemFiles(key.split('|'), bucket) : signProblemFiles(key.split('|')));
     (timeoutMs === undefined ? sign() : withDeadline(timeoutMs, sign).catch(() => new Map<string, string>()))
       .then((map) => {
         if (!alive) return;
@@ -121,7 +122,7 @@ export function useSignedImageUrls(paths: string[], timeoutMs?: number): SignedI
     return () => {
       alive = false;
     };
-  }, [key, attempt, timeoutMs]);
+  }, [key, attempt, timeoutMs, bucket]);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
 

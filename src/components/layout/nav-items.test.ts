@@ -168,7 +168,7 @@ describe('buildNavSections', () => {
     const admin = buildNavSections(true);
     expect(admin.map((s) => s.id)).toEqual(['home', 'daily', 'concept', 'words', 'problems', 'etc', 'admin']);
     const adminProblems = admin.find((s) => s.id === 'problems')!;
-    expect(adminProblems.items.map((i) => i.label)).toEqual(['문제 아카이브', '기출 시험지', '문제지 조합', '오류 신고', 'O,X·단답형']);
+    expect(adminProblems.items.map((i) => i.label)).toEqual(['문제 아카이브', '기출 시험지', '문제지 조합', '오류 신고', 'O,X·단답형', '비공개 보관함']);
   });
 
   it('감사 로그는 관리자에게만, 하단 구간으로 나온다', () => {
@@ -191,5 +191,12 @@ describe('작품 전문 · 개념 메뉴', () => {
     expect(concept.items.map((i) => i.label)).toEqual(['개념지', '학교 프린트 시험지', '작품 전문 · 개념']);
     // 새로 올리기·보기 화면도 이 항목이 켜진다
     expect(isNavItemActive('/reference-texts/new', findItem(admin, '/reference-texts'))).toBe(true);
+  });
+});
+
+describe('비공개 보관함 메뉴', () => {
+  it('⚠️ 원장에게만 보인다(2026-12-29, sql/147)', () => {
+    expect(buildNavSections(false).flatMap((s) => s.items).some((i) => i.href.startsWith('/problems/vault'))).toBe(false);
+    expect(findItem(buildNavSections(true), '/problems/vault').label).toBe('비공개 보관함');
   });
 });

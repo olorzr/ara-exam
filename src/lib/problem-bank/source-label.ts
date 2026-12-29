@@ -1,4 +1,5 @@
 import type { ProblemSource } from '@/types/problem-bank';
+import type { VaultSourceType } from '@/types/vault';
 
 /**
  * 출처를 한 줄로 보여 준다 (순수 함수).
@@ -19,8 +20,10 @@ import type { ProblemSource } from '@/types/problem-bank';
 /** 라벨을 만들 수 있는 최소한의 필드 */
 export type SourceLabelInput = Pick<
   ProblemSource,
-  'source_type' | 'title' | 'school_name' | 'year' | 'grade' | 'exam_type' | 'publisher'
+  'title' | 'school_name' | 'year' | 'grade' | 'exam_type' | 'publisher'
 > & {
+  /** 비공개 보관함(sql/147)의 출처도 같은 줄을 쓴다 */
+  source_type: ProblemSource['source_type'] | VaultSourceType;
   /**
    * 학기.
    *
@@ -29,6 +32,9 @@ export type SourceLabelInput = Pick<
    */
   semester?: string;
 };
+
+/** 칸을 잇지 않고 제목을 그대로 쓰는 유형 */
+const TITLED_TYPES: ReadonlySet<string> = new Set(['모의고사', '평가문제집', '자습서', '출판사 문제']);
 
 /**
  * 목록·카드에 쓰는 한 줄 라벨.
@@ -39,8 +45,8 @@ export function sourceLabel(source: SourceLabelInput): string {
   // 모의고사는 **제목**을 쓴다 — 칸을 이으면 '2026 고3 평가원 수능' 이 되어 한 시험의
   // 공통·화법과 작문·언어와 매체(또는 A형·B형)가 같은 줄이 되고, 35번이 둘이 된다.
   // 제목은 '2026학년도 수능 (언어와 매체)' 처럼 그 차이를 담아 적는다(적재 규약).
-  // 평가문제집도 제목이다 — 칸을 이으면 '2026 중2 동아 1학기' 가 되어 소단원 출처 여덟이 같은 줄이 된다(sql/80)
-  if ((source.source_type === '모의고사' || source.source_type === '평가문제집') && source.title.trim()) {
+  // 책(평가문제집 · 자습서 · 출판사 문제)도 제목이다 — 칸을 이으면 '2026 중2 동아 1학기' 가 되어 소단원 출처 여덟이 같은 줄이 된다(sql/80)
+  if (TITLED_TYPES.has(source.source_type) && source.title.trim()) {
     return source.title;
   }
   return sourceMetaLabel(source);

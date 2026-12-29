@@ -66,15 +66,18 @@ export async function signProblemFile(path: string): Promise<string | null> {
 /**
  * 여러 경로를 한 번에 서명한다. 인쇄 화면은 수십 장을 쓰므로 반드시 묶어서 부른다.
  * @param paths - 버킷 기준 경로들
+ * @param bucket - 버킷 — 비공개 보관함 그림만 다르다(`VAULT_BUCKET`)
  * @returns 경로 → URL 맵 (실패한 경로는 빠진다)
  */
-export async function signProblemFiles(paths: string[]): Promise<Map<string, string>> {
+export async function signProblemFiles(
+  paths: string[], bucket: string = PROBLEM_BANK_BUCKET,
+): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const unique = [...new Set(paths.filter(Boolean))];
   if (unique.length === 0) return out;
 
   const { data, error } = await supabase.storage
-    .from(PROBLEM_BANK_BUCKET)
+    .from(bucket)
     .createSignedUrls(unique, SIGN_TTL_SECONDS);
   if (error || !data) return out;
 
