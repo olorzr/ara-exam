@@ -11,10 +11,10 @@ import type { QuestionType } from '@/types/problem-bank';
  */
 
 /** 무엇이 같은 문항끼리 견줬는가 */
-export type SimilarAxis = 'work' | 'grammar' | 'unit';
+export type SimilarAxis = 'work' | 'grammar' | 'unit' | 'mock';
 
-/** 가까운 정도 — 이제 늘 1 이다(유형도 꼴도 같다). 칸은 함수가 그대로 준다 */
-export type SimilarTier = 1;
+/** 가까운 정도 — 1: 유형도 꼴도 같다 · 2: 모의고사끼리 같은 분야 · 같은 유형(sql/151) */
+export type SimilarTier = 1 | 2;
 
 /** 함수가 주는 한 줄 */
 export interface SimilarProblem {
@@ -41,6 +41,11 @@ export interface SimilarList {
   rows: SimilarProblem[];
 }
 
+/** 모의고사 단 — 줄마다 같은 유형이라 이름은 제목에 한 번만 쓴다 */
+export interface SimilarMockList extends SimilarList {
+  label: string;
+}
+
 /** 자료 종류마다 가져오는 줄 수 */
 const ROWS_PER_SOURCE_TYPE = 20;
 
@@ -54,6 +59,27 @@ export async function fetchSimilarProblems(problemId: string, fromVault: boolean
   const { data, error } = await supabase.rpc('similar_problems', { p_problem_id: problemId, p_from_vault: fromVault, p_limit: ROWS_PER_SOURCE_TYPE });
   if (error) throw error;
   return (data ?? []) as SimilarProblem[];
+}
+
+/**
+ * 모의고사 문항이면 같은 분야 · 같은 유형의 다른 모의고사 문항을 읽는다 (sql/151 `exam.similar_mock_problems`).
+ * 모의고사가 아닌 문항은 함수가 빈 결과를 준다 — 내신 문항에는 '같은 유형' 단이 없다.
+ * @param problemId - 기준 문항 id (보관함 문항이 아니다)
+ * @returns 같은 학년 시험 → 같은 주관 → 최근 연도 차례의 앞 몇 개
+ */
+export async function fetchSimilarMockProblems(problemId: string): Promise<SimilarProblem[]> {
+  const { data, error } = await supabase.rpc('similar_mock_problems', { p_problem_id: problemId, p_limit: ROWS_PER_SOURCE_TYPE });
+  if (error) throw error;
+  return (data ?? []) as SimilarProblem[];
+}
+
+/**
+ * 모의고사 단을 묶는다.
+ * @param rows - `fetchSimilarMockProblems` 결과
+ * @returns 전체 수 · 줄 · 무엇이 같은지('과학 · 〈보기〉·자료 활용')
+ */
+export function listSimilarMock(rows: SimilarProblem[]): SimilarMockList {
+  return { total: rows.length > 0 ? Number(rows[0].tier_total) : 0, rows, label: rows[0]?.kind ?? '' };
 }
 
 /**

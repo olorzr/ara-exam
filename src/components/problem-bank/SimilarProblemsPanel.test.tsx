@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 
 const fetchSimilarProblems = vi.fn();
+const fetchSimilarMockProblems = vi.fn();
 vi.mock('@/lib/problem-bank/similar-queries', async (load) => ({
   ...(await load<typeof import('@/lib/problem-bank/similar-queries')>()),
   fetchSimilarProblems: (...a: unknown[]) => fetchSimilarProblems(...a),
+  fetchSimilarMockProblems: (...a: unknown[]) => fetchSimilarMockProblems(...a),
 }));
 
 const { default: SimilarProblemsPanel } = await import('./SimilarProblemsPanel');
@@ -16,7 +18,7 @@ const row = (n: number, over: object = {}) => ({
   ...over,
 });
 
-beforeEach(() => { fetchSimilarProblems.mockReset(); });
+beforeEach(() => { fetchSimilarProblems.mockReset(); fetchSimilarMockProblems.mockReset().mockResolvedValue([]); });
 
 describe('SimilarProblemsPanel', () => {
   it('앞의 다섯 줄만 보이고 펼치면 나머지가 나온다', async () => {
@@ -63,5 +65,23 @@ describe('SimilarProblemsPanel', () => {
     fetchSimilarProblems.mockRejectedValue(new Error('막힘'));
     render(<SimilarProblemsPanel problemId="q" onOpen={vi.fn()} />);
     expect(await screen.findByText('비슷한 문제를 불러오지 못했어요.')).toBeTruthy();
+  });
+
+  it('모의고사 문항은 같은 유형 모의고사 단이 따로 붙고, 유형 이름은 제목 아래에 한 번만 쓴다', async () => {
+    const source = { ...row(1).source, source_type: '모의고사', title: '2026학년도 3월 고1 전국연합학력평가', school_name: '' };
+    fetchSimilarProblems.mockResolvedValue([]);
+    fetchSimilarMockProblems.mockResolvedValue([1, 2].map((n) => row(n, { axis: 'mock', tier: 2, tier_total: 41, kind: '과학 · 추론·적용', focus: [], source })));
+    render(<SimilarProblemsPanel problemId="q" onOpen={vi.fn()} />);
+    expect(await screen.findByRole('region', { name: '같은 유형 모의고사' })).toBeTruthy();
+    expect(screen.getByText('41문항')).toBeTruthy();
+    expect(screen.getAllByText(/과학 · 추론·적용/)).toHaveLength(1);
+    expect(screen.queryByRole('region', { name: '비슷한 문제' })).toBeNull();
+  });
+
+  it('보관함 문항에서는 모의고사 단을 묻지 않는다', async () => {
+    fetchSimilarProblems.mockResolvedValue([row(1)]);
+    render(<SimilarProblemsPanel problemId="q" vault onOpen={vi.fn()} />);
+    await screen.findByText('물음 1');
+    expect(fetchSimilarMockProblems).not.toHaveBeenCalled();
   });
 });
