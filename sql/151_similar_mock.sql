@@ -7,7 +7,7 @@
 --
 -- 바뀌는 것: 새 함수 exam.similar_mock_problems 하나와 색인 하나. **exam.similar_problems(꼴이 같은 것)는 그대로다** —
 --   내신 · 보관함 문항에는 '같은 유형' 줄이 한 줄도 안 생긴다(12-29 원장님 "ㄹㅇ 비슷한 것만" 그대로).
---   · 기준 문항이 모의고사가 아니면 빈 결과. 보관함 표는 읽지 않는다.
+--   · 기준 문항이 모의고사가 아니면 빈 결과. 보관함 문항은 돌려주지 않는다(후보는 exam.problems 뿐).
 --   · 문법 문항: 같은 문법 잎(grammar_paths)이 하나라도 겹치는 모의고사 문항 — 유형 태그가 없어도 된다.
 --   · 그 밖: 같은 유형(kind_id) + 같은 분야 · 갈래(태그의 extra.mock, 예 '독서 > 과학' · '문학 > 현대시' · '화작 > 발표').
 --   · 같은 지문의 형제 문항과, similar_problems 가 이미 주는 모의고사 문항(꼴이 같은 것)은 뺀다.
@@ -59,9 +59,9 @@ BEGIN
   IF NOT FOUND OR v_type <> '모의고사' THEN RETURN; END IF;
   IF cardinality(v_grammar) = 0 AND (v_kind IS NULL OR v_mock IS NULL) THEN RETURN; END IF;
 
-  -- 꼴이 같은 문항은 similar_problems 가 따로 보여 준다
+  -- 꼴이 같은 문항은 similar_problems 가 따로 보여 준다. 화면과 같은 줄 수만 뺀다 — 거기서 잘린 문항이 여기서도 빠지면 어디에도 안 보인다
   SELECT COALESCE(array_agg(r.problem_id), '{}') INTO v_exact
-    FROM exam.similar_problems(p_problem_id, false, 50) r WHERE NOT r.vault;
+    FROM exam.similar_problems(p_problem_id, false, v_limit) r WHERE NOT r.vault;
 
   IF cardinality(v_grammar) > 0 THEN
     RETURN QUERY
@@ -73,8 +73,8 @@ BEGIN
         LEFT JOIN exam.problem_kind_tags t ON t.problem_id = q.id
        WHERE q.grammar_paths && v_grammar AND s.source_type = '모의고사' AND q.id <> p_problem_id
          AND (v_passage IS NULL OR q.passage_id IS DISTINCT FROM v_passage) AND q.id <> ALL (v_exact)
-       ORDER BY (q.grammar_paths @> v_grammar AND q.grammar_paths <@ v_grammar) DESC, (t.kind_id IS NOT NULL AND t.kind_id = v_kind) DESC,
-                (s.grade = v_grade) DESC, (s.publisher = v_publisher) DESC, s.year DESC, q.id
+       ORDER BY (q.grammar_paths @> v_grammar AND q.grammar_paths <@ v_grammar) DESC, COALESCE(t.kind_id = v_kind, false) DESC,
+                COALESCE(s.grade = v_grade, false) DESC, COALESCE(s.publisher = v_publisher, false) DESC, s.year DESC NULLS LAST, q.id
        LIMIT v_limit;
   ELSE
     RETURN QUERY
@@ -86,7 +86,7 @@ BEGIN
        WHERE t.kind_id = v_kind AND t.extra ? 'mock' AND t.extra ->> 'mock' = v_mock
          AND s.source_type = '모의고사' AND q.id <> p_problem_id AND COALESCE(cardinality(q.grammar_paths), 0) = 0
          AND (v_passage IS NULL OR q.passage_id IS DISTINCT FROM v_passage) AND q.id <> ALL (v_exact)
-       ORDER BY (s.grade = v_grade) DESC, (s.publisher = v_publisher) DESC, s.year DESC, q.id
+       ORDER BY COALESCE(s.grade = v_grade, false) DESC, COALESCE(s.publisher = v_publisher, false) DESC, s.year DESC NULLS LAST, q.id
        LIMIT v_limit;
   END IF;
 END;
@@ -121,7 +121,10 @@ BEGIN
       SELECT q.id, CASE WHEN q.number = 5 THEN v_k2 ELSE v_k END, jsonb_build_object('mock', CASE WHEN q.number = 6 THEN '독서 > 인문' ELSE '독서 > 과학' END)
         FROM exam.problems q WHERE q.source_id IN (v_h1, v_h3, v_n);
     INSERT INTO exam.problems (source_id, number, grammar_paths, user_id) VALUES (v_h1, 11, ARRAY['__검증 잎__'], v_uid) RETURNING id INTO v_g;
-    INSERT INTO exam.problems (source_id, number, grammar_paths, user_id) VALUES (v_h3, 12, ARRAY['__검증 잎__', '__다른 잎__'], v_uid), (v_h3, 13, ARRAY['__검증 잎__'], v_uid), (v_n, 14, ARRAY['__검증 잎__'], v_uid);
+    INSERT INTO exam.problems (source_id, number, grammar_paths, user_id) VALUES (v_h3, 12, ARRAY['__검증 잎__', '__다른 잎__'], v_uid), (v_h3, 13, ARRAY['__검증 잎__'], v_uid), (v_n, 14, ARRAY['__검증 잎__'], v_uid),
+      (v_h1, 15, ARRAY['__검증 잎__'], v_uid);
+    -- 13번에만 유형이 있다 — 기준 문항에 유형이 없으면 그것이 학년보다 앞서면 안 된다
+    INSERT INTO exam.problem_kind_tags (problem_id, kind_id, focus) SELECT q.id, v_k, ARRAY['검증'] FROM exam.problems q WHERE q.source_id = v_h3 AND q.number = 13;
 
     SET LOCAL ROLE authenticated;
     PERFORM set_config('request.jwt.claims', json_build_object('sub', v_uid::text, 'role', 'authenticated', 'email', 'verify-a@araeducation.co.kr')::text, true);
@@ -130,7 +133,8 @@ BEGIN
     IF v_got IS DISTINCT FROM '4 3' THEN RAISE EXCEPTION 'sql/151: 같은 분야 · 같은 유형 결과가 다르다 — %', v_got; END IF;
     SELECT string_agg(r.number::text, ' ' ORDER BY r.ord) INTO v_got FROM exam.similar_mock_problems(v_g) WITH ORDINALITY
       AS r(problem_id, vault, axis, tier, tier_total, kind, focus, number, question_type, page_no, stem_html, source, ord);
-    IF v_got IS DISTINCT FROM '13 12' THEN RAISE EXCEPTION 'sql/151: 문법 결과가 다르다 — %', v_got; END IF;
+    IF v_got IS DISTINCT FROM '15 13 12' THEN RAISE EXCEPTION 'sql/151: 문법 결과가 다르다 — %', v_got; END IF;
+    IF has_function_privilege('anon', 'exam.similar_mock_problems(uuid, int)', 'EXECUTE') THEN RAISE EXCEPTION 'sql/151: anon 이 부를 수 있다'; END IF;
     IF EXISTS (SELECT 1 FROM exam.similar_mock_problems(v_x)) THEN RAISE EXCEPTION 'sql/151: 내신 문항에 모의고사 단이 생겼다'; END IF;
     IF EXISTS (SELECT 1 FROM exam.similar_problems(v_a)) THEN RAISE EXCEPTION 'sql/151: 꼴 없는 문항이 꼴이 같은 문항으로 나왔다'; END IF;
     PERFORM set_config('request.jwt.claims', json_build_object('sub', v_uid::text, 'role', 'authenticated', 'email', 'x@example.com')::text, true);

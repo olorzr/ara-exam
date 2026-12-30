@@ -84,4 +84,18 @@ describe('SimilarProblemsPanel', () => {
     await screen.findByText('물음 1');
     expect(fetchSimilarMockProblems).not.toHaveBeenCalled();
   });
+
+  it('⚠️ 한쪽을 못 읽어도 다른 쪽은 보인다', async () => {
+    fetchSimilarProblems.mockResolvedValue([row(1)]);
+    fetchSimilarMockProblems.mockRejectedValue(new Error('막힘'));
+    const { unmount } = render(<SimilarProblemsPanel problemId="q" onOpen={vi.fn()} />);
+    expect(await screen.findByText('물음 1')).toBeTruthy();
+    expect(screen.getByText('같은 유형 모의고사를 불러오지 못했어요.')).toBeTruthy();
+    unmount();
+    fetchSimilarProblems.mockRejectedValue(new Error('막힘'));
+    fetchSimilarMockProblems.mockResolvedValue([row(2, { axis: 'mock', tier: 2 })]);
+    render(<SimilarProblemsPanel problemId="q" onOpen={vi.fn()} />);
+    expect(await screen.findByText('물음 2')).toBeTruthy();
+    expect(screen.getByText('비슷한 문제를 불러오지 못했어요.')).toBeTruthy();
+  });
 });

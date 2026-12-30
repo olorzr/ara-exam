@@ -14,6 +14,8 @@ export interface SimilarProblemsState {
   list: SimilarList;
   /** 모의고사 문항일 때만 — 같은 분야 · 같은 유형의 다른 모의고사 문항 */
   mock: SimilarMockList;
+  /** 모의고사 단만 못 읽었다 — 꼴이 같은 문항은 그대로 보인다 */
+  mockFailed: boolean;
   loading: boolean;
   failed: boolean;
 }
@@ -26,17 +28,27 @@ export interface SimilarProblemsState {
  */
 export function useSimilarProblems(problemId: string, fromVault: boolean): SimilarProblemsState {
   const key = `${fromVault}|${problemId}`;
-  const [loaded, setLoaded] = useState<{ key: string; list: SimilarList; mock: SimilarMockList; failed: boolean }>({ key: '', list: EMPTY, mock: EMPTY_MOCK, failed: false });
+  const [loaded, setLoaded] = useState<{ key: string } & Omit<SimilarProblemsState, 'loading'>>(
+    { key: '', list: EMPTY, mock: EMPTY_MOCK, mockFailed: false, failed: false },
+  );
 
   useEffect(() => {
     let alive = true;
-    // 보관함 문항은 모의고사가 아니라 둘째 물음을 보내지 않는다
-    Promise.all([fetchSimilarProblems(problemId, fromVault), fromVault ? [] : fetchSimilarMockProblems(problemId)])
-      .then(([rows, mock]) => { if (alive) setLoaded({ key, list: listSimilar(rows), mock: listSimilarMock(mock), failed: false }); })
-      .catch(() => { if (alive) setLoaded({ key, list: EMPTY, mock: EMPTY_MOCK, failed: true }); });
+    // 하나를 못 읽어도 다른 하나는 보인다. 보관함 문항은 모의고사가 아니라 둘째 물음을 보내지 않는다
+    Promise.allSettled([fetchSimilarProblems(problemId, fromVault), fromVault ? [] : fetchSimilarMockProblems(problemId)])
+      .then(([exact, mock]) => {
+        if (!alive) return;
+        setLoaded({
+          key,
+          list: exact.status === 'fulfilled' ? listSimilar(exact.value) : EMPTY,
+          mock: mock.status === 'fulfilled' ? listSimilarMock(mock.value) : EMPTY_MOCK,
+          mockFailed: mock.status === 'rejected',
+          failed: exact.status === 'rejected',
+        });
+      });
     return () => { alive = false; };
   }, [key, problemId, fromVault]);
 
-  if (loaded.key !== key) return { list: EMPTY, mock: EMPTY_MOCK, loading: true, failed: false };
-  return { list: loaded.list, mock: loaded.mock, loading: false, failed: loaded.failed };
+  if (loaded.key !== key) return { list: EMPTY, mock: EMPTY_MOCK, mockFailed: false, loading: true, failed: false };
+  return { list: loaded.list, mock: loaded.mock, mockFailed: loaded.mockFailed, loading: false, failed: loaded.failed };
 }

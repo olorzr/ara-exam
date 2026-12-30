@@ -34,11 +34,11 @@ interface SimilarProblemsPanelProps {
  * **모의고사 문항만** 아래에 '같은 유형 모의고사' 단이 하나 더 있다(sql/151) — 모의고사는 같은 글이 다시 안 나와서 원장님이 따로 정하셨다.
  */
 export default function SimilarProblemsPanel({ problemId, vault = false, onOpen }: SimilarProblemsPanelProps) {
-  const { list, mock, loading, failed } = useSimilarProblems(problemId, vault);
+  const { list, mock, mockFailed, loading, failed } = useSimilarProblems(problemId, vault);
   if (loading) return <p className="border-t border-gray-100 pt-3 text-xs text-gray-400">비슷한 문제를 찾는 중…</p>;
-  if (failed) return <p className="border-t border-gray-100 pt-3 text-xs text-amber-700">비슷한 문제를 불러오지 못했어요.</p>;
   return (
     <>
+      {failed && <p className="border-t border-gray-100 pt-3 text-xs text-amber-700">비슷한 문제를 불러오지 못했어요.</p>}
       {/* 문항이 바뀌면 펼친 목록도 접는다 */}
       {list.rows.length > 0 && (
         <SimilarSection title="비슷한 문제" total={list.total}>
@@ -50,6 +50,7 @@ export default function SimilarProblemsPanel({ problemId, vault = false, onOpen 
           <SimilarRows key={problemId} rows={mock.rows} total={mock.total} onOpen={onOpen} hideKind />
         </SimilarSection>
       )}
+      {mockFailed && !failed && <p className="border-t border-gray-100 pt-3 text-xs text-amber-700">같은 유형 모의고사를 불러오지 못했어요.</p>}
     </>
   );
 }
