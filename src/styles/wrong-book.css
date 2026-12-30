@@ -1,0 +1,55 @@
+/* =========================================================
+   미니 모의고사 오답 모음집 (WrongBookPrint · WrongBookKeySheet, 2026-12-30)
+   ========================================================= */
+
+/* 선생님용 정답표 — 학생 한 덩어리. 아래 띄움은 padding 이다(인쇄 엔진이 덩어리 높이를 잰다) */
+.wrong-key {
+  padding-bottom: 14px;
+  font-size: 10pt;
+  color: #1f2937;
+}
+.wrong-key__name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #1f2937;
+}
+.wrong-key__name span {
+  font-size: 8.5pt;
+  color: #6b7280;
+}
+.wrong-key__grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.wrong-key__cell {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 3px 2px;
+  border-bottom: 1px solid #e5e7eb;
+  white-space: nowrap;
+}
+.wrong-key__no {
+  min-width: 16px;
+  text-align: right;
+  color: #6b7280;
+}
+.wrong-key__answer {
+  min-width: 18px;
+  font-size: 13pt;
+  line-height: 1.2;
+}
+.wrong-key__from {
+  font-size: 7.5pt;
+  color: #6b7280;
+}
+
+@media print {
+  /* 권마다 새 장에서 시작한다 — 앞 권의 마지막 면은 쪽을 넘기지 않으므로(.booklet-side--last) 여기서 한 번만 넘긴다 */
+  .wrong-book-stack > section + section {
+    break-before: page;
+    page-break-before: always;
+  }
+}

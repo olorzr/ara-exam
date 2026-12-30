@@ -95,7 +95,7 @@ function summaryOf(raw: Record<string, unknown>): MiniMockSetSummary | null {
 const isStringList = (v: unknown): boolean => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
 /** 문제지 화면이 그대로 그릴 수 있는 스냅샷인가 — 원본이 고쳐져 선지에 null 이 들어가면 그리다 멈춘다 */
-function isRenderableItem(raw: unknown): boolean {
+export function isRenderableItem(raw: unknown): boolean {
   if (!isRecord(raw) || typeof raw.stem_html !== 'string' || !isStringList(raw.choices)) return false;
   if (raw.figure_paths != null && !isStringList(raw.figure_paths)) return false;
   if (raw.source != null && !isRecord(raw.source)) return false;

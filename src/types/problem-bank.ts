@@ -334,6 +334,8 @@ export interface PaperItemSnapshot {
   figure_paths: string[];
   passage: PaperPassageSnapshot | null;
   source: PaperSourceSnapshot;
+  /** 출처 대신 찍을 말('1회 3번') — 미니 모의고사 오답 모음집이 그릴 때만 붙인다. **DB 스냅샷에는 없다** */
+  origin_label?: string;
 }
 
 /** 문제지에 담긴 항목 한 개 */

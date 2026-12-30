@@ -70,6 +70,8 @@ export function QuestionSource({
   snapshot, settings, showAnswers,
 }: { snapshot: PaperItemSnapshot; settings: Pick<PaperSettings, 'showSource'>; showAnswers: boolean }) {
   if (showAnswers) return <SourceLine source={snapshot.source} number={snapshot.number} />;
+  // 오답 모음집 — 원래 출처 대신 어느 회차의 몇 번이었는지(lib/mini-mock/wrong-book.ts)
+  if (snapshot.origin_label) return <p className="pb-q__source">{snapshot.origin_label}</p>;
   return settings.showSource ? <SourceLine source={snapshot.source} /> : null;
 }
 
