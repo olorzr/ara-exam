@@ -99,6 +99,18 @@ describe('wrongBookVolume', () => {
     expect(wrongCountOf(book, book.students[0])).toBe(5);
   });
 
+  it('다른 회차에 다시 나온 지문은 그 회차의 본문으로 따로 찍는다', () => {
+    const body = raw();
+    body.students[0].rounds = [{ round: 1, grade: '중2', wrong: [2, 3] }, { round: 2, grade: '중2', wrong: [4] }];
+    const later = snapshot(4);
+    if (later.passage) later.passage.html = '<p>고친 지문</p>';
+    body.items = [item(1, 2), item(1, 3), { ...item(2, 4), snapshot: later }];
+    const book = parseWrongBook(body);
+    const text = JSON.stringify(buildPaperBlocks((book && wrongBookVolume(book, book.students[0]))?.items ?? []));
+    expect(text.match(/다음 글을 읽고/g)).toHaveLength(2);
+    expect(text).toContain('고친 지문');
+  });
+
   it('다른 회차에 다시 나온 문제는 둘 다 싣는다', () => {
     const body = raw();
     body.items[3].problemId = 'q1-2';

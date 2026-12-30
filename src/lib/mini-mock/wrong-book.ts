@@ -208,6 +208,15 @@ export function wrongCountOf(book: Pick<WrongBook, 'items'>, student: WrongBookS
 }
 
 /**
+ * 인쇄에 넘길 문항 — 지문 번호표에 회차를 붙인다. 인쇄는 이어진 문항의 지문 id 가 같으면 지문을 한 번만 찍는데, 다른 회차에
+ * 다시 나온 지문은 그 사이 본문이 고쳐졌을 수 있어 그 회차의 지문을 따로 찍어야 한다.
+ */
+function printItemOf({ round, label, snapshot }: WrongBookItem): PaperItemSnapshot {
+  const { passage } = snapshot;
+  return { ...snapshot, origin_label: label, passage: passage && { ...passage, id: `${round}|${passage.id}` } };
+}
+
+/**
  * 학생 한 명의 책 — 저장된 문제지가 아니라 인쇄 화면에 넘길 값이다.
  *
  * 문항 위에 원래 학평 출처 대신 '1회 3번' 을 찍는다(`origin_label`) — 어느 시험에서 틀렸는지 학생이 안다.
@@ -225,7 +234,7 @@ export function wrongBookVolume(book: WrongBook, student: WrongBookStudent): Wro
   return {
     student,
     entries,
-    items: entries.map((e) => ({ ...e.snapshot, origin_label: e.label })),
+    items: entries.map(printItemOf),
     paper: {
       id: `wrong-book-${book.year}-${book.from}-${student.id}`,
       title: `오답 모음집 ${label} · ${student.name}`,
