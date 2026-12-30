@@ -19,7 +19,7 @@ function snapshot(no: number, passageId = 'p1'): PaperItemSnapshot {
   };
 }
 
-const item = (round: number, no: number, passageId?: string) => ({ round, grade: '중2', no, snapshot: snapshot(no, passageId) });
+const item = (round: number, no: number, passageId?: string) => ({ round, grade: '중2', no, problemId: `q${round}-${no}` as string | null, snapshot: snapshot(no, passageId) });
 
 function raw() {
   return {
@@ -44,7 +44,7 @@ describe('parseWrongBook', () => {
   it('응답을 읽고 번호 없는 성적은 다 맞음과 가른다', () => {
     const book = parsed();
     expect(book.students[1].rounds.map((r) => r.wrong)).toEqual([[], null]);
-    expect(book.students.map(wrongCountOf)).toEqual([4, 0]);
+    expect(book.students.map((s) => wrongCountOf(book, s))).toEqual([4, 0]);
   });
 
   it('틀린 번호의 문항이 하나라도 없으면 통째로 거절한다 — 빠진 책을 인쇄하지 않는다', () => {
@@ -79,13 +79,24 @@ describe('wrongBookVolume', () => {
     expect(new Date(volume?.paper.created_at ?? '').getUTCFullYear()).toBe(2027);
     expect(volume?.cover.title).toContain('가나다');
     // 묶음의 원본 문항은 건드리지 않는다
-    expect([...book.items.values()].some((i) => i.origin_label)).toBe(false);
+    expect([...book.items.values()].some((i) => i.snapshot.origin_label)).toBe(false);
   });
 
   it('같은 지문에서 여럿 틀려도 지문은 한 번만 찍는다', () => {
     const book = parsed();
     const blocks = buildPaperBlocks(wrongBookVolume(book, book.students[0])?.items ?? []);
     expect(JSON.stringify(blocks).match(/다음 글을 읽고/g)).toHaveLength(3);
+  });
+
+  it('한 회차를 두 학년판으로 봤으면 둘 다 싣고, 겹친 문제는 한 번만 싣는다', () => {
+    const body = raw();
+    body.students[0].rounds = [...body.students[0].rounds, { round: 1, grade: '중1', wrong: [1, 5] }] as typeof body.students[0]['rounds'];
+    body.items.push({ ...item(1, 1), grade: '중1', problemId: 'q1-2' }, { ...item(1, 5), grade: '중1', problemId: 'only1' });
+    const book = parseWrongBook(body);
+    if (!book) throw new Error('못 읽음');
+    const labels = wrongBookVolume(book, book.students[0])?.items.map((i) => i.origin_label);
+    expect(labels).toEqual(['1회 중1 1번', '1회 중1 5번', '1회 중2 3번', '1회 중2 7번', '2회 4번']);
+    expect(wrongCountOf(book, book.students[0])).toBe(5);
   });
 
   it('틀린 문항이 없으면 책이 없다', () => {

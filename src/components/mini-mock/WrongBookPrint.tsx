@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import PaperBrokenImagesNotice from '@/components/problem-paper/PaperBrokenImagesNotice';
 import PaperLookFontsPending from '@/components/problem-paper/PaperLookFontsPending';
 import ProblemPaperView from '@/components/problem-paper/ProblemPaperView';
@@ -27,23 +27,27 @@ interface WrongBookStackProps {
   duplex: BookletDuplex;
   withCover: boolean;
   fontFallback: boolean;
-  /** 모든 권의 쪽 배정이 끝나고 문서의 그림까지 다 왔는가 · 문서에서 못 뜬 그림 주소 */
-  onSettled: (settled: boolean, failed: readonly string[]) => void;
+  /** 모든 권의 쪽 배정이 끝나고 문서의 그림까지 다 왔는가 · 문서에서 못 뜬 그림 주소 · 지금 이 순간의 답 */
+  onSettled: (settled: boolean, failed: readonly string[], settledNow: () => boolean) => void;
 }
+
+/** 그린 권들의 상태 */
+interface SettledBooks { key: string; ok: boolean; failed: readonly string[]; settledNow: () => boolean }
+const NOT_SETTLED: SettledBooks = { key: '', ok: false, failed: [], settledNow: () => false };
 
 /** 권을 차례로 그린다 — 부르는 쪽이 `key` 로 새로 마운트한다(쪼갠 자리는 되돌릴 수 없다) */
 function WrongBookStack({ volumes, imageUrls, duplex, withCover, fontFallback, onSettled }: WrongBookStackProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [laidOut, setLaidOut] = useState<ReadonlySet<string>>(() => new Set());
   const allLaidOut = volumes.every((v) => laidOut.has(v.student.id));
-  const { settled, failed, recheck } = useDocumentImages(rootRef, 0, allLaidOut, IMAGE_TIMEOUT_MS);
+  const { settled, failed, recheck, settledNow } = useDocumentImages(rootRef, 0, allLaidOut, IMAGE_TIMEOUT_MS);
   // 권마다 안정된 함수 — 렌더마다 새것이면 엔진이 배치를 또 알린다
   const handlers = useMemo(() => new Map(volumes.map((v) => [v.student.id, () => {
     setLaidOut((prev) => (prev.has(v.student.id) ? prev : new Set(prev).add(v.student.id)));
     recheck();
   }])), [volumes, recheck]);
 
-  useEffect(() => { onSettled(allLaidOut && settled, failed); }, [onSettled, allLaidOut, settled, failed]);
+  useEffect(() => { onSettled(allLaidOut && settled, failed, settledNow); }, [onSettled, allLaidOut, settled, failed, settledNow]);
 
   return (
     <div ref={rootRef} className="wrong-book-stack">
@@ -62,12 +66,17 @@ function WrongBookStack({ volumes, imageUrls, duplex, withCover, fontFallback, o
   );
 }
 
+/**
+ * 인쇄해도 되는가 — 그림·글꼴·쪽 배정이 모두 끝났을 때 참. `readyNow` 는 단추를 누른 순간 다시 묻는다
+ * (쪽을 다시 나눠 그림 요소가 새로 생긴 직후에는 앞의 '준비됨' 이 아직 화면에 남아 있다)
+ */
+export type PrintReadyHandler = (ready: boolean, readyNow: () => boolean) => void;
+
 interface WrongBookPrintProps {
   volumes: readonly WrongBookVolume[];
   duplex: BookletDuplex;
   withCover: boolean;
-  /** 그림·글꼴·쪽 배정이 모두 끝나 인쇄해도 되는가 */
-  onReadyChange: (ready: boolean) => void;
+  onReadyChange: PrintReadyHandler;
 }
 
 /**
@@ -96,9 +105,10 @@ export default function WrongBookPrint({ volumes, duplex, withCover, onReadyChan
   const base = `${volumes.map((v) => v.student.id).join(',')}|${withCover}|${images.attempt}`;
   const fonts = useLookFonts(DESIGN, imagesReady && coverFontsReady ? base : null);
   const viewKey = `${base}${fonts.fallback ? '|fallback' : ''}`;
-  const [settled, setSettled] = useState<{ key: string; ok: boolean; failed: readonly string[] }>({ key: '', ok: false, failed: [] });
-  const handleSettled = useCallback((ok: boolean, failed: readonly string[]) => {
-    setSettled((prev) => (prev.key === viewKey && prev.ok === ok && prev.failed.join('|') === failed.join('|') ? prev : { key: viewKey, ok, failed }));
+  const [settled, setSettled] = useState<SettledBooks>(NOT_SETTLED);
+  const handleSettled = useCallback((ok: boolean, failed: readonly string[], settledNow: () => boolean) => {
+    setSettled((prev) => (prev.key === viewKey && prev.ok === ok && prev.settledNow === settledNow
+      && prev.failed.join('|') === failed.join('|') ? prev : { key: viewKey, ok, failed, settledNow }));
   }, [viewKey]);
   // 미리 받기와 문서가 같은 그림을 함께 놓칠 수 있다 — 주소로 묶어 한 번만 센다
   const brokenUrls = new Set([...loaded.failed, ...(settled.key === viewKey ? settled.failed : [])]);
@@ -106,10 +116,17 @@ export default function WrongBookPrint({ volumes, duplex, withCover, onReadyChan
   const drawn = imagesReady && coverFontsReady && fonts.sheetsReady;
   const ready = drawn && fonts.ready && broken === 0 && settled.key === viewKey && settled.ok;
 
+  const readyRef = useRef(ready);
+  useLayoutEffect(() => {
+    readyRef.current = ready;
+    return () => { readyRef.current = false; };
+  }, [ready]);
+  const { settledNow } = settled;
   useEffect(() => {
-    onReadyChange(ready);
-    return () => onReadyChange(false);
-  }, [onReadyChange, ready]);
+    const readyNow = () => readyRef.current && settledNow();
+    onReadyChange(ready, readyNow);
+    return () => onReadyChange(false, readyNow);
+  }, [onReadyChange, ready, settledNow]);
 
   return (
     <div data-no-print={ready ? undefined : true}>

@@ -61,7 +61,8 @@ BEGIN
            count(DISTINCT s.id) AS rounds, count(DISTINCT r.id) AS results
       FROM exam.mini_mock_sets s
       JOIN exam.mini_mock_papers mp ON mp.set_id = s.id
-      LEFT JOIN (public.exam_results r JOIN public.students st ON st.id = r.student_id AND NOT COALESCE(st.is_test, false))
+      LEFT JOIN (public.exam_results r JOIN public.students st ON st.id = r.student_id AND NOT COALESCE(st.is_test, false)
+                 AND COALESCE(st.status, '') NOT IN ('퇴원', '삭제'))   -- 아래 studs 와 같은 학생만 센다
         ON r.subtype_id = mp.subtype_id
      WHERE s.status = 'confirmed'
      GROUP BY 1, 2
@@ -89,20 +90,21 @@ BEGIN
       JOIN exam.mini_mock_papers mp ON mp.set_id = s.id
      WHERE s.status = 'confirmed' AND s.year = v_year AND s.round BETWEEN v_from AND v_from + c_size - 1
   ), taken AS (
-    -- 한 회차를 두 학년판으로 봤으면 나중에 적은 것 — 판끼리 지문이 겹쳐 같은 문제가 두 번 실린다
-    SELECT DISTINCT ON (r.student_id, p.round)
-           r.student_id, p.round, p.grade, exam.mini_mock_wrong_nos(r.answers, p.total) AS wrong
+    -- 한 회차를 두 학년판으로 봤으면 **둘 다** 싣는다(판마다 문항이 다르다). 두 판에 겹치는 문제는 화면이 problemId 로 한 번만 싣는다
+    SELECT DISTINCT ON (r.student_id, p.round, p.grade)
+           r.student_id, p.round, p.grade, exam.mini_mock_wrong_nos(r.answers, p.total) AS wrong,
+           COALESCE(r.updated_at, r.created_at) AS at
       FROM papers p
       JOIN public.exam_results r ON r.subtype_id = p.subtype_id
-     ORDER BY r.student_id, p.round, COALESCE(r.updated_at, r.created_at) DESC, r.id
+     ORDER BY r.student_id, p.round, p.grade, COALESCE(r.updated_at, r.created_at) DESC, r.id
   ), studs AS (
     SELECT st.id, st.name,
-           (SELECT t.grade FROM taken t WHERE t.student_id = st.id ORDER BY t.round DESC LIMIT 1) AS grade,
+           (SELECT t.grade FROM taken t WHERE t.student_id = st.id ORDER BY t.round DESC, t.at DESC, t.grade DESC LIMIT 1) AS grade,
            COALESCE((
              SELECT jsonb_agg(btrim(c.name) ORDER BY c.name) FROM public.classes c
               WHERE c.id::text = ANY (st.class_ids) AND c.class_type = '정규' AND c.is_active
            ), '[]'::jsonb) AS class_names,
-           (SELECT jsonb_agg(jsonb_build_object('round', t.round, 'grade', t.grade, 'wrong', to_jsonb(t.wrong)) ORDER BY t.round)
+           (SELECT jsonb_agg(jsonb_build_object('round', t.round, 'grade', t.grade, 'wrong', to_jsonb(t.wrong)) ORDER BY t.round, t.grade)
               FROM taken t WHERE t.student_id = st.id) AS rounds
       FROM public.students st
      WHERE NOT COALESCE(st.is_test, false)
@@ -120,7 +122,7 @@ BEGIN
         'id', s.id, 'name', s.name, 'grade', s.grade, 'classNames', s.class_names, 'rounds', s.rounds)
         ORDER BY s.grade, s.class_names ->> 0, s.name, s.id) FROM studs s), '[]'::jsonb),
     'items', COALESCE((SELECT jsonb_agg(jsonb_build_object(
-        'round', n.round, 'grade', n.grade, 'no', n.no,
+        'round', n.round, 'grade', n.grade, 'no', n.no, 'problemId', i.problem_id,
         'snapshot', i.snapshot || '{"explanation_html": ""}'::jsonb) ORDER BY n.round, n.grade, n.no)
         FROM need n
         JOIN papers p ON p.round = n.round AND p.grade = n.grade

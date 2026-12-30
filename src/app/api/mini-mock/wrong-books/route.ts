@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { requireSession } from '@/lib/require-session';
+import { WRONG_BOOK_ROUNDS } from '@/lib/mini-mock/wrong-book';
 
 /** 주소의 양의 정수 — 없으면 null, 숫자가 아니면 undefined */
 function positiveParam(value: string | null): number | null | undefined {
@@ -22,7 +23,8 @@ export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const year = positiveParam(params.get('year'));
   const from = positiveParam(params.get('from'));
-  if (year === undefined || from === undefined || (year === null) !== (from === null)) {
+  if (year === undefined || from === undefined || (year === null) !== (from === null)
+    || (from !== null && (from - 1) % WRONG_BOOK_ROUNDS !== 0)) {
     return NextResponse.json({ ok: false, reason: 'invalid' }, { status: 400 });
   }
 

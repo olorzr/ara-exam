@@ -315,7 +315,7 @@ node /Users/ara/Projects/Ara-system/scripts/post-update.js "<HTML>"
   - 태그의 정본은 맥의 장부(`유형분류-2026-12/ledger/`)다. 손으로 고친 태그(`origin='manual'`)는 AI 재분류가 덮지 않는다. 보관함 문항을 문제지에 담는 것은 원장님이 아직 정하지 않았다 — 상세 창에 담기·편집을 달지 말 것
 - [2026-12-30 · 0.9.139 · [sql/152](sql/152_mini_mock_wrong_book.sql)] **미니 모의고사 오답 모음집**(`/problems/mini-mock/wrong-books`, [wrong-book.ts](src/lib/mini-mock/wrong-book.ts), [WrongBookPrint.tsx](src/components/mini-mock/WrongBookPrint.tsx)). 원장님 결정: 4회마다 학생 한 명에 한 권, 틀린 문항만 다시 풀기, 정답·해설은 책에 싣지 않고 선생님용 정답표로. '비슷한 문제' 책은 줄지 미정이라 만들지 않았다(만들면 **따로 한 권**, 틀린 문항당 1개)
   - **문제지로 저장하지 않는다** — 성적(`public.exam_results.answers`, 틀린 문항 = `'X'`)과 확정 문제지의 굳은 스냅샷(`mini_mock_papers.item_ids`)으로 열 때마다 만든다. 틀린 번호를 고치면 따라가고, 문제지 목록이 학생 수만큼 불어나지 않는다
-  - 답안이 1..N 을 다 담지 않은 성적은 '번호 없음' 이다 — '다 맞음' 으로 읽지 말 것. 틀린 번호의 문항이 하나라도 안 오면 묶음 전체를 거절한다(문항이 빠진 책을 조용히 뽑지 않는다)
+  - 답안이 1..N 을 다 담지 않은 성적은 '번호 없음' 이다 — '다 맞음' 으로 읽지 말 것. 틀린 번호의 문항이 하나라도 안 오면 묶음 전체를 거절한다(문항이 빠진 책을 조용히 뽑지 않는다). 한 회차를 두 학년판으로 봤으면 둘 다 싣고 겹친 문제(`problemId`)만 한 번 — 나중 것만 남기면 앞 판의 오답이 조용히 사라진다
   - 권마다 중철 면이 짝수라 다음 권은 늘 새 장에서 시작한다(`.wrong-book-stack > section + section` 의 쪽 넘김 하나). 다 준비되기 전에는 문서가 `data-no-print` 다
 - [2026-12-29 · 0.9.123] **사이드바 첫 묶음은 '데일리 테스트' — 미니 모의고사 + 주차별 테스트지가 있는 자체교재**([daily-test/](src/lib/daily-test/), [nav-items.ts](src/components/layout/nav-items.ts), [daily-tests/[book]](src/app/(main)/daily-tests/[book]/page.tsx)). 원장님: "맨 위쪽을 데일리 테스트로 … 테스트지들을 각 주차별로 올려서 선생님들이 바로 거기서 뽑게". 되돌리지 말아야 할 판단들:
   - **미니 모의고사 주소(`/problems/mini-mock`)는 옮기지 않았다** — 학원 시스템의 아침 브리핑·클리닉 카드가 그 주소로 건다. 메뉴 자리만 바뀌었다

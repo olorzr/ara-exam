@@ -5,9 +5,10 @@ import type { PaperItemSnapshot } from '@/types/problem-bank';
 
 /** 오답 모음집 화면 — 고른 학생만, 준비된 뒤에만 인쇄한다. */
 
-let printed: { volumes: readonly WrongBookVolume[]; onReadyChange: (ready: boolean) => void } | null = null;
+type Printed = { volumes: readonly WrongBookVolume[]; onReadyChange: (ready: boolean, readyNow: () => boolean) => void };
+let printed: Printed | null = null;
 vi.mock('./WrongBookPrint', () => ({
-  default: (props: { volumes: readonly WrongBookVolume[]; onReadyChange: (ready: boolean) => void }) => {
+  default: (props: Printed) => {
     printed = props;
     return <div data-testid="books">{props.volumes.map((v) => v.student.name).join(',')}</div>;
   },
@@ -29,7 +30,9 @@ const student = (id: string, name: string, wrong: number[] | null, className = '
 const bookOf = (students: WrongBookStudent[]): WrongBook => ({
   year: 2027, from: 1, blocks: [{ year: 2027, from: 1, rounds: 1, results: students.length }],
   papers: [{ round: 1, grade: '중2', paperId: 'p1', total: 10 }], students,
-  items: new Map([['1|중2|1', snapshot], ['1|중2|2', snapshot]]),
+  items: new Map([
+    ['1|중2|1', { problemId: 'q1', snapshot }], ['1|중2|2', { problemId: 'q2', snapshot }], ['1|중1|1', { problemId: 'q1', snapshot }],
+  ]),
 });
 const show = (students: WrongBookStudent[]) => render(<WrongBookScreen book={bookOf(students)} onPick={() => {}} onReload={() => {}} />);
 
@@ -58,8 +61,30 @@ describe('WrongBookScreen', () => {
     show([student('a', '가나다', [1])]);
     fireEvent.click(screen.getByRole('button', { name: '학생용 책 1권' }));
     expect((screen.getByRole('button', { name: '인쇄 준비 중…' }) as HTMLButtonElement).disabled).toBe(true);
-    act(() => printed?.onReadyChange(true));
-    expect((screen.getByRole('button', { name: '인쇄' }) as HTMLButtonElement).disabled).toBe(false);
+    let now = false;
+    act(() => printed?.onReadyChange(true, () => now));
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    fireEvent.click(screen.getByRole('button', { name: '인쇄' }));
+    expect(print).not.toHaveBeenCalled();   // 준비됐다고 보였어도 누른 순간 아니면 안 연다
+    now = true;
+    fireEvent.click(screen.getByRole('button', { name: '인쇄' }));
+    expect(print).toHaveBeenCalledTimes(1);
+    print.mockRestore();
+  });
+
+  it('정답표도 준비됐다고 알리기 전에는 잠근다', () => {
+    show([student('a', '가나다', [1])]);
+    fireEvent.click(screen.getByRole('button', { name: '선생님용 정답표' }));
+    expect((screen.getByRole('button', { name: '인쇄 준비 중…' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('한 회차를 두 학년판으로 봤으면 둘 다 보이고, 겹친 문제는 한 번만 센다', () => {
+    const both = student('a', '가나다', []);
+    both.rounds.push({ round: 1, grade: '중1', wrong: [1] });
+    show([both]);
+    expect(screen.getByText('다 맞음')).toBeTruthy();
+    expect(screen.getByText('(중1판)')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '학생용 책 1권' })).toBeTruthy();
   });
 
   it('스무 권을 넘으면 나눠 그린다', () => {

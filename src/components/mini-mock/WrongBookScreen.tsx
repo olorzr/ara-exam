@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { PaperPrintLayoutNotice } from '@/components/problem-paper/PaperPrintLayoutToggle';
 import { Button } from '@/components/ui/button';
@@ -15,7 +15,7 @@ import {
 import type { BookletDuplex } from '@/lib/print/booklet';
 import { readBookletDuplex, writeBookletDuplex } from '@/lib/problem-paper/print-layout-pref';
 import WrongBookKeySheet from './WrongBookKeySheet';
-import WrongBookPrint from './WrongBookPrint';
+import WrongBookPrint, { type PrintReadyHandler } from './WrongBookPrint';
 import WrongBookTable from './WrongBookTable';
 
 const ALL = '전체';
@@ -42,7 +42,12 @@ export default function WrongBookScreen({ book, onPick, onReload }: WrongBookScr
   const [batch, setBatch] = useState(0);
   const [withCover, setWithCover] = useState(true);
   const [duplex, setDuplex] = useState<BookletDuplex>(readBookletDuplex);
-  const [booksReady, setBooksReady] = useState(false);
+  const [printReady, setPrintReady] = useState(false);
+  const readyNowRef = useRef<() => boolean>(() => false);
+  const handleReady = useCallback<PrintReadyHandler>((ready, readyNow) => {
+    readyNowRef.current = readyNow;
+    setPrintReady(ready);
+  }, []);
 
   const inGrade = useMemo(() => book.students.filter((s) => grade === ALL || s.grade === grade), [book.students, grade]);
   const classes = useMemo(() => [...new Set(inGrade.flatMap((s) => s.classNames))].sort((a, b) => a.localeCompare(b, 'ko')), [inGrade]);
@@ -57,6 +62,8 @@ export default function WrongBookScreen({ book, onPick, onReload }: WrongBookScr
   const batches = useMemo(() => batchesOf(volumes), [volumes]);
   const batchIndex = Math.min(batch, Math.max(batches.length - 1, 0));
   const current = batches[batchIndex];
+  // 해설 링크 — 지금 보이는 학생들이 실제로 본 판만(학년을 거르면 그 학생이 앞서 본 다른 판도 남는다)
+  const seenEditions = useMemo(() => new Set(students.flatMap((s) => s.rounds.map((r) => `${r.round}|${r.grade}`))), [students]);
   const openRounds = useMemo(() => new Set(book.papers.map((p) => p.round)), [book.papers]);
 
   const toggle = useCallback((id: string, checked: boolean) => {
@@ -74,7 +81,8 @@ export default function WrongBookScreen({ book, onPick, onReload }: WrongBookScr
   const label = wrongBookLabel(year, from);
   const noNumbers = students.filter((s) => s.rounds.some((r) => r.wrong === null)).length;
   const changeDuplex = (next: BookletDuplex) => { setDuplex(next); writeBookletDuplex(next); };
-  const canPrint = volumes.length > 0 && (view === 'key' || (view === 'books' && booksReady));
+  const canPrint = volumes.length > 0 && view !== null && printReady;
+  const print = () => { if (readyNowRef.current()) window.print(); };
 
   return (
     <div className="space-y-4">
@@ -112,7 +120,7 @@ export default function WrongBookScreen({ book, onPick, onReload }: WrongBookScr
             {label} 성적이 아직 없어요. 관리자센터 클리닉에서 틀린 번호를 넣으면 여기에 나와요.
           </CardContent></Card>
         ) : (
-          <WrongBookTable students={students} from={from} openRounds={openRounds} excluded={excluded} onToggle={toggle} />
+          <WrongBookTable items={book.items} students={students} from={from} openRounds={openRounds} excluded={excluded} onToggle={toggle} />
         )}
 
         {volumes.length > 0 && (
@@ -140,7 +148,7 @@ export default function WrongBookScreen({ book, onPick, onReload }: WrongBookScr
               </Label>
             )}
             {view !== null && (
-              <Button type="button" size="sm" disabled={!canPrint} onClick={() => window.print()}>
+              <Button type="button" size="sm" disabled={!canPrint} onClick={print}>
                 {canPrint ? '인쇄' : '인쇄 준비 중…'}
               </Button>
             )}
@@ -157,7 +165,7 @@ export default function WrongBookScreen({ book, onPick, onReload }: WrongBookScr
         {view === 'key' && (
           <p className="text-sm text-gray-500">
             해설은 회차 문제지의 [교사용]에 있어요 —{' '}
-            {book.papers.filter((p) => grade === ALL || p.grade === grade).map((p) => (
+            {book.papers.filter((p) => seenEditions.has(`${p.round}|${p.grade}`)).map((p) => (
               <Link key={p.paperId} href={miniMockPaperHref(p.paperId)} className="mr-2 text-primary underline underline-offset-2">
                 {p.round}회 {p.grade}
               </Link>
@@ -167,9 +175,9 @@ export default function WrongBookScreen({ book, onPick, onReload }: WrongBookScr
       </div>
 
       {view === 'books' && current && (
-        <WrongBookPrint volumes={current} duplex={duplex} withCover={withCover} onReadyChange={setBooksReady} />
+        <WrongBookPrint volumes={current} duplex={duplex} withCover={withCover} onReadyChange={handleReady} />
       )}
-      {view === 'key' && volumes.length > 0 && <WrongBookKeySheet volumes={volumes} label={label} />}
+      {view === 'key' && volumes.length > 0 && <WrongBookKeySheet volumes={volumes} label={label} onReadyChange={handleReady} />}
     </div>
   );
 }

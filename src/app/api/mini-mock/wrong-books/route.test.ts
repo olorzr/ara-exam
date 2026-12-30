@@ -47,7 +47,7 @@ describe('GET /api/mini-mock/wrong-books', () => {
     expect(calls[0].args).toEqual({ p_year: 2027, p_from_round: 5 });
   });
 
-  it.each(['?year=2027', '?from=1', '?year=abc&from=1', '?year=2027&from=0', '?year=2027&from='])('%s 는 400', async (query) => {
+  it.each(['?year=2027', '?from=1', '?year=abc&from=1', '?year=2027&from=0', '?year=2027&from=2', '?year=2027&from='])('%s 는 400', async (query) => {
     expect((await call(query)).status).toBe(400);
     expect(calls).toHaveLength(0);
   });

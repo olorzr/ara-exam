@@ -27,7 +27,7 @@ export interface WrongBookBlock {
   results: number;
 }
 
-/** 학생이 본 한 회차 */
+/** 학생이 본 한 회차의 한 학년판 — 같은 회차를 두 판으로 봤으면 둘이다 */
 export interface WrongBookRound {
   round: number;
   /** 본 학년판 — 다른 학년 반에 다니면 자기 학년과 다르다 */
@@ -53,6 +53,13 @@ export interface WrongBookPaper {
   total: number;
 }
 
+/** 틀린 문항의 본문 */
+export interface WrongBookQuestion {
+  /** 원본 문항 — 두 학년판에 겹치는 문제를 알아본다. 원본이 지워졌으면 null */
+  problemId: string | null;
+  snapshot: PaperItemSnapshot;
+}
+
 /** 묶음 하나를 읽은 결과 */
 export interface WrongBook {
   /** 확정한 회차가 하나도 없으면 null */
@@ -62,14 +69,17 @@ export interface WrongBook {
   papers: WrongBookPaper[];
   students: WrongBookStudent[];
   /** `itemKey` → 문항 */
-  items: ReadonlyMap<string, PaperItemSnapshot>;
+  items: ReadonlyMap<string, WrongBookQuestion>;
 }
 
 /** 책에 실리는 문항 하나 */
 export interface WrongBookItem {
   round: number;
+  grade: MiniMockGrade;
   /** 그 회차 시험지의 번호 */
   no: number;
+  /** `1회 3번` — 그 회차를 두 학년판으로 봤으면 `1회 중1 3번` */
+  label: string;
   snapshot: PaperItemSnapshot;
 }
 
@@ -137,9 +147,10 @@ export function parseWrongBook(raw: unknown): WrongBook | null {
   const blocks = listOf(raw.blocks, blockOf);
   const papers = listOf(raw.papers, paperOf);
   const students = listOf(raw.students, studentOf);
-  const entries = listOf(raw.items, (v): [string, PaperItemSnapshot] | null => (
+  const entries = listOf(raw.items, (v): [string, WrongBookQuestion] | null => (
     isRecord(v) && isPositive(v.round) && isPositive(v.no) && isMiniMockGrade(v.grade) && isRenderableItem(v.snapshot)
-      ? [itemKey(v.round, v.grade, v.no), v.snapshot as unknown as PaperItemSnapshot] : null));
+      && (v.problemId === null || typeof v.problemId === 'string')
+      ? [itemKey(v.round, v.grade, v.no), { problemId: v.problemId, snapshot: v.snapshot as unknown as PaperItemSnapshot }] : null));
   if (!blocks || !papers || !students || !entries) return null;
   const items = new Map(entries);
   const complete = students.every((s) => s.rounds.every((r) => (r.wrong ?? []).every((no) => items.has(itemKey(r.round, r.grade, no)))));
@@ -161,26 +172,34 @@ export function wrongBookLabel(year: number, from: number): string {
 }
 
 /**
- * 틀린 문항 수 — 번호 없는 성적은 세지 않는다
- * @param student - 학생
- * @returns 문항 수
- */
-export function wrongCountOf(student: WrongBookStudent): number {
-  return student.rounds.reduce((sum, r) => sum + (r.wrong?.length ?? 0), 0);
-}
-
-/**
- * 책에 실을 문항 — 회차 → 번호 차례. 같은 지문의 문항이 붙어 있어 지문은 한 번만 찍힌다.
+ * 책에 실을 문항 — 회차 → 학년판 → 번호 차례. 같은 지문의 문항이 붙어 있어 지문은 한 번만 찍힌다.
+ * 한 회차를 두 학년판으로 봐 같은 문제를 두 번 틀렸으면 한 번만 싣는다.
  * @param book - 묶음
  * @param student - 학생
  * @returns 문항들
  */
 export function wrongEntriesOf(book: Pick<WrongBook, 'items'>, student: WrongBookStudent): WrongBookItem[] {
-  return [...student.rounds].sort((a, b) => a.round - b.round).flatMap(({ round, grade, wrong }) =>
-    [...(wrong ?? [])].sort((a, b) => a - b).flatMap((no) => {
-      const snapshot = book.items.get(itemKey(round, grade, no));
-      return snapshot ? [{ round, no, snapshot }] : [];
-    }));
+  const seen = new Set<string>();
+  const sorted = [...student.rounds].sort((a, b) => a.round - b.round || a.grade.localeCompare(b.grade, 'ko'));
+  return sorted.flatMap(({ round, grade, wrong }) => {
+    const twoEditions = student.rounds.some((r) => r.round === round && r.grade !== grade);
+    return [...(wrong ?? [])].sort((a, b) => a - b).flatMap((no) => {
+      const question = book.items.get(itemKey(round, grade, no));
+      if (!question || (question.problemId !== null && seen.has(question.problemId))) return [];
+      if (question.problemId !== null) seen.add(question.problemId);
+      return [{ round, grade, no, label: `${round}회 ${twoEditions ? `${grade} ` : ''}${no}번`, snapshot: question.snapshot }];
+    });
+  });
+}
+
+/**
+ * 책에 실리는 문항 수 — 번호 없는 성적은 세지 않는다
+ * @param book - 묶음
+ * @param student - 학생
+ * @returns 문항 수
+ */
+export function wrongCountOf(book: Pick<WrongBook, 'items'>, student: WrongBookStudent): number {
+  return wrongEntriesOf(book, student).length;
 }
 
 /**
@@ -201,7 +220,7 @@ export function wrongBookVolume(book: WrongBook, student: WrongBookStudent): Wro
   return {
     student,
     entries,
-    items: entries.map((e) => ({ ...e.snapshot, origin_label: `${e.round}회 ${e.no}번` })),
+    items: entries.map((e) => ({ ...e.snapshot, origin_label: e.label })),
     paper: {
       id: `wrong-book-${book.year}-${book.from}-${student.id}`,
       title: `오답 모음집 ${label} · ${student.name}`,
