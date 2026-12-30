@@ -99,6 +99,13 @@ describe('wrongBookVolume', () => {
     expect(wrongCountOf(book, book.students[0])).toBe(5);
   });
 
+  it('다른 회차에 다시 나온 문제는 둘 다 싣는다', () => {
+    const body = raw();
+    body.items[3].problemId = 'q1-2';
+    const book = parseWrongBook(body);
+    expect(book && wrongCountOf(book, book.students[0])).toBe(4);
+  });
+
   it('틀린 문항이 없으면 책이 없다', () => {
     const book = parsed();
     expect(wrongBookVolume(book, book.students[1])).toBeNull();

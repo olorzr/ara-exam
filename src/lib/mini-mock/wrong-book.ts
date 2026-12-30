@@ -173,20 +173,25 @@ export function wrongBookLabel(year: number, from: number): string {
 
 /**
  * 책에 실을 문항 — 회차 → 학년판 → 번호 차례. 같은 지문의 문항이 붙어 있어 지문은 한 번만 찍힌다.
- * 한 회차를 두 학년판으로 봐 같은 문제를 두 번 틀렸으면 한 번만 싣는다.
+ * 한 회차를 두 학년판으로 봐 같은 문제를 두 번 틀렸으면 한 번만 싣는다. 다른 회차에 다시 나온 문제는 둘 다 싣는다 —
+ * 그 사이 본문이 고쳐졌을 수 있다(회차마다 따로 굳은 스냅샷이다).
  * @param book - 묶음
  * @param student - 학생
  * @returns 문항들
  */
 export function wrongEntriesOf(book: Pick<WrongBook, 'items'>, student: WrongBookStudent): WrongBookItem[] {
-  const seen = new Set<string>();
+  const seen = new Set<string>();   // `회차|원본 문항`
   const sorted = [...student.rounds].sort((a, b) => a.round - b.round || a.grade.localeCompare(b.grade, 'ko'));
   return sorted.flatMap(({ round, grade, wrong }) => {
     const twoEditions = student.rounds.some((r) => r.round === round && r.grade !== grade);
     return [...(wrong ?? [])].sort((a, b) => a - b).flatMap((no) => {
       const question = book.items.get(itemKey(round, grade, no));
-      if (!question || (question.problemId !== null && seen.has(question.problemId))) return [];
-      if (question.problemId !== null) seen.add(question.problemId);
+      if (!question) return [];
+      if (question.problemId !== null) {
+        const key = `${round}|${question.problemId}`;
+        if (seen.has(key)) return [];
+        seen.add(key);
+      }
       return [{ round, grade, no, label: `${round}회 ${twoEditions ? `${grade} ` : ''}${no}번`, snapshot: question.snapshot }];
     });
   });
