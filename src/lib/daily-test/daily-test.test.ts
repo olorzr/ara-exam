@@ -55,8 +55,8 @@ describe('dailyTestPath', () => {
   const book = DAILY_TEST_BOOKS[0];
 
   it('주차는 두 자리로, 판은 r 뒤에 적는다', () => {
-    expect(dailyTestPath(book, 3, 'test')).toBe('daily-tests/the-ara-vocab-01/r4/w03-test.pdf');
-    expect(dailyTestPath(book, 20, 'answer')).toBe('daily-tests/the-ara-vocab-01/r4/w20-answer.pdf');
+    expect(dailyTestPath(book, 3, 'test')).toBe('daily-tests/the-ara-vocab-01/r3/w03-test.pdf');
+    expect(dailyTestPath(book, 20, 'answer')).toBe('daily-tests/the-ara-vocab-01/r3/w20-answer.pdf');
     expect(dailyTestPath({ ...book, rev: 2 }, 'all', 'test')).toBe('daily-tests/the-ara-vocab-01/r2/all-test.pdf');
   });
 
