@@ -18,14 +18,14 @@ describe('데일리 테스트 책 목록', () => {
 
   it('책마다 테스트지 수와 차례를 세는 말이 맞는다', () => {
     expect(DAILY_TEST_BOOKS.map((b) => `${b.title} ${b.weeks.length}${b.unit}`)).toEqual([
-      'THE ARA 어휘 01 20주', 'THE ARA 어휘 02 20주',
+      'THE ARA 어휘 17 20주', 'THE ARA 어휘 18 20주',
       '어휘 01 12주', '어휘 02 12주', '어휘 03 12주', '어휘 04 12주', '어휘 05 12주', '어휘 06 12주', '어휘 07 12주', '어휘 08 12주', '어휘 09 12주', '어휘 10 12주', '어휘 11 12주', '어휘 12 12주', '어휘 13 12주', '어휘 14 12주', '어휘 15 12주', '어휘 16 12주',
       '문학 01 8회', '문학 02 11회', '문학 03 12회', '문법 01 25회', '문법 02 39회',
     ]);
   });
 
   it('주소의 이름으로 책을 찾고, 모르는 이름이면 없다', () => {
-    expect(findDailyTestBook('the-ara-vocab-02')?.title).toBe('THE ARA 어휘 02');
+    expect(findDailyTestBook('the-ara-vocab-02')?.title).toBe('THE ARA 어휘 18');
     expect(findDailyTestBook('nope')).toBeUndefined();
     expect(dailyTestHref({ slug: 'the-ara-vocab-01' })).toBe('/daily-tests/the-ara-vocab-01');
   });
@@ -55,8 +55,8 @@ describe('dailyTestPath', () => {
   const book = DAILY_TEST_BOOKS[0];
 
   it('주차는 두 자리로, 판은 r 뒤에 적는다', () => {
-    expect(dailyTestPath(book, 3, 'test')).toBe('daily-tests/the-ara-vocab-01/r1/w03-test.pdf');
-    expect(dailyTestPath(book, 20, 'answer')).toBe('daily-tests/the-ara-vocab-01/r1/w20-answer.pdf');
+    expect(dailyTestPath(book, 3, 'test')).toBe('daily-tests/the-ara-vocab-01/r2/w03-test.pdf');
+    expect(dailyTestPath(book, 20, 'answer')).toBe('daily-tests/the-ara-vocab-01/r2/w20-answer.pdf');
     expect(dailyTestPath({ ...book, rev: 2 }, 'all', 'test')).toBe('daily-tests/the-ara-vocab-01/r2/all-test.pdf');
   });
 

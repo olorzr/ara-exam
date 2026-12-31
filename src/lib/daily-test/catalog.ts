@@ -54,8 +54,8 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   {
     slug: 'the-ara-vocab-01',
     series: 'the-ara-vocab',
-    title: 'THE ARA 어휘 01',
-    rev: 1,
+    title: 'THE ARA 어휘 17', // 예전 01 — 번호만 이었다(2026-12-31). slug 는 주소·저장소 경로라 그대로
+    rev: 2,
     unit: '주',
     weeks: toWeeks([
       '반대말 짝 1', '사람됨을 나타내는 말', '모양과 촉감', '느낌의 이름', '말하고 알리는 말',
@@ -67,8 +67,8 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
   {
     slug: 'the-ara-vocab-02',
     series: 'the-ara-vocab',
-    title: 'THE ARA 어휘 02',
-    rev: 1,
+    title: 'THE ARA 어휘 18', // 예전 02
+    rev: 2,
     unit: '주',
     weeks: toWeeks([
       '반대말 짝 2', '맡기고 머무르는 말', '섞이고 이어지는 말', '꾸미고 드러내는 말', '살피고 검사하는 말',

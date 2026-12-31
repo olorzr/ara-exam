@@ -45,12 +45,12 @@ describe('데일리 테스트 책 화면', () => {
   it('누른 주차가 새 탭이 아니라 같은 화면에 펼쳐진다', () => {
     render(<DailyTestBookPage />);
     fireEvent.click(button('3주 정답'));
-    expect(usePdfPrintPages).toHaveBeenLastCalledWith('daily-tests/the-ara-vocab-01/r1/w03-answer.pdf');
+    expect(usePdfPrintPages).toHaveBeenLastCalledWith('daily-tests/the-ara-vocab-01/r2/w03-answer.pdf');
     expect(screen.getByRole('img', { name: '3주 정답 · 모양과 촉감' }).getAttribute('src')).toBe('blob:1');
     expect(button('3주 정답').getAttribute('aria-pressed')).toBe('true');
     expect(button('3주 테스트지').getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(button('전체 테스트지'));
-    expect(usePdfPrintPages).toHaveBeenLastCalledWith('daily-tests/the-ara-vocab-01/r1/all-test.pdf');
+    expect(usePdfPrintPages).toHaveBeenLastCalledWith('daily-tests/the-ara-vocab-01/r2/all-test.pdf');
     expect(button('3주 정답').getAttribute('aria-pressed')).toBe('false');
     expect(openSignedInNewTab).not.toHaveBeenCalled();
     expect(scrollIntoView).not.toHaveBeenCalled();
@@ -89,7 +89,7 @@ describe('데일리 테스트 책 화면', () => {
     fireEvent.click(button('다시 불러오기'));
     expect(reload).toHaveBeenCalledTimes(1);
     fireEvent.click(button('새 탭에서 열기'));
-    expect(openSignedInNewTab).toHaveBeenCalledWith('daily-tests/the-ara-vocab-01/r1/w01-test.pdf');
+    expect(openSignedInNewTab).toHaveBeenCalledWith('daily-tests/the-ara-vocab-01/r2/w01-test.pdf');
   });
 
   it('좁은 화면에서는 펼친 자리로 데려간다', () => {
