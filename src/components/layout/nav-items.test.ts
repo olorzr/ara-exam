@@ -84,7 +84,7 @@ describe('데일리 테스트 메뉴', () => {
 
   it('종류 안에는 권 번호가 있고, 화면 읽기 프로그램에는 책 이름을 준다', () => {
     const volumes = (count: number) => Array.from({ length: count }, (_, i) => String(i + 1).padStart(2, '0'));
-    expect(branches.map((b) => b.children.map((i) => i.label))).toEqual([['17', '18'], volumes(16), volumes(3), volumes(2)]);
+    expect(branches.map((b) => b.children.map((i) => i.label))).toEqual([['17', '18', '19', '20', '21', '22', '23'], volumes(16), volumes(3), volumes(2)]);
     expect(findItem(sections, '/daily-tests/the-ara-vocab-02').ariaLabel).toBe('THE ARA 어휘 18');
     expect(findItem(sections, '/daily-tests/vocab-16').ariaLabel).toBe('어휘 16');
   });

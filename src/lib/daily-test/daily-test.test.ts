@@ -19,6 +19,7 @@ describe('데일리 테스트 책 목록', () => {
   it('책마다 테스트지 수와 차례를 세는 말이 맞는다', () => {
     expect(DAILY_TEST_BOOKS.map((b) => `${b.title} ${b.weeks.length}${b.unit}`)).toEqual([
       'THE ARA 어휘 17 20주', 'THE ARA 어휘 18 20주',
+      'THE ARA 어휘 19 8주', 'THE ARA 어휘 20 4주', 'THE ARA 어휘 21 8주', 'THE ARA 어휘 22 4주', 'THE ARA 어휘 23 8주',
       '어휘 01 12주', '어휘 02 12주', '어휘 03 12주', '어휘 04 12주', '어휘 05 12주', '어휘 06 12주', '어휘 07 12주', '어휘 08 12주', '어휘 09 12주', '어휘 10 12주', '어휘 11 12주', '어휘 12 12주', '어휘 13 12주', '어휘 14 12주', '어휘 15 12주', '어휘 16 12주',
       '문학 01 8회', '문학 02 11회', '문학 03 12회', '문법 01 25회', '문법 02 39회',
     ]);
@@ -34,7 +35,7 @@ describe('데일리 테스트 책 목록', () => {
 describe('dailyTestSeriesGroups', () => {
   it('책을 하나도 빠뜨리지 않고 종류별로 묶는다', () => {
     const groups = dailyTestSeriesGroups();
-    expect(groups.map((g) => `${g.series.title} ${g.books.length}`)).toEqual(['THE ARA 어휘 2', '어휘 16', '문학 3', '문법 2']);
+    expect(groups.map((g) => `${g.series.title} ${g.books.length}`)).toEqual(['THE ARA 어휘 7', '어휘 16', '문학 3', '문법 2']);
     expect(groups.flatMap((g) => g.books)).toHaveLength(DAILY_TEST_BOOKS.length);
   });
 
@@ -69,6 +70,6 @@ describe('dailyTestPath', () => {
   it('모든 책의 파일 경로가 서로 다르다', () => {
     const paths = DAILY_TEST_BOOKS.flatMap((b) => [...b.weeks.map((w) => w.no), 'all' as const]
       .flatMap((part) => [dailyTestPath(b, part, 'test'), dailyTestPath(b, part, 'answer')]));
-    expect(new Set(paths).size).toBe((20 * 2 + 12 * 16 + 8 + 11 + 12 + 25 + 39 + DAILY_TEST_BOOKS.length) * 2);
+    expect(new Set(paths).size).toBe((20 * 2 + 32 + 12 * 16 + 8 + 11 + 12 + 25 + 39 + DAILY_TEST_BOOKS.length) * 2);
   });
 });

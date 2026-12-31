@@ -78,6 +78,59 @@ export const DAILY_TEST_BOOKS: readonly DailyTestBook[] = [
     ]),
   },
   {
+    slug: 'the-ara-vocab-19', // 19 부터 고등 — 여기부터는 slug 도 책 번호 그대로다
+    series: 'the-ara-vocab',
+    title: 'THE ARA 어휘 19',
+    rev: 1,
+    unit: '주',
+    weeks: toWeeks([
+      '마음의 움직임', '견디고 깨닫는 말', '판단하는 말', '뜻을 더하는 말',
+      '드러나고 숨는 말', '우리말의 맛', '예술가와 삶', '웃고 우는 하루',
+    ]),
+  },
+  {
+    slug: 'the-ara-vocab-20',
+    series: 'the-ara-vocab',
+    title: 'THE ARA 어휘 20',
+    rev: 1,
+    unit: '주',
+    weeks: toWeeks([
+      '모이고 무너지는 말', '옛글과 옛사람', '때와 짧은 말', '일의 갈림길',
+    ]),
+  },
+  {
+    slug: 'the-ara-vocab-21',
+    series: 'the-ara-vocab',
+    title: 'THE ARA 어휘 21',
+    rev: 1,
+    unit: '주',
+    weeks: toWeeks([
+      '따지고 살피는 말', '바뀌는 세상', '오늘의 사회', '평판과 까닭',
+      '힘과 맞섬', '아름다움과 솜씨', '자리와 사람', '드러내고 헤아리는 말',
+    ]),
+  },
+  {
+    slug: 'the-ara-vocab-22',
+    series: 'the-ara-vocab',
+    title: 'THE ARA 어휘 22',
+    rev: 1,
+    unit: '주',
+    weeks: toWeeks([
+      '길과 발자취', '돈과 물자', '말솜씨', '시련과 고통',
+    ]),
+  },
+  {
+    slug: 'the-ara-vocab-23',
+    series: 'the-ara-vocab',
+    title: 'THE ARA 어휘 23',
+    rev: 1,
+    unit: '주',
+    weeks: toWeeks([
+      '따지고 밝히는 말', '이어지고 바뀌는 말', '다스리고 맞서는 말', '늘고 주는 말',
+      '살피고 움직이는 말', '사람을 그리는 말', '옛글을 읽는 말', '뜻을 빗대는 말',
+    ]),
+  },
+  {
     slug: 'vocab-01',
     series: 'vocab',
     title: '어휘 01',
